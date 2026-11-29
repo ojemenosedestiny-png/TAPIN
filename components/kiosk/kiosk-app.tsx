@@ -676,15 +676,6 @@ function CardTop({ left, right }: { left: React.ReactNode; right: React.ReactNod
   );
 }
 
-function TapHint({ text }: { text: string }) {
-  return (
-    <p className="flex items-center justify-center gap-2.5 text-xl font-semibold text-brand">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" className="size-7" aria-hidden><path d="M8.5 9a4 4 0 0 1 0 6" /><path d="M12 6.5a8 8 0 0 1 0 11" /><path d="M15.5 4a12 12 0 0 1 0 16" /></svg>
-      {text}
-    </p>
-  );
-}
-
 function Idle({ school, deviceName, scanning, supported, nfcError, onStart, onTestSound, onPickupCode, onScanQr, onEmergency }: {
   school: SchoolInfo | null; deviceName: string; scanning: boolean; supported: boolean; nfcError: string | null; onStart: () => void; onTestSound: () => void; onPickupCode: () => void; onScanQr: () => void; onEmergency?: () => void;
 }) {
@@ -792,10 +783,6 @@ function Portrait({ name, photoUrl, tone, waves = true }: { name: string; photoU
 
 function StatusPill({ tone, children }: { tone: Tone; children: React.ReactNode }) {
   return <p className={cn("inline-flex items-center gap-2 rounded-full px-6 py-2.5 text-2xl font-bold tabular-nums", tone.pill)}>{children}</p>;
-}
-
-function Chip({ children, warn }: { children: React.ReactNode; warn?: boolean }) {
-  return <span className={cn("rounded-full px-4 py-1.5 text-lg font-semibold tabular-nums", warn ? "bg-amber-400 text-amber-950" : "bg-slate-100 text-slate-600")}>{children}</span>;
 }
 
 /** Drains while the result is up, so the next child knows when to tap. */
@@ -954,34 +941,51 @@ function Result({ data, place }: { data: TapResponse; place: string }) {
     : isOut ? `Goodbye, ${first}. See you tomorrow.`
     : `${data.greeting ?? "Welcome"}, ${first}. Welcome to school.`;
 
+  // The person fills the screen, so the gate staff can check the face from a step away; the details sit over the
+  // bottom of the photo, in a frame coloured by what happened (green in, amber late, blue out, grey already done).
+  const hint = data.handover ? "Parent: tap your card now" : started ? "Tap again to end the lesson" : isOut ? "Tap your card to sign out" : "Tap your card to sign in";
   return (
-    <KioskStage>
-      <KioskCard>
-        <CardTop left={place} right={data.time} />
-        <div className="mt-6 flex flex-col items-center gap-5 text-center" role="status">
-          <Portrait name={name} photoUrl={data.photo_url} tone={tone} waves={!dup} />
-          <div className="kiosk-rise">
-            <p className="font-heading text-5xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">{name}</p>
-            {data.class && !started && <p className="mt-1.5 text-2xl text-slate-500">{data.class}</p>}
-          </div>
-          <div className="kiosk-rise flex flex-wrap items-center justify-center gap-2">
-            <StatusPill tone={tone}>{!dup && <Check className="size-7" aria-hidden />}{status}{data.late && !isOut ? " · Late" : ""}</StatusPill>
-          </div>
-          {(data.id_no || lesson || (data.flags ?? []).length > 0) && (
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {lesson && data.subject && <Chip>{data.subject}</Chip>}
-              {(data.flags ?? []).filter((f) => f !== "auto_closed").map((f) => <Chip key={f} warn>{FLAG_LABEL[f]}</Chip>)}
-              {data.id_no && <Chip>{data.id_no}</Chip>}
-            </div>
-          )}
-          {quote && <p className="kiosk-rise max-w-xl text-2xl font-medium text-slate-600">&ldquo;{quote}&rdquo;</p>}
+    <div className={cn("relative flex min-h-dvh flex-col overflow-hidden text-white", BRAND_GROUND)} role="status">
+      {data.photo_url ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={data.photo_url} alt="" className="kiosk-photo-in absolute inset-0 size-full object-cover object-[center_22%]" />
+      ) : (
+        <div aria-hidden className="absolute inset-x-0 top-0 flex h-[62%] items-center justify-center">
+          <span className="kiosk-pop font-heading text-[min(42vw,34vh)] font-extrabold leading-none tracking-tight text-white/90 drop-shadow-[0_12px_40px_rgb(0_0_0/0.35)]">{initials(name)}</span>
         </div>
-        <div className="mt-7 border-t border-slate-100 pt-5">
-          <TapHint text={data.handover ? "Parent: tap your card now" : started ? "Tap again to end the lesson" : isOut ? "Tap your card to sign out" : "Tap your card to sign in"} />
+      )}
+      {/* Darkens the bottom of the photo so the name stays readable on any picture. */}
+      <div aria-hidden className="absolute inset-0 bg-[linear-gradient(to_top,rgb(2_14_13/0.96)_0%,rgb(2_14_13/0.82)_30%,rgb(2_14_13/0.15)_60%,rgb(2_14_13/0.35)_100%)]" />
+      <div aria-hidden className={cn("pointer-events-none absolute inset-0 z-10 border-[14px]", tone.ring)} />
+
+      <div className="relative z-10 flex items-center justify-between gap-4 px-8 pt-8 text-2xl font-semibold text-white/90 drop-shadow">
+        <span className="truncate">{place}</span>
+        <span className="shrink-0 rounded-full bg-black/35 px-5 py-2 tabular-nums backdrop-blur-sm">{data.time}</span>
+      </div>
+
+      <div className="relative z-10 mt-auto flex flex-col items-center gap-4 px-8 pb-14 text-center">
+        <div className="kiosk-rise">
+          <StatusPill tone={tone}>{!dup && <Check className="size-7" aria-hidden />}{status}{data.late && !isOut ? " · Late" : ""}</StatusPill>
         </div>
-        <Drain className={tone.bar} />
-      </KioskCard>
-    </KioskStage>
+        <p className="kiosk-rise font-heading text-[clamp(3rem,9vw,7.5rem)] font-extrabold leading-[1.02] tracking-tight drop-shadow-[0_4px_24px_rgb(0_0_0/0.5)]">{name}</p>
+        {(data.class || data.id_no || lesson || (data.flags ?? []).length > 0) && (
+          <div className="kiosk-rise flex flex-wrap items-center justify-center gap-3 text-[clamp(1.4rem,3.2vw,2.25rem)] font-semibold">
+            {data.class && !started && <span className="rounded-2xl bg-white/15 px-5 py-2 ring-1 ring-white/25 backdrop-blur-sm">{data.class}</span>}
+            {data.id_no && <span className="rounded-2xl bg-white/15 px-5 py-2 tabular-nums ring-1 ring-white/25 backdrop-blur-sm">Adm. No. {data.id_no}</span>}
+            {lesson && data.subject && <span className="rounded-2xl bg-white/15 px-5 py-2 ring-1 ring-white/25 backdrop-blur-sm">{data.subject}</span>}
+            {(data.flags ?? []).filter((f) => f !== "auto_closed").map((f) => <span key={f} className="rounded-2xl bg-amber-400 px-5 py-2 text-amber-950">{FLAG_LABEL[f]}</span>)}
+          </div>
+        )}
+        {quote && <p className="kiosk-rise max-w-3xl text-[clamp(1.3rem,2.8vw,2rem)] font-medium text-white/90">&ldquo;{quote}&rdquo;</p>}
+        <p className="mt-2 flex items-center justify-center gap-2.5 text-xl font-semibold text-teal-200">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" className="size-7" aria-hidden><path d="M8.5 9a4 4 0 0 1 0 6" /><path d="M12 6.5a8 8 0 0 1 0 11" /><path d="M15.5 4a12 12 0 0 1 0 16" /></svg>
+          {hint}
+        </p>
+      </div>
+      <div className="absolute inset-x-0 bottom-0 z-20 h-2.5 bg-white/10" aria-hidden>
+        <div className={cn("kiosk-drain h-full", tone.bar)} style={{ animationDuration: `${RESULT_MS}ms` }} />
+      </div>
+    </div>
   );
 }
 

@@ -7,8 +7,8 @@ import { speak } from "@/lib/greeting";
 import { audioContext } from "@/lib/sound";
 import type { Phrase } from "@/lib/voice-phrases";
 
-const CACHE = "tapin-voice-v2"; // v2: slower, calmer voice. Clips saved by v1 are cleared below.
-if (typeof caches !== "undefined") void caches.delete("tapin-voice-v1").catch(() => {});
+const CACHE = "tapin-voice-v3"; // v3: bolder, louder voice. Clips saved by older versions are cleared below.
+if (typeof caches !== "undefined") for (const old of ["tapin-voice-v1", "tapin-voice-v2"]) void caches.delete(old).catch(() => {});
 let current: AudioBufferSourceNode | null = null;
 let latest = 0; // only the newest tap's words are spoken; an older clip that arrives late stays silent
 let voiceMissing = false; // the server said no voice is set up: stop asking for this page load
@@ -61,10 +61,17 @@ async function playBuffer(audio: ArrayBuffer): Promise<boolean> {
     const buffer = await ctx.decodeAudioData(audio.slice(0));
     current?.stop();
     const src = ctx.createBufferSource();
+    // Louder for a noisy gate: a compressor evens the voice out, then a boost brings it up without clipping.
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -24;
+    comp.knee.value = 10;
+    comp.ratio.value = 4;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.15;
     const gain = ctx.createGain();
-    gain.gain.value = 1;
+    gain.gain.value = 1.9;
     src.buffer = buffer;
-    src.connect(gain).connect(ctx.destination);
+    src.connect(comp).connect(gain).connect(ctx.destination);
     src.start();
     current = src;
     return true;

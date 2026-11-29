@@ -23,10 +23,11 @@ export function voiceConfig(env: Record<string, string | undefined> = process.en
 }
 
 /**
- * How the school voice speaks: calm and unhurried (85% of its natural pace), steady and clear.
+ * How the school voice speaks: bold, warm and clear at a natural pace, so it carries across a noisy gate.
+ * Lower stability and some style give a livelier, more confident delivery than a flat reading voice.
  * Part of every clip's file name, so changing it makes fresh clips instead of reusing ones made the old way.
  */
-export const VOICE_SETTINGS = { stability: 0.7, similarity_boost: 0.8, style: 0, use_speaker_boost: true, speed: 0.85 } as const;
+export const VOICE_SETTINGS = { stability: 0.45, similarity_boost: 0.85, style: 0.35, use_speaker_boost: true, speed: 0.97 } as const;
 const STYLE_TAG = Object.values(VOICE_SETTINGS).join(",");
 
 /** Storage path: one file per voice, model, speaking style and wording. Changing any of them makes new files. */
