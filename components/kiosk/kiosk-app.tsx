@@ -6,7 +6,7 @@ import { Logo, TapInWord } from "@/components/brand/logo";
 import { Ripple } from "@/components/brand/ripple";
 import { PoweredBy } from "@/components/brand/powered-by";
 import { initials } from "@/components/dashboard/person-avatar";
-import { NFC_ERROR_MESSAGES, nfcSupported, startNfcScan, type NfcErrorKind } from "@/lib/nfc";
+import { NFC_ERROR_MESSAGES, createTapDebouncer, nfcSupported, startNfcScan, type NfcErrorKind } from "@/lib/nfc";
 import { createWedgeReader } from "@/lib/keyboard-wedge";
 import { enqueue, flushQueue, loadQueue, newClientId, saveQueue, type QueuedTap } from "@/lib/offline-queue";
 import { speak, warmUpVoices } from "@/lib/greeting";
@@ -458,9 +458,11 @@ function Kiosk({ token }: { token: string }) {
     }
   };
 
-  // USB keyboard-style readers work at all times.
+  // USB keyboard-style readers (e.g. ACR122U with the TapIn reader helper) work at all times.
+  // The same card again within 2 s is one tap: USB readers can re-send a card that is held still.
   useEffect(() => {
-    const read = createWedgeReader((uid) => onTap(uid));
+    const shouldHandle = createTapDebouncer(2000);
+    const read = createWedgeReader((uid) => { if (shouldHandle(uid)) onTap(uid); });
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === "INPUT") return;
       if (read(e.key, e.timeStamp)) e.preventDefault();
