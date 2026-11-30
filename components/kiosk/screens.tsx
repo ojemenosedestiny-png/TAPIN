@@ -280,7 +280,8 @@ export function PersonScreen({ accent, badge, badgeIcon, greeting, name, subtitl
           <Silhouette />
           {photoUrl && <PhotoFill key={photoUrl} src={photoUrl} />}
           <div className="absolute inset-x-0 bottom-0 h-[200px]" style={{ background: "linear-gradient(180deg,rgba(11,18,32,0) 0%,rgba(11,18,32,0.92) 100%)" }} />
-          <div key={badge} className="k-badge absolute bottom-8 left-8 flex items-center gap-3 rounded-[10px] px-[18px] py-3 text-[18px] font-extrabold tracking-[1.5px]"
+          {/* Pops once when the person appears; "Checking…" then changes to the answer in place, so one tap never looks like two. */}
+          <div className="k-badge absolute bottom-8 left-8 flex items-center gap-3 rounded-[10px] px-[18px] py-3 text-[18px] font-extrabold tracking-[1.5px] transition-colors duration-200"
             style={{ background: a.color, color: a.ink }}>
             {badgeIcon === "in" && <svg aria-hidden width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={a.ink} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
             {badgeIcon === "out" && <svg aria-hidden width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={a.ink} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" /></svg>}

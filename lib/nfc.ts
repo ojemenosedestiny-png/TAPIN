@@ -19,7 +19,9 @@ export function normaliseUid(raw: string | null | undefined): string | null {
  * while the last 3 bytes stay right. Two reads with the same key are treated as the same card.
  */
 export function cardKey(uid: string): string {
-  return uid.length >= 14 ? uid.slice(-6) : uid;
+  // Only NXP cards (7-byte UIDs starting 04, as TapIn cards are). Phones, watches and some bank cards send a new
+  // random number on every read; matching those on their last bytes could mistake one card for another.
+  return uid.length === 14 && uid.startsWith("04") ? uid.slice(-6) : uid;
 }
 
 /** Last 4 characters, for showing a card without exposing its full UID. */

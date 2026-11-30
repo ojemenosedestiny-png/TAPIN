@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTapDebouncer, normaliseUid, uidTail } from "@/lib/nfc";
+import { cardKey, createTapDebouncer, normaliseUid, uidTail } from "@/lib/nfc";
 
 describe("normaliseUid", () => {
   it("normalises Web NFC serial numbers to uppercase hex with no colons", () => {
@@ -26,6 +26,11 @@ describe("tap debouncer", () => {
     t = 400;
     expect(should("04B8CFA76F2681")).toBe(false);
     expect(should("04AFCFA76F2699")).toBe(true); // a different card
+  });
+  it("never treats random-number cards (phones, watches, bank cards) as the same card", () => {
+    expect(cardKey("53C315C5740001")).toBe("53C315C5740001");
+    expect(cardKey("53CDD1C5740001")).not.toBe(cardKey("53C315C5740001"));
+    expect(cardKey("04AFCFA76F2681")).toBe(cardKey("04B8CFA76F2681"));
   });
   it("treats the same UID within 2 seconds as one tap", () => {
     let t = 0;
