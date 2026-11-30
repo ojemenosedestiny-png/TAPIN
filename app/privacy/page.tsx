@@ -39,9 +39,10 @@ export default function PrivacyPage() {
         <ul>
           <li>The school&apos;s administrators see their own school only. Class teachers see their own classes only, and don&apos;t see parents&apos; phone numbers.</li>
           <li>The gate screen shows only the child who just tapped: photo, name, class and time.</li>
+          <li>So that the gate responds instantly, even without internet, the school&apos;s own registered gate device keeps a copy of its students&apos; names, classes, admission numbers, card numbers and small photos. Nothing else is kept on it: no phone numbers, parents&apos; details or attendance history. The copy is refreshed every few minutes, a removed child is dropped from it, and disconnecting the device erases it.</li>
           <li>Alerts and sign-in codes are sent by WhatsApp through Meta&apos;s WhatsApp Business Platform, which receives the phone number and the message. If a school also turns on text messages, those are sent through Termii, a Nigerian SMS provider, which receives the same.</li>
           <li>If the school uses a recorded voice at the gate, the greeting (for example &ldquo;Good morning, Chioma&rdquo;) is made by ElevenLabs, which receives only the child&apos;s first name. TapIn keeps the recording, so each name is sent once.</li>
-          <li>Data is stored with Supabase (database and private photo storage), encrypted in transit and at rest. Photos are only ever shown through short-lived private links.</li>
+          <li>Data is stored with Supabase (database and private photo storage), encrypted in transit and at rest. Photos are only ever shared through short-lived private links, or kept on the school&apos;s gate device as described above.</li>
         </ul>
 
         <h2>How long it is kept</h2>
