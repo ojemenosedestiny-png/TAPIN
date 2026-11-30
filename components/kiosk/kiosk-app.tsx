@@ -180,6 +180,8 @@ function Kiosk({ token }: { token: string }) {
   const tapSeq = useRef(0);
   const answered = useRef(0);
   const lastRosterSync = useRef(0);
+  /** The logo's download link lasts an hour: keep the same one between check-ins so the logo doesn't reload. */
+  const logo = useRef<{ url: string | null; at: number }>({ url: null, at: 0 });
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stopNfc = useRef<(() => void) | null>(null);
   const wakeLock = useRef<{ release: () => Promise<void> } | null>(null);
@@ -462,7 +464,10 @@ function Kiosk({ token }: { token: string }) {
           if (!handleAuthFailure(res.status, body.error)) setOnline(false);
           return;
         }
-        setSchool(body.school);
+        const fresh = (body.school.logo_url as string | null) ?? null;
+        if (!fresh) logo.current = { url: null, at: 0 };
+        else if (!logo.current.url || Date.now() - logo.current.at > 50 * 60_000) logo.current = { url: fresh, at: Date.now() };
+        setSchool({ ...body.school, logo_url: logo.current.url });
         if (body.today) setToday(body.today);
         try {
           localStorage.setItem("tapin.kiosk.school", JSON.stringify({ name: body.school.name, timezone: body.school.timezone }));
@@ -642,7 +647,7 @@ function Kiosk({ token }: { token: string }) {
         <Assembly active={emergency.active} scanning={scanning} onStart={startScanning} />
       )}
       {screen.kind === "idle" && !emergency.active && (
-        <WaitingScreen schoolName={school?.name ?? "TapIn"} deviceName={deviceName} timeZone={school?.timezone ?? "Africa/Lagos"}
+        <WaitingScreen schoolName={school?.name ?? "TapIn"} logoUrl={school?.logo_url} deviceName={deviceName} timeZone={school?.timezone ?? "Africa/Lagos"}
           today={today} handover={!!school?.handover && school.kind !== "organisation"} scanning={scanning}
           notice={scanning && !supported ? "USB card reader mode: tap cards on the reader." : undefined} error={nfcError} controls={controls}
           startButton={scanning ? undefined : (
@@ -1421,16 +1426,16 @@ function SavedOffline() {
 function GateResult({ data, uid, pending, school, place, token }: { data: TapResponse; uid?: string; pending?: "checking" | "saved"; school: SchoolInfo | null; place: string; token: string }) {
   const tz = school?.timezone ?? "Africa/Lagos";
   const schoolName = school?.name ?? "TapIn";
-  if (pending) return <PersonScreen {...pendingView(data, pending)} schoolName={schoolName} timeZone={tz} time={data.time} />;
+  if (pending) return <PersonScreen {...pendingView(data, pending)} schoolName={schoolName} logoUrl={school?.logo_url} timeZone={tz} time={data.time} />;
   if (data.action === "unknown" || data.action === "blocked") {
-    return <NotRecognisedScreen cardId={formatCardId(uid)} blocked={data.action === "blocked"} schoolName={schoolName} timeZone={tz} time={data.time} />;
+    return <NotRecognisedScreen cardId={formatCardId(uid)} blocked={data.action === "blocked"} schoolName={schoolName} logoUrl={school?.logo_url} timeZone={tz} time={data.time} />;
   }
   const view = gateView(data, tz, place);
   if (!view) return null;
   const alert = view.alert && data.tap_id
     ? <ParentAlertLine key={data.tap_id} accent={view.accent} check={() => api(`/api/kiosk/alert?tap=${data.tap_id}`, token).then((r) => (r.ok ? r.json() : null))} />
     : null;
-  return <PersonScreen {...view} schoolName={schoolName} timeZone={tz} time={data.time} footer={alert} />;
+  return <PersonScreen {...view} schoolName={schoolName} logoUrl={school?.logo_url} timeZone={tz} time={data.time} footer={alert} />;
 }
 
 type GateView = {
@@ -1531,8 +1536,13 @@ const SAMPLE_PHOTO = "data:image/svg+xml;utf8," + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b7c99"/><stop offset="1" stop-color="#2c3e50"/></linearGradient></defs><rect width="600" height="800" fill="url(#g)"/><circle cx="300" cy="300" r="140" fill="#8d5a3b"/><path d="M60 800c0-170 108-290 240-290s240 120 240 290z" fill="#1e3a8a"/></svg>`,
 );
 
+const SAMPLE_LOGO = "data:image/svg+xml;utf8," + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 4l24 8v18c0 15-10 26-24 30C18 56 8 45 8 30V12z" fill="#065f46"/><path d="M32 12l16 5v13c0 10-7 18-16 21-9-3-16-11-16-21V17z" fill="#10b981"/><text x="32" y="38" font-family="Arial" font-weight="700" font-size="14" text-anchor="middle" fill="#fff">NWE</text></svg>`,
+);
+
 function KioskPreview({ which }: { which: string }) {
-  const school: SchoolInfo = { name: "New World Emerald Private School", logo_url: null, timezone: "Africa/Lagos", handover: true };
+  const [withLogo] = useState(() => new URLSearchParams(window.location.search).has("logo"));
+  const school: SchoolInfo = { name: "New World Emerald Private School", logo_url: withLogo ? SAMPLE_LOGO : null, timezone: "Africa/Lagos", handover: true };
   const base: TapResponse = { action: "signed_in", name: "Amara Johnson", first_name: "Amara", class: "Primary 4B", id_no: "NWE-0421", photo_url: SAMPLE_PHOTO, time: "7:42 AM", greeting: "Good morning", tap_id: 1 };
   const [now] = useState(() => Date.now());
   const since = new Date(now - (6 * 60 + 33) * 60_000).toISOString();
@@ -1551,13 +1561,13 @@ function KioskPreview({ which }: { which: string }) {
     unknown: { action: "unknown", time: "7:44 AM" },
   };
   if (which === "waiting") {
-    return <WaitingScreen schoolName={school.name} deviceName="Main gate" timeZone={school.timezone} today={{ arrived: 186, total: 240 }} handover scanning controls={<FooterButton onClick={() => {}}><Volume2 className="size-4" aria-hidden /> Test sound</FooterButton>} />;
+    return <WaitingScreen schoolName={school.name} logoUrl={school.logo_url} deviceName="Main gate" timeZone={school.timezone} today={{ arrived: 186, total: 240 }} handover scanning controls={<FooterButton onClick={() => {}}><Volume2 className="size-4" aria-hidden /> Test sound</FooterButton>} />;
   }
   const data = samples[which] ?? samples.in!;
   const fakeAlert = () => new Promise<{ status: "sent"; at: string; channel: "whatsapp" }>((r) => setTimeout(() => r({ status: "sent", at: data.time, channel: "whatsapp" }), 900));
-  if (data.action === "unknown") return <NotRecognisedScreen cardId="04:A2:6F:1B:9C:31:80" schoolName={school.name} timeZone={school.timezone} time={data.time} />;
+  if (data.action === "unknown") return <NotRecognisedScreen cardId="04:A2:6F:1B:9C:31:80" schoolName={school.name} logoUrl={school.logo_url} timeZone={school.timezone} time={data.time} />;
   const view = gateView(data, school.timezone, "Main gate")!;
-  return <PersonScreen {...view} schoolName={school.name} timeZone={school.timezone} time={data.time}
+  return <PersonScreen {...view} schoolName={school.name} logoUrl={school.logo_url} timeZone={school.timezone} time={data.time}
     footer={view.alert ? <ParentAlertLine accent={view.accent} check={fakeAlert} /> : null} />;
 }
 

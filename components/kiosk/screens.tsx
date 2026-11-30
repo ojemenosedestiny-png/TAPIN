@@ -94,10 +94,47 @@ const Bubble = ({ color }: { color: string }) => (
   </svg>
 );
 
+/* ------------------------------------------------------------------ school mark */
+
+/**
+ * The school's logo on a white tile (logos are drawn for light backgrounds), or the TapIn mark when the school
+ * has none or the logo can't load (offline start).
+ */
+function SchoolMark({ logoUrl, size }: { logoUrl?: string | null; size: number }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (logoUrl && failed !== logoUrl) {
+    return (
+      <div className="flex shrink-0 items-center justify-center overflow-hidden bg-white" style={{ width: size, height: size, borderRadius: size * 0.22, padding: size * 0.1 }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={logoUrl} alt="" className="size-full object-contain" onError={() => setFailed(logoUrl)} />
+      </div>
+    );
+  }
+  return (
+    <div className="flex shrink-0 items-center justify-center" style={{ width: size, height: size, borderRadius: size * 0.22, background: C.green }}>
+      <Waves size={Math.round(size * 0.55)} color={C.bg} width={2.6} />
+    </div>
+  );
+}
+
+/** "[logo] School name · TapIn" along the top of the result screens. */
+function SchoolHeader({ schoolName, logoUrl }: { schoolName: string; logoUrl?: string | null }) {
+  return (
+    <div className="flex min-w-0 items-center gap-2.5 font-bold tracking-[0.5px]" style={{ color: "#E2E8F0" }}>
+      {logoUrl ? <SchoolMark logoUrl={logoUrl} size={30} /> : null}
+      <span className="min-w-0 truncate">
+        {logoUrl ? schoolName : <>TapIn <span className="font-medium" style={{ color: C.muted }}>· {schoolName}</span></>}
+      </span>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ waiting */
 
-export function WaitingScreen({ schoolName, deviceName, timeZone, today, handover, scanning, notice, error, controls, startButton }: {
+export function WaitingScreen({ schoolName, logoUrl, deviceName, timeZone, today, handover, scanning, notice, error, controls, startButton }: {
   schoolName: string; deviceName: string; timeZone: string;
+  /** The school's own logo (Settings); the TapIn mark when there is none. */
+  logoUrl?: string | null;
   today: { arrived: number; total: number } | null; handover: boolean; scanning: boolean;
   /** A short line under the hint, e.g. "USB card reader mode". */
   notice?: string; error?: string | null;
@@ -117,13 +154,18 @@ export function WaitingScreen({ schoolName, deviceName, timeZone, today, handove
       <div className="flex h-full flex-col" style={{ padding: "44px 56px" }}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3.5">
-            <div className="flex size-11 items-center justify-center rounded-[10px]" style={{ background: C.green }}>
-              <Waves size={24} color={C.bg} width={2.6} />
-            </div>
-            <div>
-              <div className="text-[20px] font-extrabold tracking-[-0.2px]">TapIn</div>
-              <div className="max-w-[520px] truncate text-[14px]" style={{ color: C.muted }}>{schoolName}</div>
-            </div>
+            <SchoolMark logoUrl={logoUrl} size={logoUrl ? 56 : 44} />
+            {logoUrl ? (
+              <div className="min-w-0">
+                <div className="max-w-[560px] truncate text-[22px] font-extrabold tracking-[-0.3px]">{schoolName}</div>
+                <div className="text-[14px]" style={{ color: C.muted }}>TapIn attendance</div>
+              </div>
+            ) : (
+              <div>
+                <div className="text-[20px] font-extrabold tracking-[-0.2px]">TapIn</div>
+                <div className="max-w-[520px] truncate text-[14px]" style={{ color: C.muted }}>{schoolName}</div>
+              </div>
+            )}
           </div>
           <div className="text-right">
             <div className="text-[40px] font-bold leading-none tracking-[-1px] tabular-nums">
@@ -172,7 +214,7 @@ export function WaitingScreen({ schoolName, deviceName, timeZone, today, handove
               style={{ background: "linear-gradient(135deg,#1F2A44 0%,#111A2E 100%)", border: "1px solid rgba(255,255,255,0.14)", boxShadow: "0 30px 60px rgba(0,0,0,0.45)" }}>
               <div className="k-sheen absolute inset-y-0 left-0 w-[90px]" style={{ background: "linear-gradient(90deg,rgba(255,255,255,0) 0%,rgba(255,255,255,0.14) 50%,rgba(255,255,255,0) 100%)" }} />
               <div className="flex items-center justify-between">
-                <div className="text-[18px] font-extrabold tracking-[-0.2px]">TapIn</div>
+                {logoUrl ? <SchoolMark logoUrl={logoUrl} size={34} /> : <div className="text-[18px] font-extrabold tracking-[-0.2px]">TapIn</div>}
                 <Waves size={26} color={C.green} width={2.2} />
               </div>
               <div className="h-[34px] w-11 rounded-md" style={{ background: "linear-gradient(135deg,#E5C77A,#B8923F)" }} />
@@ -223,10 +265,10 @@ export function FooterButton({ children, onClick, danger }: { children: React.Re
 export type Field = { label: string; value: string; color?: string };
 
 /** The person's screen: photo on the left half, greeting, name and four details on the right. */
-export function PersonScreen({ accent, badge, badgeIcon, greeting, name, subtitle, fields, photoUrl, schoolName, timeZone, time, footer }: {
+export function PersonScreen({ accent, badge, badgeIcon, greeting, name, subtitle, fields, photoUrl, schoolName, logoUrl, timeZone, time, footer }: {
   accent: Accent; badge: string; badgeIcon: "in" | "out" | "none";
   greeting: string; name: string; subtitle: string; fields: Field[];
-  photoUrl?: string | null; schoolName: string; timeZone: string; time?: string;
+  photoUrl?: string | null; schoolName: string; logoUrl?: string | null; timeZone: string; time?: string;
   footer?: React.ReactNode;
 }) {
   const a = ACCENT[accent];
@@ -248,9 +290,7 @@ export function PersonScreen({ accent, badge, badgeIcon, greeting, name, subtitl
 
         <div className="flex min-w-0 flex-1 flex-col" style={{ padding: "44px 56px" }}>
           <div className="flex items-center justify-between gap-6 text-[16px]" style={{ color: C.muted }}>
-            <div className="min-w-0 truncate font-bold tracking-[0.5px]" style={{ color: "#E2E8F0" }}>
-              TapIn <span className="font-medium" style={{ color: C.muted }}>· {schoolName}</span>
-            </div>
+            <SchoolHeader schoolName={schoolName} logoUrl={logoUrl} />
             <div className="shrink-0 tabular-nums">{stamp}</div>
           </div>
 
@@ -350,15 +390,15 @@ export function ParentAlertLine({ check, accent }: {
 
 /* ------------------------------------------------------------------ not recognised */
 
-export function NotRecognisedScreen({ cardId, blocked, schoolName, timeZone, time }: {
-  cardId?: string; blocked?: boolean; schoolName: string; timeZone: string; time?: string;
+export function NotRecognisedScreen({ cardId, blocked, schoolName, logoUrl, timeZone, time }: {
+  cardId?: string; blocked?: boolean; schoolName: string; logoUrl?: string | null; timeZone: string; time?: string;
 }) {
   const stamp = useStamp(timeZone, time);
   return (
     <Stage>
       <div className="flex h-full flex-col" style={{ padding: "44px 56px" }} role="alert">
         <div className="flex items-center justify-between text-[16px]" style={{ color: C.muted }}>
-          <div className="font-bold tracking-[0.5px]" style={{ color: "#E2E8F0" }}>TapIn <span className="font-medium" style={{ color: C.muted }}>· {schoolName}</span></div>
+          <SchoolHeader schoolName={schoolName} logoUrl={logoUrl} />
           <div className="tabular-nums">{stamp}</div>
         </div>
         <div className="flex flex-1 items-center justify-center">
