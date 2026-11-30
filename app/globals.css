@@ -479,3 +479,42 @@
   .logo-wave { animation: none; }
   .powered-by { backdrop-filter: none; }
 }
+
+/* ---------------------------------------------------------------------------
+   Gate kiosk screens (components/kiosk/screens.tsx, design/kiosk). The design's keyframes, tightened for the
+   morning rush: photo, name and badge are on screen within ~0.4 s; the details follow by 0.6 s.
+   Transform and opacity only.
+   --------------------------------------------------------------------------- */
+@keyframes k-ring { 0% { transform: scale(.55); opacity: .55; } 100% { transform: scale(1.35); opacity: 0; } }
+@keyframes k-hover { 0%, 100% { transform: translateY(0) rotate(-8deg); } 50% { transform: translateY(-18px) rotate(-8deg); } }
+@keyframes k-shadow { 0%, 100% { transform: scale(1); opacity: .55; } 50% { transform: scale(.82); opacity: .3; } }
+@keyframes k-blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@keyframes k-sheen { 0% { transform: translateX(-120%) skewX(-20deg); } 60%, 100% { transform: translateX(260%) skewX(-20deg); } }
+@keyframes k-fade { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes k-slide { from { transform: translateX(-60px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes k-pop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes k-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes k-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes k-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); } 50% { box-shadow: 0 0 0 10px rgba(255, 255, 255, .12); } }
+@keyframes k-shake { 0%, 100% { transform: none; } 20% { transform: translateX(-12px); } 40% { transform: translateX(10px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(4px); } }
+.kiosk-v2 .k-ring { animation: k-ring 2.8s ease-out infinite; }
+.kiosk-v2 .k-r2 { animation-delay: .93s; } .kiosk-v2 .k-r3 { animation-delay: 1.86s; }
+.kiosk-v2 .k-card { animation: k-hover 3.2s ease-in-out infinite; }
+.kiosk-v2 .k-shadow { animation: k-shadow 3.2s ease-in-out infinite; }
+.kiosk-v2 .k-blink { animation: k-blink 1.8s ease-in-out infinite; }
+.kiosk-v2 .k-sheen { animation: k-sheen 3.6s ease-in-out infinite; }
+.kiosk-v2 .k-fade { animation: k-fade .7s cubic-bezier(.2, .8, .2, 1) both; }
+.kiosk-v2 .k-f2 { animation-delay: .12s; } .kiosk-v2 .k-f3 { animation-delay: .24s; }
+.kiosk-v2 .k-photo { animation: k-slide .35s cubic-bezier(.2, .8, .2, 1) both; }
+.kiosk-v2 .k-badge { animation: k-pop .35s .08s cubic-bezier(.2, .9, .3, 1.2) both, k-glow 2.4s .8s ease-in-out infinite; }
+.kiosk-v2 .k-up { animation: k-up .3s cubic-bezier(.2, .8, .2, 1) both; }
+.kiosk-v2 .k-d1 { animation-delay: 0s; } .kiosk-v2 .k-d2 { animation-delay: .04s; } .kiosk-v2 .k-d3 { animation-delay: .1s; }
+.kiosk-v2 .k-d4 { animation-delay: .16s; } .kiosk-v2 .k-d5 { animation-delay: .2s; } .kiosk-v2 .k-d6 { animation-delay: .24s; }
+.kiosk-v2 .k-d7 { animation-delay: .28s; } .kiosk-v2 .k-d8 { animation-delay: .32s; }
+.kiosk-v2 .k-e1 { animation-delay: .15s; } .kiosk-v2 .k-e2 { animation-delay: .2s; } .kiosk-v2 .k-e3 { animation-delay: .25s; } .kiosk-v2 .k-e4 { animation-delay: .32s; }
+.kiosk-v2 .k-shake { animation: k-shake .5s .05s ease-in-out both; }
+.kiosk-v2 .k-bar { transform-origin: left; animation-name: k-drain; animation-timing-function: linear; animation-fill-mode: both; }
+@media (prefers-reduced-motion: reduce) {
+  .kiosk-v2 :is(.k-ring, .k-card, .k-shadow, .k-blink, .k-sheen, .k-fade, .k-photo, .k-badge, .k-up, .k-shake, .k-bar) { animation: none; }
+  .kiosk-v2 .k-ring { opacity: .2; }
+}

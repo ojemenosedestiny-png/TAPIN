@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, BookOpen, Check, CloudOff, Delete, KeyRound, LogOut, Maximize, Nfc, Play, Settings, QrCode, ShieldX, Siren, Volume2, WifiOff, XCircle } from "lucide-react";
-import { Logo, TapInWord } from "@/components/brand/logo";
+import { ArrowLeft, BookOpen, Check, CloudOff, Delete, KeyRound, LogOut, Maximize, Nfc, Play, Settings, QrCode, ShieldX, Siren, Volume2, XCircle } from "lucide-react";
+import { Logo } from "@/components/brand/logo";
 import { Ripple } from "@/components/brand/ripple";
 import { PoweredBy } from "@/components/brand/powered-by";
 import { initials } from "@/components/dashboard/person-avatar";
@@ -17,7 +17,8 @@ import { cn } from "@/lib/utils";
 import type { LessonChoice, TapResponse } from "@/app/api/tap/route";
 import { FLAG_LABEL, formatMinutes } from "@/lib/lessons";
 import { createQrReader } from "@/lib/qr-reader";
-import { clockSnapshot, readToken, subscribeClock, subscribeToken, writeToken } from "./kiosk-store";
+import { readToken, subscribeToken, writeToken } from "./kiosk-store";
+import { C, FooterButton, NotRecognisedScreen, ParentAlertLine, PERSON_MS, PersonScreen, UNKNOWN_MS, WaitingScreen, durationSince, formatCardId, greetingNow, type Accent, type Field } from "./screens";
 
 /** How long a tap's result stays on screen before the kiosk is ready for the next child. */
 const RESULT_MS = 4000;
@@ -34,10 +35,10 @@ const HEARTBEAT_MS = 60_000;
 const FLUSH_MS = 20_000;
 const REQUEST_TIMEOUT_MS = 8000;
 
-type SchoolInfo = { name: string; logo_url: string | null; timezone: string; kind?: string };
+type SchoolInfo = { name: string; logo_url: string | null; timezone: string; kind?: string; handover?: boolean };
 type Screen =
   | { kind: "idle" }
-  | { kind: "result"; data: TapResponse }
+  | { kind: "result"; data: TapResponse; uid?: string }
   | { kind: "menu"; data: TapResponse; error?: string }
   | { kind: "pickup"; data: TapResponse; error?: string }
   | { kind: "code"; error?: string }
@@ -47,6 +48,28 @@ type Screen =
   | { kind: "saved_offline" };
 
 const noop = () => () => {};
+/** The same card read again within this window is one tap (double reads, a card held still). */
+const DOUBLE_READ_MS = 3000;
+
+/** Results drawn by the new gate screens: how long each stays up. */
+function resultMs(d: TapResponse): number {
+  if (d.action === "unknown" || d.action === "blocked") return UNKNOWN_MS;
+  if (["signed_in", "signed_out", "duplicate", "picked_up", "dropped_off", "lesson_started", "lesson_ended"].includes(d.action)) return PERSON_MS;
+  return RESULT_MS;
+}
+
+/** Loads and decodes the photo before the screen changes, so it appears together with the name. Never waits long. */
+function preloadPhoto(url?: string | null, maxMs = 450): Promise<void> {
+  if (!url) return Promise.resolve();
+  return new Promise((resolve) => {
+    const img = new Image();
+    const done = () => resolve();
+    const t = setTimeout(done, maxMs);
+    img.decoding = "async";
+    img.src = url;
+    (img.decode ? img.decode() : Promise.reject()).then(() => { clearTimeout(t); done(); }, () => { clearTimeout(t); done(); });
+  });
+}
 
 async function api(path: string, token: string, init?: RequestInit): Promise<Response> {
   const ctrl = new AbortController();
@@ -66,7 +89,9 @@ async function api(path: string, token: string, init?: RequestInit): Promise<Res
 export function KioskApp() {
   const token = useSyncExternalStore(subscribeToken, readToken, () => null);
   const hydrated = useSyncExternalStore(noop, () => true, () => false);
-  if (!hydrated) return <div className="min-h-dvh bg-brand" />;
+  const preview = useSyncExternalStore(noop, previewParam, () => null);
+  if (!hydrated) return <div className="min-h-dvh" style={{ background: C.bg }} />;
+  if (preview) return <KioskPreview which={preview} />;
   if (!token) return <Setup />;
   return <Kiosk token={token} />;
 }
@@ -142,6 +167,8 @@ function Kiosk({ token }: { token: string }) {
   const [emergency, setEmergency] = useState<EmergencyState>({ available: false, active: null });
   /** Taps sent and not answered yet: "Reading card…" shows the instant a card touches. */
   const [reading, setReading] = useState(0);
+  /** "Arrived today 186 / 240" on the waiting screen: from the server each minute, bumped locally on each arrival. */
+  const [today, setToday] = useState<{ arrived: number; total: number } | null>(null);
 
   const queueRef = useRef<QueuedTap[]>([]);
   const busyRef = useRef<Promise<void>>(Promise.resolve());
@@ -154,7 +181,7 @@ function Kiosk({ token }: { token: string }) {
   const show = (s: Screen) => {
     setScreen(s);
     if (resetTimer.current) clearTimeout(resetTimer.current);
-    if (s.kind !== "idle") resetTimer.current = setTimeout(() => setScreen({ kind: "idle" }), s.kind === "menu" ? MENU_MS : s.kind === "pickup" || s.kind === "code" || s.kind === "pin" || s.kind === "qr" ? PICKUP_MS : s.kind === "staff" ? MENU_MS : RESULT_MS);
+    if (s.kind !== "idle") resetTimer.current = setTimeout(() => setScreen({ kind: "idle" }), s.kind === "menu" ? MENU_MS : s.kind === "pickup" || s.kind === "code" || s.kind === "pin" || s.kind === "qr" ? PICKUP_MS : s.kind === "staff" ? MENU_MS : s.kind === "result" ? resultMs(s.data) : RESULT_MS);
   };
 
   /** A one-day pickup code typed on the kiosk. */
@@ -278,14 +305,18 @@ function Kiosk({ token }: { token: string }) {
         if (res.status >= 500 || res.status === 429) throw new Error("server");
         const body = await res.json();
         if (!res.ok) {
-          if (!handleAuthFailure(res.status, body.error)) show({ kind: "result", data: { action: "unknown", time: "" } });
+          if (!handleAuthFailure(res.status, body.error)) show({ kind: "result", data: { action: "unknown", time: "" }, uid });
           return;
         }
         setOnline(true);
         if ((body as TapResponse).action === "staff_check") {
           play("duplicate");
           show({ kind: "staff", data: body as TapResponse, uid });
-        } else presentResult(body as TapResponse);
+        } else {
+          // The photo is fetched and decoded before the screen changes (at most a short wait), so it appears with the name.
+          await preloadPhoto((body as TapResponse).photo_url);
+          presentResult(body as TapResponse, uid);
+        }
         void flush();
       } catch {
         // Offline or server trouble: keep the tap and send it later.
@@ -302,8 +333,9 @@ function Kiosk({ token }: { token: string }) {
   /** The school voice (ElevenLabs) when set up, otherwise the device voice: same words either way. */
   const say = (p: Phrase, delayMs: number) => void sayPhrase(p, phraseText(p), { token, delayMs });
 
-  const presentResult = (data: TapResponse) => {
+  const presentResult = (data: TapResponse, uid?: string) => {
     const name = data.first_name ?? "";
+    if (data.action === "signed_in" && data.class !== "Staff") setToday((t) => (t ? { ...t, arrived: Math.min(t.total, t.arrived + 1) } : t));
     if (data.action === "pickup") {
       show({ kind: "pickup", data });
       play("duplicate");
@@ -359,7 +391,7 @@ function Kiosk({ token }: { token: string }) {
       say({ kind: "choose", name }, soundLengthMs("duplicate"));
       return;
     }
-    show({ kind: "result", data });
+    show({ kind: "result", data, uid });
     if (data.action === "lesson_started" || data.action === "lesson_ended") {
       const sound = data.action === "lesson_started" ? "signIn" : "signOut";
       play(sound);
@@ -396,6 +428,7 @@ function Kiosk({ token }: { token: string }) {
           return;
         }
         setSchool(body.school);
+        if (body.today) setToday(body.today);
         try {
           localStorage.setItem("tapin.kiosk.school", JSON.stringify({ name: body.school.name, timezone: body.school.timezone }));
         } catch {
@@ -459,9 +492,9 @@ function Kiosk({ token }: { token: string }) {
   };
 
   // USB keyboard-style readers (e.g. ACR122U with the TapIn reader helper) work at all times.
-  // The same card again within 2 s is one tap: USB readers can re-send a card that is held still.
+  // The same card again within 3 s is one tap: readers can re-send a card that is held still.
   useEffect(() => {
-    const shouldHandle = createTapDebouncer(2000);
+    const shouldHandle = createTapDebouncer(DOUBLE_READ_MS);
     const read = createWedgeReader((uid) => { if (shouldHandle(uid)) onTap(uid); });
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === "INPUT") return;
@@ -507,6 +540,7 @@ function Kiosk({ token }: { token: string }) {
     const nfc = supported
       ? startNfcScan({
           onUid: onTap,
+          debounceMs: DOUBLE_READ_MS,
           onError: (kind: NfcErrorKind) => {
             if (kind === "read_failed") return;
             failed = true;
@@ -546,16 +580,38 @@ function Kiosk({ token }: { token: string }) {
     );
   }
 
+  const pickups = scanning && school?.kind !== "organisation";
+  const controls = (
+    <>
+      <FooterButton onClick={testSound}><Volume2 className="size-4" aria-hidden /> Test sound</FooterButton>
+      {pickups && <FooterButton onClick={() => show({ kind: "code" })}><KeyRound className="size-4" aria-hidden /> Pickup code</FooterButton>}
+      {pickups && <FooterButton onClick={() => show({ kind: "qr" })}><QrCode className="size-4" aria-hidden /> Scan QR</FooterButton>}
+      {scanning && emergency.available && <FooterButton danger onClick={() => show({ kind: "pin" })}><Siren className="size-4" aria-hidden /> Emergency</FooterButton>}
+      <FooterButton onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}><Maximize className="size-4" aria-hidden /><span className="sr-only">Full screen</span></FooterButton>
+      <FooterButton onClick={() => setShowSettings(true)}><Settings className="size-4" aria-hidden /><span className="sr-only">Kiosk settings</span></FooterButton>
+    </>
+  );
+  const gate = screen.kind === "result"
+    ? <GateResult key={`${screen.data.tap_id ?? ""}:${screen.data.time}:${screen.data.name ?? ""}:${screen.data.action}`} data={screen.data} uid={screen.uid}
+        school={school} place={deviceName || school?.name || "TapIn"} token={token} />
+    : null;
+
   return (
     <main id="main" className="theme-light relative min-h-dvh select-none overflow-hidden">
       {screen.kind === "idle" && emergency.active && (
         <Assembly active={emergency.active} scanning={scanning} onStart={startScanning} />
       )}
       {screen.kind === "idle" && !emergency.active && (
-        <Idle school={school} deviceName={deviceName} scanning={scanning} supported={supported} nfcError={nfcError} onStart={startScanning} onTestSound={testSound} onPickupCode={() => show({ kind: "code" })} onScanQr={() => show({ kind: "qr" })}
-          onEmergency={emergency.available ? () => show({ kind: "pin" }) : undefined} />
+        <WaitingScreen schoolName={school?.name ?? "TapIn"} deviceName={deviceName} timeZone={school?.timezone ?? "Africa/Lagos"}
+          today={today} handover={!!school?.handover && school.kind !== "organisation"} scanning={scanning}
+          notice={scanning && !supported ? "USB card reader mode: tap cards on the reader." : undefined} error={nfcError} controls={controls}
+          startButton={scanning ? undefined : (
+            <button type="button" onClick={startScanning} className="inline-flex h-16 items-center gap-3 rounded-xl px-8 text-[22px] font-bold transition-transform active:scale-95" style={{ background: C.green, color: "#052E16" }}>
+              <Nfc className="size-7" aria-hidden /> Start scanning
+            </button>
+          )} />
       )}
-      {screen.kind === "result" && <Result key={screen.data.time + (screen.data.name ?? "") + screen.data.action} data={screen.data} place={deviceName || school?.name || "TapIn"} />}
+      {screen.kind === "result" && (gate ?? <Result key={screen.data.time + (screen.data.name ?? "") + screen.data.action} data={screen.data} place={deviceName || school?.name || "TapIn"} />)}
       {screen.kind === "menu" && (
         <TeacherMenu key={String(screen.data.tap_id) + (screen.error ?? "")} data={screen.data} error={screen.error}
           onActivity={() => show(screen)} onCancel={() => show({ kind: "idle" })}
@@ -583,24 +639,12 @@ function Kiosk({ token }: { token: string }) {
 
       {reading > 0 && <Reading />}
 
-      {/* Status badges */}
-      <div className="pointer-events-none absolute left-4 top-4 flex flex-col gap-2">
-        {(!online || queued > 0) && (
-          <span className="flex items-center gap-2 rounded-full bg-amber-400 px-4 py-2 text-sm font-semibold text-amber-950 shadow" role="status">
-            <WifiOff className="size-4" aria-hidden /> Offline — taps are being saved{queued ? ` (${queued})` : ""}
-          </span>
-        )}
-      </div>
-
-      {screen.kind === "idle" && (
-        <div className="absolute bottom-4 right-4 flex gap-2">
-          <button aria-label="Full screen" onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})} className="rounded-full bg-white/10 p-3 text-white/70 hover:bg-white/20">
-            <Maximize className="size-5" />
-          </button>
-          <button aria-label="Kiosk settings" onClick={() => setShowSettings(true)} className="rounded-full bg-white/10 p-3 text-white/70 hover:bg-white/20">
-            <Settings className="size-5" />
-          </button>
-        </div>
+      {/* Offline: a small, discreet note in the corner; taps keep working and are sent later. */}
+      {(!online || queued > 0) && (
+        <span className="pointer-events-none fixed left-3 top-3 z-30 flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold" role="status"
+          style={{ background: "rgba(15,23,42,0.85)", color: "#FCD34D", border: "1px solid rgba(251,191,36,0.35)" }}>
+          <span className="size-2 rounded-full bg-amber-400" aria-hidden /> Offline – taps saved{queued ? ` (${queued})` : ""}
+        </span>
       )}
 
       {showSettings && (
@@ -623,19 +667,6 @@ function Kiosk({ token }: { token: string }) {
   );
 }
 
-function Clock({ timeZone }: { timeZone: string }) {
-  const sec = useSyncExternalStore(subscribeClock, clockSnapshot, () => 0);
-  if (!sec) return <div className="h-28" />;
-  const d = new Date(sec * 1000);
-  const time = new Intl.DateTimeFormat("en-NG", { hour: "numeric", minute: "2-digit", hour12: true, timeZone }).format(d);
-  const date = new Intl.DateTimeFormat("en-NG", { weekday: "long", day: "numeric", month: "long", timeZone }).format(d);
-  return (
-    <div className="text-center">
-      <p className="font-heading text-7xl font-extrabold tabular-nums tracking-tight text-slate-900 sm:text-8xl">{time.toUpperCase()}</p>
-      <p className="mt-1 text-2xl text-slate-500">{date}</p>
-    </div>
-  );
-}
 
 function localHour(timeZone = "Africa/Lagos") {
   return Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone }).format(new Date()));
@@ -676,83 +707,6 @@ function CardTop({ left, right }: { left: React.ReactNode; right: React.ReactNod
   );
 }
 
-function Idle({ school, deviceName, scanning, supported, nfcError, onStart, onTestSound, onPickupCode, onScanQr, onEmergency }: {
-  school: SchoolInfo | null; deviceName: string; scanning: boolean; supported: boolean; nfcError: string | null; onStart: () => void; onTestSound: () => void; onPickupCode: () => void; onScanQr: () => void; onEmergency?: () => void;
-}) {
-  const action = "flex items-center gap-2 rounded-full bg-white px-5 py-3 text-base font-semibold text-slate-700 shadow-sm ring-1 ring-slate-900/10 transition hover:bg-slate-50 active:scale-95";
-  return (
-    <KioskStage footer={<PoweredBy onDark className="relative" />}>
-      <KioskCard className="kiosk-pop">
-        <CardTop
-          left={
-            <span className="flex items-center gap-3">
-              {school?.logo_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={school.logo_url} alt="" className="size-11 rounded-xl bg-white object-contain p-1 ring-1 ring-slate-900/10" />
-              ) : (
-                <Logo className="size-11" animated />
-              )}
-              <span className="truncate text-xl font-bold text-slate-900">{school?.name ?? "TapIn"}</span>
-            </span>
-          }
-          right={deviceName}
-        />
-
-        <div className="mt-6"><Clock timeZone={school?.timezone ?? "Africa/Lagos"} /></div>
-
-        <div className="mt-6 flex flex-col items-center gap-5">
-          {scanning ? (
-            <>
-              {/* The scan target: a card floating in its own NFC field. */}
-              <div className="relative flex size-[min(70vw,28vh,20rem)] items-center justify-center">
-                <Ripple rings={4} durationMs={4200} still={3} className="text-brand/60" ringClassName="[border-width:2px]" />
-                <span aria-hidden className="kiosk-breathe absolute size-[55%] rounded-full bg-teal-300/40 blur-3xl" />
-                <div className="kiosk-float relative">
-                  <div className="relative h-32 w-52 overflow-hidden rounded-[20px] bg-gradient-to-br from-white via-white to-teal-50 shadow-[0_26px_50px_-18px_rgb(12_74_68/0.55),0_0_0_1px_rgb(15_118_110/0.12)]">
-                    <span aria-hidden className="absolute left-5 top-5 h-6 w-8 rounded-md bg-gradient-to-br from-amber-200 via-amber-300 to-amber-500 ring-1 ring-amber-600/30" />
-                    <Nfc className="absolute right-5 top-5 size-6 text-brand" aria-hidden />
-                    <span aria-hidden className="absolute bottom-9 left-5 h-2 w-24 rounded-full bg-slate-200" />
-                    <span aria-hidden className="absolute bottom-5 left-5 h-2 w-14 rounded-full bg-slate-200" />
-                    <TapInWord className="absolute bottom-4 right-5 text-sm" />
-                    <span aria-hidden className="kiosk-sweep absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/90 to-transparent" />
-                  </div>
-                </div>
-              </div>
-              <p className="font-heading text-4xl font-extrabold tracking-tight sm:text-5xl">Tap your ID card</p>
-              <p className="flex items-center gap-2 text-base font-medium text-slate-500" aria-hidden>
-                <span className="flex gap-1">
-                  {[0, 1, 2].map((i) => <span key={i} className="kiosk-signal size-1.5 rounded-full bg-brand" style={{ "--d": `${i * 200}ms` } as React.CSSProperties} />)}
-                </span>
-                {supported ? "Listening for cards" : "USB card reader mode"}
-              </p>
-            </>
-          ) : (
-            <>
-              <button onClick={onStart} className="flex h-20 items-center gap-3 rounded-2xl bg-[linear-gradient(135deg,#14b8a6,#0f766e_55%,#0b4f49)] px-10 text-2xl font-semibold text-white shadow-[0_20px_40px_-16px_rgb(15_118_110/0.8)] transition-transform active:scale-95">
-                <Nfc className="size-8" aria-hidden /> Start scanning
-              </button>
-              <p className="max-w-md text-center text-lg text-slate-500">
-                {supported ? "Tap once each morning. The kiosk then keeps listening for cards." : "This browser can't use NFC. Plug in a USB card reader, or use Chrome on an Android phone."}
-              </p>
-            </>
-          )}
-        </div>
-        {nfcError && <p role="alert" className="mx-auto mt-5 max-w-md rounded-xl bg-red-50 px-5 py-3 text-center text-lg font-medium text-red-800 ring-1 ring-red-200">{nfcError}</p>}
-      </KioskCard>
-
-      <div className="relative flex flex-wrap justify-center gap-2.5">
-        <button onClick={onTestSound} className={action}><Volume2 className="size-5" aria-hidden /> Test sound</button>
-        {scanning && school?.kind !== "organisation" && <button onClick={onPickupCode} className={action}><KeyRound className="size-5" aria-hidden /> Pickup code</button>}
-        {scanning && school?.kind !== "organisation" && <button onClick={onScanQr} className={action}><QrCode className="size-5" aria-hidden /> Scan QR</button>}
-        {scanning && onEmergency && (
-          <button onClick={onEmergency} className="flex items-center gap-2 rounded-full bg-red-600 px-5 py-3 text-base font-semibold text-white shadow-sm transition hover:bg-red-700 active:scale-95">
-            <Siren className="size-5" aria-hidden /> Emergency
-          </button>
-        )}
-      </div>
-    </KioskStage>
-  );
-}
 
 type Tone = { ring: string; wave: string; pill: string; bar: string };
 const TONES: Record<"in" | "late" | "out" | "dup" | "lesson" | "ended", Tone> = {
@@ -1417,3 +1371,150 @@ function SavedOffline() {
 }
 
 
+
+/**
+ * The new gate screens (design/kiosk) for the everyday results: in, out, already done, picked up, dropped off,
+ * lessons, and unknown cards. Returns null for anything else (pickup windows, roll call, refusals), which keep
+ * their own screens.
+ */
+function GateResult({ data, uid, school, place, token }: { data: TapResponse; uid?: string; school: SchoolInfo | null; place: string; token: string }) {
+  const tz = school?.timezone ?? "Africa/Lagos";
+  const schoolName = school?.name ?? "TapIn";
+  if (data.action === "unknown" || data.action === "blocked") {
+    return <NotRecognisedScreen cardId={formatCardId(uid)} blocked={data.action === "blocked"} schoolName={schoolName} timeZone={tz} time={data.time} />;
+  }
+  const view = gateView(data, tz, place);
+  if (!view) return null;
+  const alert = view.alert && data.tap_id
+    ? <ParentAlertLine key={data.tap_id} accent={view.accent} check={() => api(`/api/kiosk/alert?tap=${data.tap_id}`, token).then((r) => (r.ok ? r.json() : null))} />
+    : null;
+  return <PersonScreen {...view} schoolName={schoolName} timeZone={tz} time={data.time} footer={alert} />;
+}
+
+type GateView = {
+  accent: Accent; badge: string; badgeIcon: "in" | "out" | "none"; greeting: string; name: string; subtitle: string;
+  fields: Field[]; photoUrl?: string | null; alert?: boolean;
+};
+
+function gateView(d: TapResponse, tz: string, place: string): GateView | null {
+  const staff = d.class === "Staff";
+  const name = d.name ?? "";
+  const subtitle = staff ? "Staff" : [d.class, d.id_no ? `ID ${d.id_no}` : null].filter(Boolean).join(" · ");
+  const at = (iso?: string) => (iso ? new Intl.DateTimeFormat("en-NG", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: tz }).format(new Date(iso)).toUpperCase() : "—");
+  const kids = (d.children ?? []).map((c) => c.first_name);
+  const kidNames = kids.length <= 2 ? kids.join(" & ") : `${kids.slice(0, -1).join(", ")} & ${kids[kids.length - 1]}`;
+  const GOODBYE = "GOODBYE · SEE YOU TOMORROW";
+
+  switch (d.action) {
+    case "signed_in":
+      return {
+        accent: "in", badge: "CHECKED IN", badgeIcon: "in", greeting: (d.greeting ?? greetingNow(tz)).toUpperCase(), name, subtitle, photoUrl: d.photo_url, alert: !staff,
+        fields: [
+          { label: "Time in", value: d.time },
+          d.late ? { label: "Status", value: "Late", color: C.amber } : { label: "Status", value: "On time", color: C.green },
+          staff ? { label: "Role", value: "Staff" } : { label: "Dropped off by", value: d.handover ? "Waiting for parent" : d.bus ? "School bus" : "—" },
+          staff ? { label: "Gate", value: place } : { label: "This term", value: d.term ? `${d.term.present} / ${d.term.days} days` : "—" },
+        ],
+      };
+    case "signed_out":
+      return {
+        accent: "out", badge: d.early ? "EARLY RELEASE" : "CHECKED OUT", badgeIcon: "out", greeting: GOODBYE, name, subtitle, photoUrl: d.photo_url, alert: !staff,
+        fields: [
+          { label: "Time out", value: d.time },
+          { label: "Time in school", value: durationSince(d.in_since) },
+          staff ? { label: "Role", value: "Staff" } : { label: "Picked up by", value: d.bus ? "School bus" : "—" },
+          { label: "Verified with", value: d.bus ? "Bus" : staff ? "Staff card" : "Student card", color: C.amber },
+        ],
+      };
+    case "duplicate": {
+      const out = d.reason === "already_signed_out";
+      const inAlready = d.reason === "already_signed_in";
+      return {
+        accent: "neutral", badgeIcon: "none", name, subtitle, photoUrl: d.photo_url,
+        badge: out ? "ALREADY CHECKED OUT" : inAlready ? "ALREADY CHECKED IN" : "ALREADY TAPPED",
+        greeting: out ? "YOU HAVE ALREADY SIGNED OUT" : inAlready ? "YOU ARE ALREADY SIGNED IN" : "THIS CARD WAS JUST TAPPED",
+        fields: [{ label: "Tapped at", value: d.time }, ...(d.in_since ? [{ label: "Signed in at", value: at(d.in_since) }] : [])],
+      };
+    }
+    case "picked_up":
+      return {
+        accent: "out", badge: "PICKED UP", badgeIcon: "out", greeting: GOODBYE, name: kidNames || name, subtitle: `Collected by ${name}`, photoUrl: d.photo_url,
+        fields: [
+          { label: "Time out", value: d.time },
+          { label: "Children", value: String(kids.length || 1) },
+          { label: "Picked up by", value: d.via === "code" ? "Pickup code" : name },
+          { label: "Verified with", value: d.via === "code" ? "Pickup code" : "Parent card", color: C.amber },
+        ],
+      };
+    case "dropped_off":
+      return {
+        accent: "in", badge: "DROPPED OFF", badgeIcon: "in", greeting: greetingNow(tz).toUpperCase(), name: kidNames || name, subtitle: `Dropped off by ${name}`, photoUrl: d.picker?.photo_url,
+        fields: [
+          { label: "Time in", value: d.time },
+          { label: "Children", value: String(kids.length || 1) },
+          { label: "Dropped off by", value: name },
+          { label: "Verified with", value: "Parent card", color: C.green },
+        ],
+      };
+    case "lesson_started":
+    case "lesson_ended": {
+      const started = d.action === "lesson_started";
+      const flags = (d.flags ?? []).filter((f) => f !== "auto_closed").map((f) => FLAG_LABEL[f]);
+      return {
+        accent: started ? "in" : "out", badge: started ? "LESSON STARTED" : "LESSON ENDED", badgeIcon: started ? "in" : "out",
+        greeting: started ? "HAVE A GOOD LESSON" : `THANK YOU, ${(d.first_name ?? "").toUpperCase()}`, name, subtitle: "Staff", photoUrl: d.photo_url,
+        fields: [
+          { label: started ? "Started" : "Ended", value: d.time },
+          { label: "Subject", value: d.subject ?? "—" },
+          { label: "Class", value: d.class && d.class !== "Staff" ? d.class : "—" },
+          started ? { label: "Gate", value: place } : { label: "Duration", value: formatMinutes(d.minutes ?? 0), color: flags.length ? C.amber : undefined },
+        ],
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Development only: /kiosk?preview=waiting|in|late|out|bus|pickup|code|dropoff|again|nophoto|unknown|staff
+// shows each gate screen with sample data, without a device token or a card. Ignored in production.
+// ---------------------------------------------------------------------------
+function previewParam(): string | null {
+  if (process.env.NODE_ENV === "production") return null;
+  return new URLSearchParams(window.location.search).get("preview");
+}
+
+const SAMPLE_PHOTO = "data:image/svg+xml;utf8," + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b7c99"/><stop offset="1" stop-color="#2c3e50"/></linearGradient></defs><rect width="600" height="800" fill="url(#g)"/><circle cx="300" cy="300" r="140" fill="#8d5a3b"/><path d="M60 800c0-170 108-290 240-290s240 120 240 290z" fill="#1e3a8a"/></svg>`,
+);
+
+function KioskPreview({ which }: { which: string }) {
+  const school: SchoolInfo = { name: "New World Emerald Private School", logo_url: null, timezone: "Africa/Lagos", handover: true };
+  const base: TapResponse = { action: "signed_in", name: "Amara Johnson", first_name: "Amara", class: "Primary 4B", id_no: "NWE-0421", photo_url: SAMPLE_PHOTO, time: "7:42 AM", greeting: "Good morning", tap_id: 1 };
+  const [now] = useState(() => Date.now());
+  const since = new Date(now - (6 * 60 + 33) * 60_000).toISOString();
+  const kids = [{ id: "a", name: "Amara Johnson", first_name: "Amara" }, { id: "b", name: "Tobi Johnson", first_name: "Tobi" }];
+  const samples: Record<string, TapResponse> = {
+    in: { ...base, term: { present: 58, days: 60 } },
+    late: { ...base, late: true, time: "8:12 AM", term: { present: 57, days: 60 } },
+    out: { ...base, action: "signed_out", time: "2:15 PM", in_since: since },
+    bus: { ...base, action: "signed_out", time: "2:15 PM", in_since: since, bus: true },
+    pickup: { action: "picked_up", name: "Mr. Johnson", time: "2:15 PM", children: kids as TapResponse["children"], via: "card" },
+    code: { action: "picked_up", name: "Aunty Bisi", time: "2:20 PM", children: kids.slice(0, 1) as TapResponse["children"], via: "code" },
+    dropoff: { action: "dropped_off", name: "Mrs. Johnson", time: "7:44 AM", children: kids as TapResponse["children"], picker: { name: "Mrs. Johnson", relationship: "Mother", photo_url: null } },
+    again: { ...base, action: "duplicate", reason: "already_signed_in", time: "7:50 AM", in_since: new Date(now - 8 * 60_000).toISOString() },
+    nophoto: { ...base, photo_url: null, name: "Chukwuemeka Okonkwo-Adeyemi", term: { present: 12, days: 14 } },
+    staff: { ...base, name: "Mrs. Adeyemi", first_name: "Adeyemi", class: "Staff", id_no: null },
+    unknown: { action: "unknown", time: "7:44 AM" },
+  };
+  if (which === "waiting") {
+    return <WaitingScreen schoolName={school.name} deviceName="Main gate" timeZone={school.timezone} today={{ arrived: 186, total: 240 }} handover scanning controls={<FooterButton onClick={() => {}}><Volume2 className="size-4" aria-hidden /> Test sound</FooterButton>} />;
+  }
+  const data = samples[which] ?? samples.in!;
+  const fakeAlert = () => new Promise<{ status: "sent"; at: string; channel: "whatsapp" }>((r) => setTimeout(() => r({ status: "sent", at: data.time, channel: "whatsapp" }), 900));
+  if (data.action === "unknown") return <NotRecognisedScreen cardId="04:A2:6F:1B:9C:31:80" schoolName={school.name} timeZone={school.timezone} time={data.time} />;
+  const view = gateView(data, school.timezone, "Main gate")!;
+  return <PersonScreen {...view} schoolName={school.name} timeZone={school.timezone} time={data.time}
+    footer={view.alert ? <ParentAlertLine accent={view.accent} check={fakeAlert} /> : null} />;
+}

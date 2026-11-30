@@ -71,7 +71,8 @@ describe.skipIf(!enabled)("POST /api/tap", () => {
     const body = await res.json();
     expect(res.status).toBe(200);
     expect(body.device.name).toBe("Main Gate");
-    expect(Object.keys(body.school).sort()).toEqual(["kind", "logo_url", "name", "timezone"]); // kind: school or organisation (hides pickup buttons)
+    expect(Object.keys(body.school).sort()).toEqual(["handover", "kind", "logo_url", "name", "timezone"]); // kind: school or organisation (hides pickup buttons)
+    expect(body.today).toMatchObject({ arrived: expect.any(Number), total: expect.any(Number) });
     await new Promise((r) => setTimeout(r, 500));
     const { data } = await db.from("devices").select("last_seen").eq("id", ids.device).single();
     expect(data?.last_seen).not.toBeNull();
@@ -103,6 +104,10 @@ describe.skipIf(!enabled)("POST /api/tap", () => {
     const r = await tap({ uid: UID.match(/../g)!.join(":").toLowerCase(), tapped_at: lagos("07:42"), client_id: "offline-0001" });
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ action: "signed_in", name: "Chioma Okafor", first_name: "Chioma", class: "JSS2A", late: false, greeting: "Good morning", time: "7:42 AM" });
+    // The kiosk screen's details: the saved tap (for the parent-alert line) and this term's attendance.
+    expect(r.body.tap_id).toEqual(expect.any(Number));
+    expect(r.body.term).toEqual({ present: expect.any(Number), days: expect.any(Number) });
+    expect(r.body.term.present).toBeLessThanOrEqual(r.body.term.days);
     const { data } = await db.from("attendance").select("sign_in_at, sign_out_at, device_id").eq("holder_id", ids.student).single();
     expect(new Date(data!.sign_in_at).toISOString()).toBe(lagos("07:42"));
     expect(data!.device_id).toBe(ids.device);
@@ -126,6 +131,14 @@ describe.skipIf(!enabled)("POST /api/tap", () => {
   it("a tap after closing time signs out", async () => {
     const r = await tap({ uid: UID, tapped_at: lagos("14:15") });
     expect(r.body).toMatchObject({ action: "signed_out", name: "Chioma Okafor", time: "2:15 PM" });
+    expect(new Date(r.body.in_since).toISOString()).toBe(lagos("07:42")); // for "Time in school"
+    // The kiosk asks whether the parent was told: an answer, never phone numbers or text.
+    const { GET: ALERT } = await import("@/app/api/kiosk/alert/route");
+    const a = await ALERT(new NextRequest(`http://localhost/api/kiosk/alert?tap=${r.body.tap_id}`, { headers: { Authorization: `Bearer ${token}` } }));
+    const status = await a.json();
+    expect(a.status).toBe(200);
+    expect(["sent", "pending", "failed", "none"]).toContain(status.status);
+    expect(JSON.stringify(status)).not.toMatch(/234|message/);
     const { data } = await db.from("attendance").select("sign_out_at").eq("holder_id", ids.student).single();
     expect(new Date(data!.sign_out_at).toISOString()).toBe(lagos("14:15"));
   });

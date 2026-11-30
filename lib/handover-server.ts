@@ -204,7 +204,7 @@ export async function childTapInWindow(db: Db, device: KioskDevice, w: { id: str
   return windowState(db, device, w.id);
 }
 
-export type ConfirmResult = { action: "picked_up"; name: string; children: { id: string; name: string; first_name: string }[]; spoken: string } | { error: string; status: number };
+export type ConfirmResult = { action: "picked_up"; name: string; children: { id: string; name: string; first_name: string }[]; spoken: string; via: "card" | "code" } | { error: string; status: number };
 
 /** Staff checked the faces and pressed Confirm: sign out every matched child and tell the parents. */
 export async function confirmWindow(db: Db, device: KioskDevice, windowId: string, now: Date): Promise<ConfirmResult> {
@@ -265,7 +265,7 @@ export async function confirmWindow(db: Db, device: KioskDevice, windowId: strin
     }
     await queue(db, school.id, rows);
   });
-  return { action: "picked_up", name: who.picker.name, children: kids, spoken: joinNames(kids.slice(0, 2).map((k) => k.first_name)) + (kids.length > 2 ? " and the others" : "") };
+  return { action: "picked_up", name: who.picker.name, children: kids, spoken: joinNames(kids.slice(0, 2).map((k) => k.first_name)) + (kids.length > 2 ? " and the others" : ""), via: w.code_id ? "code" : "card" };
 }
 
 /**

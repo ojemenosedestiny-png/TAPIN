@@ -1,0 +1,406 @@
+"use client";
+
+/**
+ * The gate kiosk's main screens (design/kiosk: waiting, tap-in, tap-out, not-recognised).
+ * Drawn on a fixed 1280×800 landscape stage that scales to fit any screen without scrolling.
+ * Presentation only: the kiosk app decides what to show and supplies the data.
+ */
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { cn } from "@/lib/utils";
+
+export const STAGE_W = 1280;
+export const STAGE_H = 800;
+/** How long a person's screen stays up before the kiosk returns to waiting (the bottom bar counts it down). */
+export const PERSON_MS = 6000;
+export const UNKNOWN_MS = 5000;
+
+export const C = {
+  bg: "#0B1220", panel: "#0F172A", border: "#1E293B", text: "#F8FAFC", muted: "#94A3B8", soft: "#CBD5E1",
+  green: "#4ADE80", amber: "#FBBF24", red: "#F87171", slate: "#94A3B8",
+} as const;
+
+export type Accent = "in" | "out" | "neutral";
+const ACCENT: Record<Accent, { color: string; ink: string }> = {
+  in: { color: C.green, ink: "#052E16" },
+  out: { color: C.amber, ink: "#451A03" },
+  neutral: { color: "#CBD5E1", ink: "#0F172A" },
+};
+
+/* ------------------------------------------------------------------ stage */
+
+function subscribeResize(cb: () => void) {
+  window.addEventListener("resize", cb);
+  window.addEventListener("orientationchange", cb);
+  return () => {
+    window.removeEventListener("resize", cb);
+    window.removeEventListener("orientationchange", cb);
+  };
+}
+const scaleSnapshot = () => Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
+
+/** The 1280×800 design, scaled to fit the screen and centred on the kiosk background. */
+export function Stage({ children, background }: { children: React.ReactNode; background?: string }) {
+  const scale = useSyncExternalStore(subscribeResize, scaleSnapshot, () => 1);
+  return (
+    <div className="kiosk-v2 fixed inset-0 flex items-center justify-center overflow-hidden" style={{ background: C.bg }}>
+      <div
+        className="relative shrink-0 overflow-hidden"
+        style={{
+          width: STAGE_W, height: STAGE_H, transform: `scale(${scale})`, transformOrigin: "center",
+          background: background ?? C.bg, color: C.text, fontFamily: "var(--font-inter), Inter, sans-serif",
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ clock */
+
+function subscribeSecond(cb: () => void) {
+  const id = setInterval(cb, 1000);
+  return () => clearInterval(id);
+}
+const secondSnapshot = () => Math.floor(Date.now() / 1000);
+
+function useNow() {
+  const s = useSyncExternalStore(subscribeSecond, secondSnapshot, () => 0);
+  return s ? new Date(s * 1000) : null;
+}
+
+const fmt = (d: Date, timeZone: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone, ...o }).format(d);
+const hourIn = (d: Date, timeZone: string) => Number(fmt(d, timeZone, { hour: "2-digit", hourCycle: "h23" }));
+
+/** "Mon, 1 Dec · 7:42 AM" for the top right of a result screen. */
+function useStamp(timeZone: string, time?: string) {
+  const now = useNow();
+  if (!now) return "";
+  const day = fmt(now, timeZone, { weekday: "short", day: "numeric", month: "short" });
+  const t = time || new Intl.DateTimeFormat("en-NG", { hour: "numeric", minute: "2-digit", hour12: true, timeZone }).format(now);
+  return `${day} · ${t.toUpperCase()}`;
+}
+
+/* ------------------------------------------------------------------ icons */
+
+const Waves = ({ size, color, width = 2.4 }: { size: number; color: string; width?: number }) => (
+  <svg aria-hidden width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round">
+    <path d="M6 8.5a8 8 0 0 1 0 7" /><path d="M9.5 6a12 12 0 0 1 0 12" /><path d="M13 3.5a16 16 0 0 1 0 17" />
+  </svg>
+);
+const Bubble = ({ color }: { color: string }) => (
+  <svg aria-hidden width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+  </svg>
+);
+
+/* ------------------------------------------------------------------ waiting */
+
+export function WaitingScreen({ schoolName, deviceName, timeZone, today, handover, scanning, notice, error, controls, startButton }: {
+  schoolName: string; deviceName: string; timeZone: string;
+  today: { arrived: number; total: number } | null; handover: boolean; scanning: boolean;
+  /** A short line under the hint, e.g. "USB card reader mode". */
+  notice?: string; error?: string | null;
+  /** Small staff buttons (Test sound, Pickup code, …) along the bottom. */
+  controls?: React.ReactNode;
+  /** Shown instead of the hint until scanning has started. */
+  startButton?: React.ReactNode;
+}) {
+  const now = useNow();
+  const morning = now ? hourIn(now, timeZone) < 12 : true;
+  const time = now ? new Intl.DateTimeFormat("en-NG", { hour: "numeric", minute: "2-digit", hour12: true, timeZone }).format(now).toUpperCase() : "";
+  const [hm, ampm] = time.split(" ");
+  const date = now ? fmt(now, timeZone, { weekday: "long", day: "numeric", month: "long" }) : "";
+
+  return (
+    <Stage background={`radial-gradient(900px 600px at 78% 55%, #12233A 0%, ${C.bg} 60%)`}>
+      <div className="flex h-full flex-col" style={{ padding: "44px 56px" }}>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3.5">
+            <div className="flex size-11 items-center justify-center rounded-[10px]" style={{ background: C.green }}>
+              <Waves size={24} color={C.bg} width={2.6} />
+            </div>
+            <div>
+              <div className="text-[20px] font-extrabold tracking-[-0.2px]">TapIn</div>
+              <div className="max-w-[520px] truncate text-[14px]" style={{ color: C.muted }}>{schoolName}</div>
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-[40px] font-bold leading-none tracking-[-1px] tabular-nums">
+              {hm} <span className="text-[18px] font-semibold" style={{ color: C.muted }}>{ampm}</span>
+            </div>
+            <div className="mt-1.5 text-[15px]" style={{ color: C.muted }}>{date}</div>
+          </div>
+        </div>
+
+        <div className="flex flex-1 items-center justify-between gap-12">
+          <div className="max-w-[560px]">
+            <div className="k-fade inline-flex items-center gap-2.5 rounded-lg px-3.5 py-2 text-[14px] font-semibold tracking-[1.2px]"
+              style={{ border: `1px solid ${C.border}`, background: "rgba(15,23,42,0.8)", color: C.soft }}>
+              <span className="k-blink size-2 rounded-full" style={{ background: scanning ? C.green : C.amber }} />
+              {morning ? "MORNING ARRIVAL" : "AFTERNOON DEPARTURE"} · {scanning ? "READY" : "NOT STARTED"}
+            </div>
+            <h1 className="[font-family:inherit] k-fade k-f2 mt-[26px] text-[72px] font-extrabold leading-[1.02] tracking-[-2.5px]">
+              Tap your card<br />{morning ? "to sign in" : "to sign out"}
+            </h1>
+            {startButton ? (
+              <div className="k-fade k-f3 mt-8">{startButton}</div>
+            ) : (
+              <p className="k-fade k-f3 mt-[22px] max-w-[480px] text-[21px] leading-[1.55]" style={{ color: C.soft }}>
+                Hold your TapIn card flat on the reader until the screen changes.
+              </p>
+            )}
+            {error ? (
+              <p role="alert" className="mt-6 max-w-[500px] rounded-lg px-4 py-3 text-[17px] font-medium" style={{ background: "rgba(248,113,113,0.12)", color: "#FECACA", border: `1px solid rgba(248,113,113,0.35)` }}>{error}</p>
+            ) : handover ? (
+              <div className="k-fade k-f3 mt-[34px] flex items-center gap-3 text-[16px]" style={{ color: C.muted }}>
+                <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={C.muted} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6" /><circle cx="17.5" cy="9.5" r="2.5" /><path d="M16 14.2c3 .2 5.5 2.2 5.5 5.3" /></svg>
+                Parents: tap your card after your child to record drop-off.
+              </div>
+            ) : notice ? (
+              <div className="k-fade k-f3 mt-[34px] text-[16px]" style={{ color: C.muted }}>{notice}</div>
+            ) : null}
+          </div>
+
+          <div className="relative flex size-[520px] flex-none items-center justify-center">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className={cn("k-ring absolute size-[440px] rounded-full", i === 1 && "k-r2", i === 2 && "k-r3")} style={{ border: `2px solid ${C.green}`, opacity: scanning ? undefined : 0.15 }} />
+            ))}
+            <div className="absolute size-[260px] rounded-full" style={{ background: "radial-gradient(circle, rgba(74,222,128,0.16) 0%, rgba(74,222,128,0) 70%)" }} />
+            <div className="k-shadow absolute top-[350px] h-[30px] w-[250px] rounded-full" style={{ background: "rgba(0,0,0,0.55)", filter: "blur(10px)" }} />
+            <div className="k-card relative flex h-[202px] w-[320px] flex-col justify-between overflow-hidden rounded-[18px] px-6 py-[22px]"
+              style={{ background: "linear-gradient(135deg,#1F2A44 0%,#111A2E 100%)", border: "1px solid rgba(255,255,255,0.14)", boxShadow: "0 30px 60px rgba(0,0,0,0.45)" }}>
+              <div className="k-sheen absolute inset-y-0 left-0 w-[90px]" style={{ background: "linear-gradient(90deg,rgba(255,255,255,0) 0%,rgba(255,255,255,0.14) 50%,rgba(255,255,255,0) 100%)" }} />
+              <div className="flex items-center justify-between">
+                <div className="text-[18px] font-extrabold tracking-[-0.2px]">TapIn</div>
+                <Waves size={26} color={C.green} width={2.2} />
+              </div>
+              <div className="h-[34px] w-11 rounded-md" style={{ background: "linear-gradient(135deg,#E5C77A,#B8923F)" }} />
+              <div className="flex items-end justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold tracking-[1.5px]" style={{ color: C.muted }}>STUDENT ID</div>
+                  <div className="mt-1 truncate text-[15px] font-semibold tracking-[1px]">{schoolName.toUpperCase()}</div>
+                </div>
+                <div className="text-[11px] font-semibold tracking-[1.5px]" style={{ color: C.green }}>TAPIN</div>
+              </div>
+            </div>
+            <div className="absolute bottom-10 flex items-center gap-2 text-[14px] font-semibold tracking-[1.5px]" style={{ color: C.muted }}>
+              <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={C.muted} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14" /><path d="M6 13l6 6 6-6" /></svg>
+              HOLD YOUR CARD TO THE READER
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-6 pt-5 text-[15px]" style={{ color: C.muted, borderTop: `1px solid ${C.border}` }}>
+          <div className="shrink-0">
+            Arrived today{" "}
+            <span className="ml-1.5 font-bold tabular-nums" style={{ color: C.text }}>{today ? today.arrived : "–"}</span>{" "}
+            <span style={{ color: "#64748B" }}>/ {today ? today.total : "–"}</span>
+          </div>
+          {controls && <div className="flex min-w-0 flex-wrap items-center justify-center gap-2">{controls}</div>}
+          <div className="shrink-0 truncate">TapIn · {deviceName || "Kiosk"}</div>
+        </div>
+      </div>
+    </Stage>
+  );
+}
+
+/** A small staff button for the waiting screen's footer. */
+export function FooterButton({ children, onClick, danger }: { children: React.ReactNode; onClick: () => void; danger?: boolean }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-[14px] font-semibold transition-colors active:scale-95"
+      style={danger
+        ? { border: "1px solid rgba(248,113,113,0.5)", color: "#FCA5A5", background: "rgba(248,113,113,0.08)" }
+        : { border: `1px solid ${C.border}`, color: C.soft, background: C.panel }}>
+      {children}
+    </button>
+  );
+}
+
+/* ------------------------------------------------------------------ tap in / tap out */
+
+export type Field = { label: string; value: string; color?: string };
+
+/** The person's screen: photo on the left half, greeting, name and four details on the right. */
+export function PersonScreen({ accent, badge, badgeIcon, greeting, name, subtitle, fields, photoUrl, schoolName, timeZone, time, footer }: {
+  accent: Accent; badge: string; badgeIcon: "in" | "out" | "none";
+  greeting: string; name: string; subtitle: string; fields: Field[];
+  photoUrl?: string | null; schoolName: string; timeZone: string; time?: string;
+  footer?: React.ReactNode;
+}) {
+  const a = ACCENT[accent];
+  const stamp = useStamp(timeZone, time);
+  return (
+    <Stage>
+      <div className="flex h-full" role="status">
+        <div className="k-photo relative h-[800px] w-[600px] flex-none overflow-hidden" style={{ background: "linear-gradient(160deg,#334155 0%,#1E293B 100%)" }}>
+          <Silhouette />
+          {photoUrl && <PhotoFill key={photoUrl} src={photoUrl} />}
+          <div className="absolute inset-x-0 bottom-0 h-[200px]" style={{ background: "linear-gradient(180deg,rgba(11,18,32,0) 0%,rgba(11,18,32,0.92) 100%)" }} />
+          <div className="k-badge absolute bottom-8 left-8 flex items-center gap-3 rounded-[10px] px-[18px] py-3 text-[18px] font-extrabold tracking-[1.5px]"
+            style={{ background: a.color, color: a.ink }}>
+            {badgeIcon === "in" && <svg aria-hidden width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={a.ink} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
+            {badgeIcon === "out" && <svg aria-hidden width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={a.ink} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" /></svg>}
+            {badge}
+          </div>
+        </div>
+
+        <div className="flex min-w-0 flex-1 flex-col" style={{ padding: "44px 56px" }}>
+          <div className="flex items-center justify-between gap-6 text-[16px]" style={{ color: C.muted }}>
+            <div className="min-w-0 truncate font-bold tracking-[0.5px]" style={{ color: "#E2E8F0" }}>
+              TapIn <span className="font-medium" style={{ color: C.muted }}>· {schoolName}</span>
+            </div>
+            <div className="shrink-0 tabular-nums">{stamp}</div>
+          </div>
+
+          <div className="flex flex-1 flex-col justify-center">
+            {greeting && <div className="k-up k-d1 text-[16px] font-bold tracking-[2px]" style={{ color: a.color }}>{greeting}</div>}
+            <h1 className="[font-family:inherit] k-up k-d2 mt-3.5 line-clamp-2 text-[72px] font-extrabold leading-[1.02] tracking-[-2px]" style={{ fontSize: name.length > 18 ? 60 : 72 }}>{name}</h1>
+            {subtitle && <div className="k-up k-d3 mt-3.5 truncate text-[24px]" style={{ color: C.soft }}>{subtitle}</div>}
+
+            {fields.length > 0 && (
+              <div className="mt-11 grid grid-cols-2 gap-px overflow-hidden rounded-[14px]" style={{ background: C.border, border: `1px solid ${C.border}` }}>
+                {fields.map((f, i) => (
+                  <div key={f.label} className={cn("k-up px-6 py-[22px]", ["k-d4", "k-d5", "k-d6", "k-d7"][i] ?? "k-d7")} style={{ background: C.panel }}>
+                    <div className="text-[13px] font-semibold tracking-[1.5px]" style={{ color: C.muted }}>{f.label.toUpperCase()}</div>
+                    <div className="mt-1.5 truncate text-[30px] font-bold" style={f.color ? { color: f.color } : undefined}>{f.value}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="k-up k-d8 flex min-h-[46px] items-center gap-3 pt-[22px] text-[17px]" style={{ color: C.soft, borderTop: `1px solid ${C.border}` }}>
+            {footer}
+          </div>
+        </div>
+      </div>
+      <Countdown ms={PERSON_MS} color={a.color} />
+    </Stage>
+  );
+}
+
+/** The grey head-and-shoulders placeholder, also shown under a photo while it loads (no blank, no jump). */
+function Silhouette() {
+  return (
+    <svg aria-hidden className="absolute bottom-0 left-1/2 -translate-x-1/2" width="520" height="620" viewBox="0 0 520 620" fill="#475569">
+      <circle cx="260" cy="210" r="130" /><path d="M20 620c0-150 108-250 240-250s240 100 240 250z" />
+    </svg>
+  );
+}
+
+/** The photo fills the left half, face-centred; it fades in over the silhouette once it has loaded. */
+function PhotoFill({ src }: { src: string }) {
+  const [ready, setReady] = useState(false);
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" decoding="async" onLoad={() => setReady(true)}
+      className="absolute inset-0 size-full object-cover object-[center_22%] transition-opacity duration-150"
+      style={{ opacity: ready ? 1 : 0 }} />
+  );
+}
+
+function Countdown({ ms, color }: { ms: number; color: string }) {
+  return (
+    <div aria-hidden className="absolute inset-x-0 bottom-0 h-[5px]" style={{ background: "rgba(255,255,255,0.06)" }}>
+      <div className="k-bar h-[5px]" style={{ background: color, animationDuration: `${ms}ms` }} />
+    </div>
+  );
+}
+
+/**
+ * "Parent notified on WhatsApp at 7:42 AM", only once the server says the message was really sent.
+ * Asks for up to ~10 seconds; if it hasn't gone by then (quiet hours, no connection), says the alert is pending.
+ */
+export function ParentAlertLine({ check, accent }: {
+  check: () => Promise<{ status: "sent"; at: string; channel: "whatsapp" | "sms" } | { status: "pending" | "failed" | "none" } | null>;
+  accent: Accent;
+}) {
+  const [state, setState] = useState<{ kind: "checking" } | { kind: "sent"; at: string; channel: string } | { kind: "pending" } | { kind: "none" }>({ kind: "checking" });
+  // One round of asking per screen (the parent keys this by tap), whatever the kiosk re-renders meanwhile.
+  const checkRef = useRef(check);
+  useEffect(() => { checkRef.current = check; });
+  useEffect(() => {
+    let stop = false;
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const ask = async () => {
+      if (stop) return;
+      tries++;
+      const r = await checkRef.current().catch(() => null);
+      if (stop) return;
+      if (r?.status === "sent") return setState({ kind: "sent", at: r.at, channel: r.channel });
+      if (r?.status === "none" && tries >= 3) return setState({ kind: "none" });
+      if (r?.status === "failed" || tries >= 8) return setState({ kind: "pending" });
+      timer = setTimeout(ask, 1200);
+    };
+    timer = setTimeout(ask, 700);
+    return () => { stop = true; clearTimeout(timer); };
+  }, []);
+
+  const color = ACCENT[accent].color;
+  if (state.kind === "sent") {
+    return <><Bubble color={color} /><span>Parent notified {state.channel === "sms" ? "by SMS" : "on WhatsApp"} at {state.at}</span></>;
+  }
+  if (state.kind === "pending") return <><Bubble color={C.muted} /><span style={{ color: C.muted }}>Parent alert pending</span></>;
+  if (state.kind === "none") return null;
+  return <><Bubble color={C.muted} /><span style={{ color: C.muted }}>Notifying parent…</span></>;
+}
+
+/* ------------------------------------------------------------------ not recognised */
+
+export function NotRecognisedScreen({ cardId, blocked, schoolName, timeZone, time }: {
+  cardId?: string; blocked?: boolean; schoolName: string; timeZone: string; time?: string;
+}) {
+  const stamp = useStamp(timeZone, time);
+  return (
+    <Stage>
+      <div className="flex h-full flex-col" style={{ padding: "44px 56px" }} role="alert">
+        <div className="flex items-center justify-between text-[16px]" style={{ color: C.muted }}>
+          <div className="font-bold tracking-[0.5px]" style={{ color: "#E2E8F0" }}>TapIn <span className="font-medium" style={{ color: C.muted }}>· {schoolName}</span></div>
+          <div className="tabular-nums">{stamp}</div>
+        </div>
+        <div className="flex flex-1 items-center justify-center">
+          <div className="flex max-w-[720px] flex-col items-center text-center">
+            <div className="k-shake flex size-[132px] items-center justify-center rounded-full" style={{ border: `2px solid ${C.red}`, background: "rgba(248,113,113,0.1)" }}>
+              <svg aria-hidden width="60" height="60" viewBox="0 0 24 24" fill="none" stroke={C.red} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5" /><path d="M12 16.5h.01" /></svg>
+            </div>
+            <div className="k-up k-e1 mt-8 text-[16px] font-bold tracking-[2px]" style={{ color: C.red }}>{blocked ? "CARD BLOCKED" : "CARD NOT RECOGNISED"}</div>
+            <h1 className="[font-family:inherit] k-up k-e2 mt-3.5 text-[60px] font-extrabold leading-[1.05] tracking-[-1.5px]">Please see the front desk</h1>
+            <p className="k-up k-e3 mt-[18px] text-[22px] leading-normal" style={{ color: C.soft }}>
+              {blocked
+                ? "This card has been blocked. Ask the front desk for help."
+                : "This card isn’t linked to a student, parent or staff member. Try tapping again, or ask the front desk to register it."}
+            </p>
+            <div className="k-up k-e4 mt-9 flex gap-3 text-[16px]" style={{ color: C.muted }}>
+              {cardId && <div className="rounded-[10px] px-[18px] py-3" style={{ border: `1px solid ${C.border}`, background: C.panel }}>Card ID <span className="font-semibold tabular-nums" style={{ color: "#E2E8F0" }}>{cardId}</span></div>}
+              <div className="rounded-[10px] px-[18px] py-3" style={{ border: `1px solid ${C.border}`, background: C.panel }}>Logged for admin review</div>
+            </div>
+          </div>
+        </div>
+        <div className="pt-[22px] text-center text-[15px]" style={{ color: C.muted, borderTop: `1px solid ${C.border}` }}>Returning to the tap screen in 5 seconds</div>
+      </div>
+      <Countdown ms={UNKNOWN_MS} color={C.red} />
+    </Stage>
+  );
+}
+
+/** "04A26F1B9C3180" → "04:A2:6F:1B:9C:31:80", as printed on the design. */
+export function formatCardId(uid?: string): string | undefined {
+  return uid ? uid.match(/.{1,2}/g)?.join(":") : undefined;
+}
+
+/** "6 h 33 min" between a sign-in and now. */
+export function durationSince(isoStart?: string, end = new Date()): string {
+  if (!isoStart) return "—";
+  const mins = Math.max(0, Math.round((end.getTime() - new Date(isoStart).getTime()) / 60_000));
+  const h = Math.floor(mins / 60);
+  return h ? `${h} h ${mins % 60} min` : `${mins} min`;
+}
+
+/** "Good morning" / "Good afternoon" / "Good evening" now, at the school. */
+export function greetingNow(timeZone: string): string {
+  const h = hourIn(new Date(), timeZone);
+  return h < 12 ? "Good morning" : h < 16 ? "Good afternoon" : "Good evening";
+}

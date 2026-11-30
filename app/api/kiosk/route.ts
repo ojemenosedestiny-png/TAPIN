@@ -1,26 +1,33 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { authenticateKiosk } from "@/lib/kiosk-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { localDate } from "@/lib/time";
 
 /**
  * GET /api/kiosk — the kiosk's check-in (every minute). Confirms the token, marks the device
- * online, and returns only what the idle screen shows: school name, logo, device name, timezone.
+ * online, and returns only what the idle screen shows: school name, logo, device name, timezone, whether parents
+ * tap at drop-off, and today's count ("Arrived today 186 / 240": students signed in / active students).
  */
 export async function GET(req: NextRequest) {
   const auth = await authenticateKiosk(req);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { device } = auth;
 
-  let logo: string | null = null;
-  if (device.school.logo_url) {
-    const { data } = await createAdminClient().storage.from("photos").createSignedUrl(device.school.logo_url, 3600);
-    logo = data?.signedUrl ?? null;
-  }
+  const db = createAdminClient();
+  const today = localDate(new Date(), device.school.timezone);
+  const [logo, { count: total }, { count: arrived }] = await Promise.all([
+    device.school.logo_url
+      ? db.storage.from("photos").createSignedUrl(device.school.logo_url, 3600).then(({ data }) => data?.signedUrl ?? null)
+      : Promise.resolve(null),
+    db.from("students").select("id", { count: "exact", head: true }).eq("school_id", device.school.id).eq("status", "active"),
+    db.from("attendance").select("id", { count: "exact", head: true }).eq("school_id", device.school.id).eq("holder_type", "student").eq("date", today).not("sign_in_at", "is", null),
+  ]);
 
   return NextResponse.json(
     {
       device: { id: device.id, name: device.name },
-      school: { name: device.school.name, logo_url: logo, timezone: device.school.timezone, kind: device.school.kind ?? "school" },
+      school: { name: device.school.name, logo_url: logo, timezone: device.school.timezone, kind: device.school.kind ?? "school", handover: !!device.school.handover_enabled },
+      today: { arrived: arrived ?? 0, total: total ?? 0 },
       server_time: new Date().toISOString(),
     },
     { headers: { "Cache-Control": "no-store" } },

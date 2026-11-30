@@ -7,6 +7,7 @@ import { cardKey, normaliseUid } from "@/lib/nfc";
 import { decideTap, resolveTapTime } from "@/lib/attendance";
 import { greetingForHour } from "@/lib/greeting";
 import { friendlyTime, localDate, localHour } from "@/lib/time";
+import { termStart } from "@/lib/whatsapp-assistant";
 import { PHOTO_BUCKET } from "@/lib/photos";
 import { processOutbox, queueTapAlerts } from "@/lib/alerts";
 import { processPortalDeliveries, queuePortalTap } from "@/lib/portal-link";
@@ -48,7 +49,7 @@ export type TapResponse = {
   early?: boolean;
   reason?: string;
   replayed?: boolean;
-  /** Teacher menu: the tap to quote back to /api/lesson, and what they can start. */
+  /** The saved tap: quoted back to /api/lesson from the teacher menu, and to /api/kiosk/alert to see if the parent was told. */
   tap_id?: number;
   options?: LessonOptions;
   /** Lesson started or ended. */
@@ -75,6 +76,14 @@ export type TapResponse = {
   /** Staff check: tap again with the PIN and/or a photo. */
   needs_pin?: boolean;
   needs_photo?: boolean;
+  /** Arrival: days present this term / school days so far. */
+  term?: { present: number; days: number };
+  /** Leaving: when they signed in today (ISO), for "time in school". */
+  in_since?: string;
+  /** A school-bus child. */
+  bus?: boolean;
+  /** Picked up: by a parent's card or QR pass ("card"), or a one-day pickup code ("code"). */
+  via?: "card" | "code";
 };
 
 const PLAIN_RESULTS: readonly TapAction[] = ["signed_in", "signed_out", "duplicate", "unknown", "blocked"];
@@ -270,7 +279,13 @@ export async function POST(req: NextRequest) {
   const late = decision.kind === "sign_in" && decision.late;
   const early = decision.kind === "sign_out" && decision.early;
   const releaseReason = "releaseReason" in decision ? decision.releaseReason : undefined;
-  const [tapEventId, photoUrl] = await Promise.all([log(action, { holder_type: card.holder_type, holder_id: card.holder_id, late }), photoFor()]);
+  // The kiosk screen's details: this term's attendance (on arrival) and time in school (on leaving), alongside the log.
+  const [tapEventId, photoUrl, term, { today: row }] = await Promise.all([
+    log(action, { holder_type: card.holder_type, holder_id: card.holder_id, late }),
+    photoFor(),
+    isStudent && action === "signed_in" ? termAttendance(db, school, card.holder_id, person.added, tappedAt).catch(() => undefined) : Promise.resolve(undefined),
+    tapState,
+  ]);
 
   if (card.holder_type === "staff" && (action === "signed_in" || action === "signed_out")) {
     runAfter("staff notice", () => staffTapNotice(db, device, { staffId: card.holder_id, name: person.name, action, late, early, tappedAt }));
@@ -314,7 +329,33 @@ export async function POST(req: NextRequest) {
     early,
     reason: decision.kind === "duplicate" ? decision.reason : undefined,
     handover,
+    tap_id: tapEventId ?? undefined,
+    term,
+    in_since: action !== "signed_in" ? row?.sign_in_at ?? undefined : undefined,
+    bus: mode === "bus" || undefined,
   });
+}
+
+/**
+ * Days present this term and school days so far (weekdays, not holidays), from the start of term or from when
+ * the child was added to TapIn if later. Today is counted: the sign-in was just saved.
+ */
+async function termAttendance(db: Db, school: KioskDevice["school"], studentId: string, added: string | null, tappedAt: Date): Promise<{ present: number; days: number }> {
+  const today = localDate(tappedAt, school.timezone);
+  const start = termStart(today);
+  const from = added && added > start ? added : start;
+  const [{ count }, { data: hol }] = await Promise.all([
+    db.from("attendance").select("id", { count: "exact", head: true }).eq("holder_type", "student").eq("holder_id", studentId)
+      .gte("date", from).lte("date", today).not("sign_in_at", "is", null),
+    db.from("school_calendar").select("date").eq("school_id", school.id).eq("is_holiday", true).gte("date", from).lte("date", today),
+  ]);
+  const off = new Set((hol ?? []).map((r) => r.date as string));
+  let days = 0;
+  for (let d = new Date(`${from}T12:00:00Z`); d.toISOString().slice(0, 10) <= today; d.setUTCDate(d.getUTCDate() + 1)) {
+    const iso = d.toISOString().slice(0, 10);
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6 && !off.has(iso)) days++;
+  }
+  return { present: Math.min(count ?? 0, Math.max(days, 1)), days: Math.max(days, 1) };
 }
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -402,9 +443,10 @@ async function staffLessonTap(db: Db, device: KioskDevice, opts: {
 
 async function loadHolder(db: Db, type: string, id: string) {
   if (type === "student") {
-    const { data } = await db.from("students").select("first_name, last_name, admission_no, photo_url, status, class_id, transport, classes(name)").eq("id", id).maybeSingle();
+    const { data } = await db.from("students").select("first_name, last_name, admission_no, photo_url, status, class_id, transport, created_at, classes(name)").eq("id", id).maybeSingle();
     if (!data) return null;
     return {
+      added: data.created_at ? String(data.created_at).slice(0, 10) as string | null : null,
       name: `${data.first_name} ${data.last_name}`, firstName: data.first_name, photo: data.photo_url as string | null,
       className: (data.classes as unknown as { name: string } | null)?.name ?? null, classId: data.class_id as string | null, idNo: data.admission_no as string | null,
       active: data.status === "active", transport: (data.transport as Transport | null) ?? "parent",
@@ -412,7 +454,7 @@ async function loadHolder(db: Db, type: string, id: string) {
   }
   const { data } = await db.from("staff").select("name, photo_url, status").eq("id", id).maybeSingle();
   if (!data) return null;
-  return { name: data.name, firstName: data.name.split(" ")[0]!, photo: data.photo_url as string | null, className: "Staff", classId: null, idNo: null, active: data.status === "active", transport: null };
+  return { added: null, name: data.name, firstName: data.name.split(" ")[0]!, photo: data.photo_url as string | null, className: "Staff", classId: null, idNo: null, active: data.status === "active", transport: null };
 }
 
 /**
