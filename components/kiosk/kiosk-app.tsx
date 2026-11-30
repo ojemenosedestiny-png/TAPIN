@@ -8,7 +8,7 @@ import { PoweredBy } from "@/components/brand/powered-by";
 import { initials } from "@/components/dashboard/person-avatar";
 import { NFC_ERROR_MESSAGES, createTapDebouncer, nfcSupported, startNfcScan, type NfcErrorKind } from "@/lib/nfc";
 import { createWedgeReader } from "@/lib/keyboard-wedge";
-import { enqueue, flushQueue, loadQueue, newClientId, saveQueue, type QueuedTap } from "@/lib/offline-queue";
+import { afterFlush, enqueue, flushQueue, loadQueue, newClientId, saveQueue, type QueuedTap } from "@/lib/offline-queue";
 import { speak, warmUpVoices } from "@/lib/greeting";
 import { phraseForTap, phraseText, type Phrase } from "@/lib/voice-phrases";
 import { prefetchPhrases, sayPhrase } from "@/lib/voice-client";
@@ -18,6 +18,7 @@ import type { LessonChoice, TapResponse } from "@/app/api/tap/route";
 import { FLAG_LABEL, formatMinutes } from "@/lib/lessons";
 import { createQrReader } from "@/lib/qr-reader";
 import { readToken, subscribeToken, writeToken } from "./kiosk-store";
+import { clearRoster, loadRoster, localPhoto, lookupCard, rosterProgress, rosterSize, subscribeRoster, syncRoster, type RosterEntry } from "./roster";
 import { C, FooterButton, NotRecognisedScreen, ParentAlertLine, PERSON_MS, PersonScreen, UNKNOWN_MS, WaitingScreen, durationSince, formatCardId, greetingNow, type Accent, type Field } from "./screens";
 
 /** How long a tap's result stays on screen before the kiosk is ready for the next child. */
@@ -38,7 +39,8 @@ const REQUEST_TIMEOUT_MS = 8000;
 type SchoolInfo = { name: string; logo_url: string | null; timezone: string; kind?: string; handover?: boolean };
 type Screen =
   | { kind: "idle" }
-  | { kind: "result"; data: TapResponse; uid?: string }
+  /** pending: shown from the device's roster at once, "checking" until the server answers, or "saved" when offline. */
+  | { kind: "result"; data: TapResponse; uid?: string; tapKey?: number; pending?: "checking" | "saved" }
   | { kind: "menu"; data: TapResponse; error?: string }
   | { kind: "pickup"; data: TapResponse; error?: string }
   | { kind: "code"; error?: string }
@@ -50,9 +52,12 @@ type Screen =
 const noop = () => () => {};
 /** The same card read again within this window is one tap (double reads, a card held still). */
 const DOUBLE_READ_MS = 3000;
+/** How often the kiosk refreshes its copy of the school's cards and photos. */
+const ROSTER_SYNC_MS = 3 * 60_000;
 
 /** Results drawn by the new gate screens: how long each stays up. */
-function resultMs(d: TapResponse): number {
+function resultMs(d: TapResponse, pending?: "checking" | "saved"): number {
+  if (pending === "checking") return 12_000; // the server's answer replaces it long before this
   if (d.action === "unknown" || d.action === "blocked") return UNKNOWN_MS;
   if (["signed_in", "signed_out", "duplicate", "picked_up", "dropped_off", "lesson_started", "lesson_ended"].includes(d.action)) return PERSON_MS;
   return RESULT_MS;
@@ -171,7 +176,10 @@ function Kiosk({ token }: { token: string }) {
   const [today, setToday] = useState<{ arrived: number; total: number } | null>(null);
 
   const queueRef = useRef<QueuedTap[]>([]);
-  const busyRef = useRef<Promise<void>>(Promise.resolve());
+  /** The newest tap: an older tap's late answer never replaces what is on screen (or speaks over it). */
+  const tapSeq = useRef(0);
+  const answered = useRef(0);
+  const lastRosterSync = useRef(0);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stopNfc = useRef<(() => void) | null>(null);
   const wakeLock = useRef<{ release: () => Promise<void> } | null>(null);
@@ -181,7 +189,7 @@ function Kiosk({ token }: { token: string }) {
   const show = (s: Screen) => {
     setScreen(s);
     if (resetTimer.current) clearTimeout(resetTimer.current);
-    if (s.kind !== "idle") resetTimer.current = setTimeout(() => setScreen({ kind: "idle" }), s.kind === "menu" ? MENU_MS : s.kind === "pickup" || s.kind === "code" || s.kind === "pin" || s.kind === "qr" ? PICKUP_MS : s.kind === "staff" ? MENU_MS : s.kind === "result" ? resultMs(s.data) : RESULT_MS);
+    if (s.kind !== "idle") resetTimer.current = setTimeout(() => setScreen({ kind: "idle" }), s.kind === "menu" ? MENU_MS : s.kind === "pickup" || s.kind === "code" || s.kind === "pin" || s.kind === "qr" ? PICKUP_MS : s.kind === "staff" ? MENU_MS : s.kind === "result" ? resultMs(s.data, s.pending) : RESULT_MS);
   };
 
   /** A one-day pickup code typed on the kiosk. */
@@ -260,6 +268,7 @@ function Kiosk({ token }: { token: string }) {
 
   const handleAuthFailure = (status: number, error?: string) => {
     if (status === 401) {
+      void clearRoster();
       writeToken(null);
       return true;
     }
@@ -280,60 +289,85 @@ function Kiosk({ token }: { token: string }) {
     if (flushing.current || queueRef.current.length === 0) return;
     flushing.current = true;
     try {
-      const { remaining } = await flushQueue(queueRef.current, async (t) => {
+      const sending = queueRef.current;
+      const { remaining } = await flushQueue(sending, async (t) => {
         const res = await api("/api/tap", token, { method: "POST", body: JSON.stringify({ uid: t.uid, tapped_at: t.tapped_at, client_id: t.client_id }) });
         if (res.status === 401 || res.status === 403) return 500; // keep taps until the kiosk is fixed
         return res.status;
       });
-      persistQueue(remaining);
-      if (remaining.length === 0) setOnline(true);
+      const left = afterFlush(sending, remaining, queueRef.current); // keeps taps saved during the flush
+      persistQueue(left);
+      if (left.length === 0) setOnline(true);
     } finally {
       flushing.current = false;
     }
   };
 
   const onTap = (uid: string) => {
-    // Instant feedback: the tick and "Reading card…" don't wait for the network.
+    // Instant feedback: the tick at once, and the person straight from the device's roster when the card is known.
     play("read");
-    setReading((n) => n + 1);
-    // One tap at a time, in order.
-    busyRef.current = busyRef.current.then(async () => {
-      const tappedAt = new Date().toISOString();
-      const clientId = newClientId();
+    const key = ++tapSeq.current;
+    const tappedAt = new Date().toISOString();
+    const clientId = newClientId();
+    const entry = lookupCard(uid);
+    const photo = entry ? localPhoto(entry.photo) : null;
+    const isCurrent = () => tapSeq.current === key;
+    if (entry) {
+      void photo!.then((url) => {
+        if (isCurrent() && answered.current !== key) show({ kind: "result", data: rosterData(entry, url, school?.timezone), uid, tapKey: key, pending: "checking" });
+      });
+    } else {
+      setReading((n) => n + 1);
+    }
+    // Every tap goes to the server straight away (not one after another), so a queue never builds at the gate.
+    void (async () => {
       try {
         const res = await api("/api/tap", token, { method: "POST", body: JSON.stringify({ uid, tapped_at: tappedAt, client_id: clientId }) });
         if (res.status >= 500 || res.status === 429) throw new Error("server");
-        const body = await res.json();
+        const body = (await res.json()) as TapResponse & { error?: string };
+        setOnline(true);
+        void flush();
         if (!res.ok) {
-          if (!handleAuthFailure(res.status, body.error)) show({ kind: "result", data: { action: "unknown", time: "" }, uid });
+          if (!handleAuthFailure(res.status, body.error) && isCurrent()) show({ kind: "result", data: { action: "unknown", time: "" }, uid, tapKey: key });
           return;
         }
-        setOnline(true);
-        if ((body as TapResponse).action === "staff_check") {
-          play("duplicate");
-          show({ kind: "staff", data: body as TapResponse, uid });
-        } else {
-          // The photo is fetched and decoded before the screen changes (at most a short wait), so it appears with the name.
-          await preloadPhoto((body as TapResponse).photo_url);
-          presentResult(body as TapResponse, uid);
+        if (!isCurrent()) {
+          // A newer tap is on screen: count this one, but don't show or say it.
+          if (body.action === "signed_in" && body.class !== "Staff") setToday((t) => (t ? { ...t, arrived: Math.min(t.total, t.arrived + 1) } : t));
+          return;
         }
-        void flush();
+        answered.current = key;
+        if (body.action === "staff_check") {
+          play("duplicate");
+          show({ kind: "staff", data: body, uid });
+          return;
+        }
+        // Keep the photo already on screen (the device's copy); otherwise load the server's before showing it.
+        const local = photo ? await photo : null;
+        if (local && (body.action === "signed_in" || body.action === "signed_out" || body.action === "duplicate" || body.action === "lesson_started" || body.action === "lesson_ended")) body.photo_url = local;
+        else await preloadPhoto(body.photo_url);
+        if (isCurrent()) presentResult(body, uid, key);
       } catch {
-        // Offline or server trouble: keep the tap and send it later.
+        // Offline or server trouble: keep the tap and send it later (same time, same id: never lost, never counted twice).
         setOnline(false);
         persistQueue(enqueue(queueRef.current, { client_id: clientId, uid, tapped_at: tappedAt }));
+        if (!isCurrent()) return;
+        answered.current = key;
         play("saved");
-        show({ kind: "saved_offline" });
+        if (entry) show({ kind: "result", data: rosterData(entry, photo ? await photo : null, school?.timezone), uid, tapKey: key, pending: "saved" });
+        else show({ kind: "saved_offline" });
       } finally {
-        setReading((n) => Math.max(0, n - 1));
+        if (!entry) setReading((n) => Math.max(0, n - 1));
       }
-    });
+    })();
   };
 
   /** The school voice (ElevenLabs) when set up, otherwise the device voice: same words either way. */
   const say = (p: Phrase, delayMs: number) => void sayPhrase(p, phraseText(p), { token, delayMs });
 
-  const presentResult = (data: TapResponse, uid?: string) => {
+  const presentResult = (data: TapResponse, uid?: string, tapKey?: number) => {
+    // Results that don't come from a card tap (pickup code, QR, lesson menu) also replace older taps' answers.
+    if (tapKey === undefined) answered.current = tapKey = ++tapSeq.current;
     const name = data.first_name ?? "";
     if (data.action === "signed_in" && data.class !== "Staff") setToday((t) => (t ? { ...t, arrived: Math.min(t.total, t.arrived + 1) } : t));
     if (data.action === "pickup") {
@@ -343,19 +377,19 @@ function Kiosk({ token }: { token: string }) {
       return;
     }
     if (data.action === "dropped_off") {
-      show({ kind: "result", data });
+      show({ kind: "result", data, uid, tapKey });
       play("signIn");
       say({ kind: "dropoff", name: (data.name ?? "").split(" ")[0] ?? "", child: data.spoken ?? "" }, soundLengthMs("signIn"));
       return;
     }
     if (data.action === "held") {
-      show({ kind: "result", data });
+      show({ kind: "result", data, uid, tapKey });
       play("duplicate");
       say({ kind: "held", name }, soundLengthMs("duplicate"));
       return;
     }
     if (data.action === "pickup_refused") {
-      show({ kind: "result", data });
+      show({ kind: "result", data, uid, tapKey });
       play("error");
       say({ kind: "pickup_refused" }, soundLengthMs("error"));
       // After the warning, back to the same pickup so staff can carry on with the right children.
@@ -368,19 +402,19 @@ function Kiosk({ token }: { token: string }) {
     }
     if (data.action === "safe") {
       if (data.counts) setEmergency((e) => (e.active ? { ...e, active: { ...e.active, counts: data.counts! } } : e));
-      show({ kind: "result", data });
+      show({ kind: "result", data, uid, tapKey });
       play("signIn");
       say({ kind: "safe", name }, soundLengthMs("signIn"));
       return;
     }
     if (data.action === "picked_up") {
-      show({ kind: "result", data });
+      show({ kind: "result", data, uid, tapKey });
       play("signOut");
       say({ kind: "pickup", name: (data.name ?? "").split(" ")[0] ?? "", child: data.spoken ?? "" }, soundLengthMs("signOut"));
       return;
     }
     if (data.action === "not_authorised") {
-      show({ kind: "result", data });
+      show({ kind: "result", data, uid, tapKey });
       play("error");
       say({ kind: "not_authorised" }, soundLengthMs("error"));
       return;
@@ -391,7 +425,7 @@ function Kiosk({ token }: { token: string }) {
       say({ kind: "choose", name }, soundLengthMs("duplicate"));
       return;
     }
-    show({ kind: "result", data, uid });
+    show({ kind: "result", data, uid, tapKey });
     if (data.action === "lesson_started" || data.action === "lesson_ended") {
       const sound = data.action === "lesson_started" ? "signIn" : "signOut";
       play(sound);
@@ -415,6 +449,7 @@ function Kiosk({ token }: { token: string }) {
   useEffect(() => {
     document.documentElement.classList.remove("dark"); // the kiosk has its own colours
     warmUpVoices();
+    void loadRoster();
     queueRef.current = loadQueue(localStorage);
     setQueued(queueRef.current.length);
     let cancelled = false;
@@ -437,6 +472,11 @@ function Kiosk({ token }: { token: string }) {
         setDeviceName(body.device.name);
         setOnline(true);
         void flush();
+        // The device's copy of cards and photos: refreshed every few minutes (a quick "nothing changed" otherwise).
+        if (Date.now() - lastRosterSync.current > ROSTER_SYNC_MS) {
+          lastRosterSync.current = Date.now();
+          void syncRoster((path, init) => api(path, token, init));
+        }
       } catch {
         if (!cancelled) setOnline(false);
       }
@@ -592,8 +632,8 @@ function Kiosk({ token }: { token: string }) {
     </>
   );
   const gate = screen.kind === "result"
-    ? <GateResult key={`${screen.data.tap_id ?? ""}:${screen.data.time}:${screen.data.name ?? ""}:${screen.data.action}`} data={screen.data} uid={screen.uid}
-        school={school} place={deviceName || school?.name || "TapIn"} token={token} />
+    ? <GateResult key={screen.tapKey !== undefined ? `t${screen.tapKey}` : `${screen.data.tap_id ?? ""}:${screen.data.time}:${screen.data.name ?? ""}:${screen.data.action}`} data={screen.data} uid={screen.uid}
+        pending={screen.pending} school={school} place={deviceName || school?.name || "TapIn"} token={token} />
     : null;
 
   return (
@@ -652,11 +692,12 @@ function Kiosk({ token }: { token: string }) {
           <div className="w-full max-w-sm rounded-2xl bg-card p-6 text-ink shadow-xl">
             <h2 className="text-xl font-semibold">Kiosk settings</h2>
             <p className="mt-2 text-sm text-muted-foreground">{deviceName || "This kiosk"} · {school?.name ?? "Connecting…"}</p>
+            <RosterStatus />
             {queued > 0 && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">{queued} taps waiting to send. Don&apos;t disconnect the kiosk until they&apos;re sent.</p>}
             <div className="mt-6 flex flex-col gap-2">
               <button className="h-11 rounded-lg bg-brand font-semibold text-white" onClick={() => setShowSettings(false)}>Back to scanning</button>
               <button className="h-11 rounded-lg border border-red-200 font-semibold text-red-700"
-                onClick={() => { if (confirm("Disconnect this kiosk? You'll need a device token to set it up again.")) { writeToken(null); } }}>
+                onClick={() => { if (confirm("Disconnect this kiosk? You'll need a device token to set it up again.")) { void clearRoster(); writeToken(null); } }}>
                 Disconnect kiosk
               </button>
             </div>
@@ -1377,9 +1418,10 @@ function SavedOffline() {
  * lessons, and unknown cards. Returns null for anything else (pickup windows, roll call, refusals), which keep
  * their own screens.
  */
-function GateResult({ data, uid, school, place, token }: { data: TapResponse; uid?: string; school: SchoolInfo | null; place: string; token: string }) {
+function GateResult({ data, uid, pending, school, place, token }: { data: TapResponse; uid?: string; pending?: "checking" | "saved"; school: SchoolInfo | null; place: string; token: string }) {
   const tz = school?.timezone ?? "Africa/Lagos";
   const schoolName = school?.name ?? "TapIn";
+  if (pending) return <PersonScreen {...pendingView(data, pending)} schoolName={schoolName} timeZone={tz} time={data.time} />;
   if (data.action === "unknown" || data.action === "blocked") {
     return <NotRecognisedScreen cardId={formatCardId(uid)} blocked={data.action === "blocked"} schoolName={schoolName} timeZone={tz} time={data.time} />;
   }
@@ -1517,4 +1559,34 @@ function KioskPreview({ which }: { which: string }) {
   const view = gateView(data, school.timezone, "Main gate")!;
   return <PersonScreen {...view} schoolName={school.name} timeZone={school.timezone} time={data.time}
     footer={view.alert ? <ParentAlertLine accent={view.accent} check={fakeAlert} /> : null} />;
+}
+
+/** A tap shown from the device's roster before the server answers: name, class, photo and the tap time. */
+function rosterData(e: RosterEntry, photoUrl: string | null, timeZone = "Africa/Lagos"): TapResponse {
+  const time = new Intl.DateTimeFormat("en-NG", { hour: "numeric", minute: "2-digit", hour12: true, timeZone }).format(new Date()).toUpperCase();
+  return { action: "duplicate", name: e.name, first_name: e.first, class: e.class, id_no: e.idNo, photo_url: photoUrl, time };
+}
+
+/** "Checking…" (the server's answer fills it in, on the same screen) or "Tap saved" when the kiosk is offline. */
+function pendingView(d: TapResponse, pending: "checking" | "saved"): GateView {
+  const staff = d.class === "Staff";
+  const subtitle = staff ? "Staff" : [d.class, d.id_no ? `ID ${d.id_no}` : null].filter(Boolean).join(" · ");
+  return pending === "checking"
+    ? { accent: "neutral", badge: "CHECKING…", badgeIcon: "none", greeting: "", name: d.name ?? "", subtitle, photoUrl: d.photo_url, fields: [] }
+    : {
+        accent: "out", badge: "TAP SAVED", badgeIcon: "none", greeting: "NO CONNECTION · SAVED FOR LATER", name: d.name ?? "", subtitle, photoUrl: d.photo_url,
+        fields: [{ label: "Tapped at", value: d.time }, { label: "Status", value: "Will sync", color: C.amber }],
+      };
+}
+
+/** Kiosk settings: how much of the school is saved on this device for instant taps. */
+function RosterStatus() {
+  const p = useSyncExternalStore(subscribeRoster, rosterProgress, rosterProgress);
+  const cards = useSyncExternalStore(subscribeRoster, rosterSize, () => 0);
+  return (
+    <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+      Saved on this kiosk for instant taps: <strong className="text-ink">{cards}</strong> cards, <strong className="text-ink">{p.saved}</strong> of {p.total} photos
+      {p.syncing ? " (updating…)" : ""}.
+    </p>
+  );
 }

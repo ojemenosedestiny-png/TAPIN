@@ -63,6 +63,15 @@ export async function flushQueue(
   return { remaining, sent, dropped };
 }
 
+/**
+ * The queue after a flush: what is left of the taps that were sent, plus any taps saved while the flush was
+ * running (they weren't part of it). Without this, a tap made offline during a flush would be overwritten and lost.
+ */
+export function afterFlush(sentFrom: QueuedTap[], remaining: QueuedTap[], current: QueuedTap[]): QueuedTap[] {
+  const before = new Set(sentFrom.map((t) => t.client_id));
+  return [...remaining, ...current.filter((t) => !before.has(t.client_id))];
+}
+
 export function loadQueue(storage: Pick<Storage, "getItem"> | undefined): QueuedTap[] {
   try {
     const raw = storage?.getItem(QUEUE_KEY);

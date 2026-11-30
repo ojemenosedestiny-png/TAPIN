@@ -9,7 +9,9 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+    // Only this worker's own older copies ("tapin-kiosk-v<n>"). The kiosk's card list and photos
+    // ("tapin-kiosk-roster-…") and its saved voice clips ("tapin-voice-…") are the page's own and must survive updates.
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => /^tapin-kiosk-v\d+$/.test(k) && k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
   );
 });
 

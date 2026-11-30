@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_ATTEMPTS, MAX_QUEUE, classifyResponse, enqueue, flushQueue, loadQueue, newClientId, saveQueue, type QueuedTap } from "@/lib/offline-queue";
+import { MAX_ATTEMPTS, afterFlush, MAX_QUEUE, classifyResponse, enqueue, flushQueue, loadQueue, newClientId, saveQueue, type QueuedTap } from "@/lib/offline-queue";
 import { createWedgeReader } from "@/lib/keyboard-wedge";
 
 const tap = (n: number): Omit<QueuedTap, "attempts"> => ({ client_id: `client-${n}`.padEnd(10, "x"), uid: "04A35B1C", tapped_at: `2026-11-10T07:0${n}:00Z` });
@@ -78,6 +78,14 @@ describe("USB keyboard-wedge reader", () => {
     expect(read("Enter", (t += 10))).toBe(true);
     expect(got).toEqual(["04A35B1C"]);
   });
+  it("still reads a card when the kiosk is busy and one key arrives late", () => {
+    const got: string[] = [];
+    const read = createWedgeReader((u) => got.push(u));
+    let t = 1000;
+    for (const [i, k] of [..."04a35b1c"].entries()) read(k, (t += i === 4 ? 230 : 10));
+    read("Enter", (t += 10));
+    expect(got).toEqual(["04A35B1C"]);
+  });
   it("ignores a person typing slowly", () => {
     const got: string[] = [];
     const read = createWedgeReader((u) => got.push(u));
@@ -95,5 +103,19 @@ describe("USB keyboard-wedge reader", () => {
     for (const k of "04a3") read(k, (t += 5));
     read("Enter", (t += 5));
     expect(got).toEqual([]);
+  });
+});
+
+describe("offline queue: taps saved while sending", () => {
+  const tap = (id: string): QueuedTap => ({ client_id: id, uid: "04AABBCCDD", tapped_at: "2026-11-30T07:42:00.000Z", attempts: 0 });
+  it("keeps a tap saved during a flush instead of overwriting it", () => {
+    const sending = [tap("a"), tap("b")];
+    const remaining = [tap("b")]; // a was sent, b is still waiting
+    const current = [...sending, tap("c")]; // c was saved while the flush ran
+    expect(afterFlush(sending, remaining, current).map((t) => t.client_id)).toEqual(["b", "c"]);
+  });
+  it("is just the remainder when nothing new came in", () => {
+    const sending = [tap("a")];
+    expect(afterFlush(sending, [], sending)).toEqual([]);
   });
 });
