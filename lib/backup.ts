@@ -1,8 +1,13 @@
 /**
- * Nightly backup: every table as gzip'd NDJSON in the private "backups" bucket, plus a manifest.
+ * Nightly backup: each table as gzip'd NDJSON in the private "backups" bucket, plus a manifest.
  * Order matters: a restore inserts in this order so foreign keys resolve.
+ *
+ * Core records (schools, people, cards, settings, billing) are copied in full. The big, fast-growing logs
+ * (attendance, taps, messages, …) only for their last few days (`recent`), so the job stays quick at
+ * 100+ schools; their full history is in Supabase's own daily backups (Pro plan).
  */
-export const BACKUP_TABLES = [
+export type BackupTable = { name: string; order: string; recent?: { column: string; days: number } };
+export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "schools", order: "id" },
   { name: "users", order: "id" },
   { name: "classes", order: "id" },
@@ -15,12 +20,12 @@ export const BACKUP_TABLES = [
   { name: "devices", order: "id" },
   { name: "alert_settings", order: "school_id" },
   { name: "school_calendar", order: "date" },
-  { name: "attendance", order: "id" },
+  { name: "attendance", order: "id", recent: { column: "date", days: 3 } },
   { name: "excusals", order: "id" },
-  { name: "tap_events", order: "id" },
-  { name: "sms_logs", order: "id" },
-  { name: "notifications", order: "id" },
-  { name: "audit_logs", order: "id" },
+  { name: "tap_events", order: "id", recent: { column: "tapped_at", days: 2 } },
+  { name: "sms_logs", order: "id", recent: { column: "created_at", days: 2 } },
+  { name: "notifications", order: "id", recent: { column: "created_at", days: 30 } },
+  { name: "audit_logs", order: "id", recent: { column: "created_at", days: 30 } },
   // Added since the first backup. Left out on purpose: rate_limits, report_links, portal_deliveries and whatsapp_pending
   // (short-lived), and portal_links (it holds the portal's key: re-enter it after a restore).
   { name: "platform_settings", order: "id" },
@@ -35,23 +40,30 @@ export const BACKUP_TABLES = [
   { name: "subjects", order: "id" },
   { name: "lesson_settings", order: "school_id" },
   { name: "teacher_assignments", order: "id" },
-  { name: "lessons", order: "id" },
+  { name: "lessons", order: "id", recent: { column: "date", days: 30 } },
   { name: "pickup_people", order: "id" },
   { name: "pickup_people_students", order: "person_id" },
   { name: "pickup_codes", order: "id" },
   { name: "pickup_code_students", order: "code_id" },
-  { name: "pickup_events", order: "id" },
-  { name: "handovers", order: "id" },
+  { name: "pickup_events", order: "id", recent: { column: "at", days: 30 } },
+  { name: "handovers", order: "id", recent: { column: "date", days: 7 } },
   { name: "emergency_settings", order: "school_id" },
   { name: "emergencies", order: "id" },
   { name: "emergency_people", order: "id" },
-  { name: "whatsapp_messages", order: "id" },
+  { name: "whatsapp_messages", order: "id", recent: { column: "created_at", days: 2 } },
   { name: "price_items", order: "id" },
   { name: "subscription_plans", order: "id" },
   { name: "subscriptions", order: "school_id" },
   { name: "quotes", order: "id" },
   { name: "price_history", order: "id" },
-] as const;
+];
+
+/** The cut-off for a "recent only" table: a date (YYYY-MM-DD) for date columns, otherwise a timestamp. */
+export function recentSince(t: BackupTable, now = new Date()): string | null {
+  if (!t.recent) return null;
+  const d = new Date(now.getTime() - t.recent.days * 86_400_000);
+  return t.recent.column === "date" ? d.toISOString().slice(0, 10) : d.toISOString();
+}
 
 /** Columns the database calculates itself: left out when restoring. */
 export const RESTORE_SKIP_COLUMNS: Record<string, string[]> = { lessons: ["duration_minutes"] };

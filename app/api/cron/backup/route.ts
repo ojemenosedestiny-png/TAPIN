@@ -2,14 +2,16 @@ import { gzipSync } from "node:zlib";
 import { NextResponse, type NextRequest } from "next/server";
 import { isCronRequest } from "@/lib/cron-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { BACKUP_BUCKET, BACKUP_TABLES, backupsToPrune, toNdjson, type BackupManifest } from "@/lib/backup";
+import { BACKUP_BUCKET, BACKUP_TABLES, backupsToPrune, recentSince, toNdjson, type BackupManifest } from "@/lib/backup";
 import { fetchAllPages } from "@/lib/reports";
 
-export const maxDuration = 60;
+// Room for the core tables of 100+ schools (a few hundred thousand rows).
+export const maxDuration = 300;
 
 /**
- * GET /api/cron/backup — nightly copy of the whole database into the private "backups" bucket
- * (one gzip'd NDJSON file per table + manifest.json), keeping the newest 14. Photos are not copied
+ * GET /api/cron/backup — nightly copy into the private "backups" bucket (one gzip'd NDJSON file per table +
+ * manifest.json), keeping the newest 14: core records in full, the big logs for their last few days only
+ * (see BACKUP_TABLES). Photos are not copied
  * (they stay in their own bucket); login passwords can't be exported, so restored staff reset theirs.
  */
 export async function GET(req: NextRequest) {
@@ -27,7 +29,11 @@ export async function GET(req: NextRequest) {
 
   try {
     for (const t of BACKUP_TABLES) {
-      const rows = await fetchAllPages<Record<string, unknown>>((f, to) => db.from(t.name).select("*").order(t.order).range(f, to));
+      const since = recentSince(t);
+      const rows = await fetchAllPages<Record<string, unknown>>((f, to) => {
+        const q = db.from(t.name).select("*");
+        return (since && t.recent ? q.gte(t.recent.column, since) : q).order(t.order).range(f, to);
+      });
       await put(`${t.name}.ndjson.gz`, toNdjson(rows));
       manifest.tables[t.name] = rows.length;
     }
@@ -41,7 +47,8 @@ export async function GET(req: NextRequest) {
     }
     await put("auth_users.ndjson.gz", toNdjson(users));
     manifest.auth_users = users.length;
-    manifest.note = "Restore with scripts/backup.mjs into an EMPTY project. Staff must use Forgot password after a restore.";
+    manifest.note = "Restore with scripts/backup.mjs into an EMPTY project. Staff must use Forgot password after a restore. "
+      + "Attendance, taps, messages and other logs hold only their last few days here; the full history is in Supabase's daily backups.";
     await db.storage.from(BACKUP_BUCKET).upload(`${day}/manifest.json`, JSON.stringify(manifest, null, 2), { contentType: "application/json", upsert: true });
   } catch (e) {
     console.error("backup", e);

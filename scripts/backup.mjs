@@ -96,6 +96,7 @@ if (cmd === "list") {
   // A login can point at a staff profile (users.staff_id), but logins are restored before staff:
   // insert them without it, then set it once staff exist.
   const staffLinks = [];
+  const tapIds = new Set(); // taps in this backup: older ones aren't (the backup keeps the last few days of taps)
   for (const name of TABLES) {
     if (!existsSync(join(arg1, `${name}.ndjson.gz`))) { console.log(`skipped  ${name.padEnd(18)} (not in this backup)`); continue; }
     let rows = read(name);
@@ -106,6 +107,14 @@ if (cmd === "list") {
     const skip = [...(SKIP_COLUMNS[name] ?? []), ...(name === "users" ? ["staff_id"] : [])];
     if (name === "users") for (const r of rows) if (r.staff_id) staffLinks.push({ id: r.id, staff_id: r.staff_id });
     if (skip.length) rows = rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !skip.includes(k))));
+    if (name === "tap_events") for (const r of rows) tapIds.add(r.id);
+    // Lessons and handovers may point at a tap older than the backup's window: keep the record, drop the link.
+    if (name === "lessons") rows = rows.map((r) => (r.start_tap_id != null && !tapIds.has(r.start_tap_id) ? { ...r, start_tap_id: null } : r));
+    if (name === "handovers") rows = rows.map((r) => ({
+      ...r,
+      child_tap_id: r.child_tap_id != null && !tapIds.has(r.child_tap_id) ? null : r.child_tap_id,
+      person_tap_id: r.person_tap_id != null && !tapIds.has(r.person_tap_id) ? null : r.person_tap_id,
+    }));
     for (let i = 0; i < rows.length; i += 500) {
       const chunk = rows.slice(i, i + 500);
       // New schools get default settings from triggers; the backup's own settings replace them.
