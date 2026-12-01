@@ -54,6 +54,8 @@ describe.skipIf(!enabled)("POST /api/tap", () => {
     await ins("cards", { school_id: ids.school, uid: BLOCKED_UID, holder_type: "student", holder_id: ids.student2, status: "blocked" });
     ids.student3 = await ins("students", { school_id: ids.school, class_id: ids.class, admission_no: "T-7", first_name: "Destiny", last_name: "Carter" });
     await ins("cards", { school_id: ids.school, uid: SEVEN_UID, holder_type: "student", holder_id: ids.student3 });
+    // Her earlier card, replaced: same ending, so a misread must still pick the one active card.
+    await ins("cards", { school_id: ids.school, uid: `04B6CF${TAIL}`, holder_type: "student", holder_id: ids.student3, status: "replaced" });
     ids.device = await ins("devices", { school_id: ids.school, name: "Main Gate", token_hash: hashDeviceToken(token) });
   }, 60_000);
 

@@ -135,20 +135,27 @@ export type FeedItem = {
   sub: string;
   photoUrl: string | null;
   time: string;
-  result: "signed_in" | "signed_out" | "duplicate" | "unknown" | "blocked";
+  /** Any tap result the kiosk records (sign-ins, pickups, lessons, roll call…); unknown ones get a plain label. */
+  result: string;
   late: boolean;
   fresh: boolean; // tapped in the last couple of minutes → highlight as it arrives
 };
 
-const FEED: Record<FeedItem["result"], [PillTone, string]> = {
+const FEED: Record<string, [PillTone, string]> = {
   signed_in: ["green", "In"], signed_out: ["teal", "Out"], duplicate: ["slate", "Repeat"], unknown: ["red", "Unknown card"], blocked: ["red", "Blocked"],
+  pickup: ["teal", "Pickup"], picked_up: ["teal", "Picked up"], handover: ["green", "Drop-off"], dropped_off: ["green", "Dropped off"],
+  held: ["amber", "Waiting for parent"], pickup_refused: ["red", "Pickup refused"], not_authorised: ["red", "Not authorised"],
+  menu: ["slate", "Teacher menu"], lesson_started: ["teal", "Lesson started"], lesson_ended: ["teal", "Lesson ended"],
+  safe: ["green", "Safe (roll call)"], staff_check: ["slate", "Staff check"], staff_refused: ["red", "Refused"],
 };
+/** A result this list doesn't know yet must never break the Today page. */
+const feedLabel = (result: string): [PillTone, string] => FEED[result] ?? ["slate", result.replace(/_/g, " ")];
 
 export function GateFeed({ items }: { items: FeedItem[] }) {
   return (
     <ul className="divide-y divide-border" aria-live="polite">
       {items.map((t, i) => {
-        const [tone, label] = t.late && t.result === "signed_in" ? (["amber", "Late"] as [PillTone, string]) : FEED[t.result];
+        const [tone, label] = t.late && t.result === "signed_in" ? (["amber", "Late"] as [PillTone, string]) : feedLabel(t.result);
         return (
           <li key={t.id} className={cn("flex items-center gap-3 px-4 py-2.5", t.fresh ? "motion-feed-in" : "motion-rise")} style={{ "--d": `${i * 50}ms` } as React.CSSProperties}>
             {t.result === "unknown" || (t.result === "blocked" && !t.photoUrl && t.sub === "Not linked to anyone") ? (

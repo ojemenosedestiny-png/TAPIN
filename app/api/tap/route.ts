@@ -472,8 +472,11 @@ async function misreadCard(db: Db, schoolId: string, uid: string): Promise<CardR
   if (key === uid) return null;
   const { data } = await db.from("cards").select("id, uid, holder_type, holder_id, status").eq("school_id", schoolId).like("uid", `%${key}`).limit(5);
   const same = (data ?? []).filter((c) => c.uid.length === uid.length && c.uid.slice(0, 2) === uid.slice(0, 2));
-  if (same.length !== 1) return null;
-  const { id, holder_type, holder_id, status } = same[0]!;
+  // A student's old, replaced card has the same ending as their new one: the one active card is the match.
+  const active = same.filter((c) => c.status === "active");
+  const pick = active.length === 1 ? active[0] : same.length === 1 ? same[0] : null;
+  if (!pick) return null;
+  const { id, holder_type, holder_id, status } = pick;
   return { id, holder_type, holder_id, status };
 }
 
