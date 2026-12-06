@@ -106,7 +106,7 @@ export default async function TodayPage() {
     feed = todays.map((t) => {
       const p = t.holder_id ? people.get(t.holder_id) : undefined;
       return {
-        id: String(t.id), name: p?.name ?? `Card ••••${t.uid.slice(-4)}`, sub: p?.sub ?? "Not linked to anyone",
+        id: String(t.id), name: p?.name ?? `Card ••••${t.uid.slice(-4)}`, sub: (p?.sub ?? "Not linked to anyone") + (t.uid === "NOCARD" ? " · no card" : ""),
         photoUrl: p?.photo ? photos.get(p.photo) ?? null : null, time: friendlyTime(t.tapped_at, tz),
         result: t.result, late: t.late, fresh: now.getTime() - new Date(t.tapped_at).getTime() < 120_000,
       };

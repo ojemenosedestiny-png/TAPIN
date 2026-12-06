@@ -3,7 +3,8 @@ import { runAfter } from "@/lib/background";
 import { z } from "zod";
 import { authenticateKiosk, type KioskDevice } from "@/lib/kiosk-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { cardKey, normaliseUid } from "@/lib/nfc";
+import { NO_CARD_UID, cardKey, normaliseUid } from "@/lib/nfc";
+import { noCardNotes } from "@/lib/no-card";
 import { decideTap, resolveTapTime } from "@/lib/attendance";
 import { greetingForHour } from "@/lib/greeting";
 import { friendlyTime, localDate, localHour } from "@/lib/time";
@@ -28,7 +29,10 @@ const bodySchema = z.object({
   // Staff check-in security: the person's PIN, and the kiosk's photo ("" = the camera wasn't available).
   pin: z.string().max(8).optional(),
   photo: z.string().max(MAX_PHOTO_CHARS).optional(),
+  // Forgot their card: the student chosen on the kiosk, confirmed by a member of staff tapping their own staff card.
+  no_card: z.object({ student_id: z.string().uuid(), staff_uid: z.string().max(64) }).optional(),
 });
+
 
 export type TapAction = "signed_in" | "signed_out" | "duplicate" | "unknown" | "blocked" | "menu" | "lesson_started" | "lesson_ended" | "pickup" | "picked_up" | "not_authorised" | "safe"
   | "handover" | "held" | "dropped_off" | "pickup_refused"
@@ -82,6 +86,8 @@ export type TapResponse = {
   in_since?: string;
   /** A school-bus child. */
   bus?: boolean;
+  /** Signed in or out without a card, confirmed by a member of staff. */
+  no_card?: boolean;
   /** Picked up: by a parent's card or QR pass ("card"), or a one-day pickup code ("code"). */
   via?: "card" | "code";
 };
@@ -117,13 +123,18 @@ export async function POST(req: NextRequest) {
   const time = friendlyTime(tappedAt, school.timezone);
   const db = createAdminClient();
 
-  const uid = normaliseUid(parsed.data.uid);
+  // No card: only with a real staff card of this school, for an active student of this school.
+  const noCard = parsed.data.no_card ? await confirmNoCard(db, school.id, parsed.data.no_card) : null;
+  if (parsed.data.no_card && !noCard) {
+    return json({ error: "That isn't an active staff card at this school. A member of staff must tap their own card to confirm." }, 403);
+  }
+  const uid = noCard ? NO_CARD_UID : normaliseUid(parsed.data.uid);
   // Speed: every database call is a round trip, so independent lookups go out together.
   const [{ data: prev }, { data: exact }] = await Promise.all([
     parsed.data.client_id
       ? db.from("tap_events").select("result, late").eq("device_id", device.id).eq("client_id", parsed.data.client_id).maybeSingle()
       : Promise.resolve({ data: null }),
-    uid
+    uid && !noCard
       ? db.from("cards").select("id, holder_type, holder_id, status").eq("uid", uid).eq("school_id", school.id).maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
@@ -134,7 +145,9 @@ export async function POST(req: NextRequest) {
     return json({ action, late: prev.late, time, replayed: true });
   }
   // A misread (middle bytes wrong, see cardKey) still finds the card, when exactly one card here matches.
-  const card = exact ?? (uid ? await misreadCard(db, school.id, uid) : null);
+  const card = noCard
+    ? { id: "", holder_type: "student", holder_id: noCard.studentId, status: "active" }
+    : exact ?? (uid ? await misreadCard(db, school.id, uid) : null);
 
   // Set once a staff tap passes the school's check (PIN, photo): recorded on that person's taps.
   let staffCheck: { pinChecked: boolean | null; photoPath: string | null } | null = null;
@@ -316,7 +329,12 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  if (noCard && (action === "signed_in" || action === "signed_out")) {
+    runAfter("no card note", () => noCardNotes(db, { schoolId: school.id, studentId: card.holder_id, name: person.name, place: device.name, time, by: `${noCard.staffName} (staff card)`, action, at: tappedAt, timeZone: school.timezone }));
+  }
+
   return json({
+    no_card: noCard ? true : undefined,
     action,
     name: person.name,
     first_name: person.firstName,
@@ -461,6 +479,20 @@ async function loadHolder(db: Db, type: string, id: string) {
  * Decides and records the tap. Writes are conditional, so two kiosks tapping the same
  * card at the same moment can't create two sign-ins or overwrite a sign-out.
  */
+/** A no-card tap is allowed when the staff card is active at this school and the student is active here. */
+async function confirmNoCard(db: Db, schoolId: string, nc: { student_id: string; staff_uid: string }): Promise<{ studentId: string; staffName: string } | null> {
+  const staffUid = normaliseUid(nc.staff_uid);
+  if (!staffUid) return null;
+  const [{ data: staffCard }, { data: student }] = await Promise.all([
+    db.from("cards").select("holder_id").eq("uid", staffUid).eq("school_id", schoolId).eq("status", "active").eq("holder_type", "staff").maybeSingle(),
+    db.from("students").select("id").eq("id", nc.student_id).eq("school_id", schoolId).eq("status", "active").maybeSingle(),
+  ]);
+  if (!staffCard || !student) return null;
+  const { data: staff } = await db.from("staff").select("name, status").eq("id", staffCard.holder_id).maybeSingle();
+  if (!staff || staff.status !== "active") return null;
+  return { studentId: student.id as string, staffName: staff.name as string };
+}
+
 type CardRow = { id: string; holder_type: string; holder_id: string; status: string };
 
 /**

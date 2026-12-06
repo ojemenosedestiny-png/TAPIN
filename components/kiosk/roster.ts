@@ -206,3 +206,31 @@ export async function clearRoster() {
   }
   emit({ saved: 0, total: 0 });
 }
+
+/**
+ * Students on this device whose name or admission number matches, for "No card?" at the kiosk. Instant, offline.
+ * Admission numbers that start with the query come first, then names that contain every word typed.
+ */
+export function searchRoster(query: string, limit = 6): RosterEntry[] {
+  const q = query.trim().toLowerCase();
+  if (q.length < 2) return [];
+  const words = q.split(/\s+/);
+  const seen = new Set<string>();
+  const byNumber: RosterEntry[] = [];
+  const byName: RosterEntry[] = [];
+  for (const e of byUid.values()) {
+    if (e.type !== "student" || seen.has(e.id)) continue;
+    const no = (e.idNo ?? "").toLowerCase();
+    const name = e.name.toLowerCase();
+    if (no && no.startsWith(q)) { byNumber.push(e); seen.add(e.id); }
+    else if (words.every((w) => name.includes(w))) { byName.push(e); seen.add(e.id); }
+  }
+  byName.sort((a, b) => a.name.localeCompare(b.name));
+  return [...byNumber, ...byName].slice(0, limit);
+}
+
+/** A student on this device by their id (the one picked in "No card?"). */
+export function lookupStudent(id: string): RosterEntry | null {
+  for (const e of byUid.values()) if (e.type === "student" && e.id === id) return e;
+  return null;
+}

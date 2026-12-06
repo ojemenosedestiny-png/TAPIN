@@ -24,6 +24,9 @@ export function cardKey(uid: string): string {
   return uid.length === 14 && uid.startsWith("04") ? uid.slice(-6) : uid;
 }
 
+/** Recorded in place of a card number when a student signs in or out without their card (confirmed by staff). */
+export const NO_CARD_UID = "NOCARD";
+
 /** Last 4 characters, for showing a card without exposing its full UID. */
 export function uidTail(uid: string): string {
   return uid.slice(-4);

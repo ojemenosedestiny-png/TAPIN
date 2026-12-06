@@ -20,6 +20,7 @@ const token = generateDeviceToken();
 const UID = `0A${Date.now().toString(16).toUpperCase().slice(-8)}`.padEnd(10, "0");
 const TAIL = Date.now().toString(16).toUpperCase().slice(-8).padStart(8, "0");
 const SEVEN_UID = `04AFCF${TAIL}`; // a 7-byte card
+const STAFF_UID = `0C${TAIL}`; // a member of staff's card (4-byte style)
 const BLOCKED_UID = `0B${Date.now().toString(16).toUpperCase().slice(-8)}`.padEnd(10, "0");
 
 // Yesterday in Lagos, so every test time is in the past but within the 72-hour window.
@@ -56,6 +57,9 @@ describe.skipIf(!enabled)("POST /api/tap", () => {
     await ins("cards", { school_id: ids.school, uid: SEVEN_UID, holder_type: "student", holder_id: ids.student3 });
     // Her earlier card, replaced: same ending, so a misread must still pick the one active card.
     await ins("cards", { school_id: ids.school, uid: `04B6CF${TAIL}`, holder_type: "student", holder_id: ids.student3, status: "replaced" });
+    ids.student4 = await ins("students", { school_id: ids.school, class_id: ids.class, admission_no: "T-8", first_name: "Tolu", last_name: "Ade" });
+    ids.staff = await ins("staff", { school_id: ids.school, name: "Mrs. Bello" });
+    await ins("cards", { school_id: ids.school, uid: STAFF_UID, holder_type: "staff", holder_id: ids.staff });
     ids.device = await ins("devices", { school_id: ids.school, name: "Main Gate", token_hash: hashDeviceToken(token) });
   }, 60_000);
 
@@ -85,6 +89,16 @@ describe.skipIf(!enabled)("POST /api/tap", () => {
     expect((await tap({ uid: misread, tapped_at: lagos("07:20") })).body).toMatchObject({ action: "signed_in", first_name: "Destiny" });
     const other = `04AFCF${TAIL.slice(0, 2)}${((parseInt(TAIL.slice(2), 16) + 1) % 0x1000000).toString(16).toUpperCase().padStart(6, "0")}`;
     expect((await tap({ uid: other, tapped_at: lagos("07:21") })).body).toMatchObject({ action: "unknown" });
+  });
+
+  it("no card: a student is signed in when a member of staff confirms with their own staff card, never with a student card", async () => {
+    const noCard = (staff_uid: string, at: string) => tap({ uid: "NOCARD", tapped_at: lagos(at), no_card: { student_id: ids.student4, staff_uid } });
+    expect((await noCard(UID, "07:24")).status).toBe(403); // Chioma's student card can't confirm
+    expect((await noCard("DEADBEEF", "07:25")).status).toBe(403); // nor an unknown card
+    const r = await noCard(STAFF_UID, "07:26");
+    expect(r.body).toMatchObject({ action: "signed_in", first_name: "Tolu", no_card: true });
+    const { data } = await db.from("tap_events").select("uid, result").eq("holder_id", ids.student4);
+    expect(data).toEqual([{ uid: "NOCARD", result: "signed_in" }]);
   });
 
   it("unknown card → unknown, and the tap is logged for the admin", async () => {

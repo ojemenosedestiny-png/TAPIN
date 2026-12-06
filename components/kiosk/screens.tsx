@@ -445,3 +445,83 @@ export function greetingNow(timeZone: string): string {
   const h = hourIn(new Date(), timeZone);
   return h < 12 ? "Good morning" : h < 16 ? "Good afternoon" : "Good evening";
 }
+
+/* ------------------------------------------------------------------ no card */
+
+export type NoCardMatch = { id: string; name: string; class: string | null; idNo: string | null };
+
+/** Forgot their card, step 1: find the student by name or admission number (from the kiosk's own list). */
+export function NoCardFindScreen({ search, onPick, onCancel, onActivity }: {
+  search: (q: string) => NoCardMatch[]; onPick: (m: NoCardMatch) => void; onCancel: () => void; onActivity: () => void;
+}) {
+  const [q, setQ] = useState("");
+  const results = search(q);
+  return (
+    <Stage>
+      <div className="flex h-full flex-col" style={{ padding: "44px 56px" }} onPointerDown={onActivity}>
+        <div className="text-[16px] font-bold tracking-[2px]" style={{ color: C.amber }}>NO CARD TODAY</div>
+        <h1 className="[font-family:inherit] mt-3 text-[52px] font-extrabold leading-[1.05] tracking-[-1.5px]">Find the student</h1>
+        <p className="mt-3 text-[20px]" style={{ color: C.soft }}>Type their name or admission number. A member of staff confirms with their own card next.</p>
+        <input
+          autoFocus value={q} inputMode="search" autoComplete="off" spellCheck={false} aria-label="Name or admission number"
+          onChange={(e) => { setQ(e.target.value); onActivity(); }}
+          placeholder="e.g. Amara, or NWE-0421"
+          className="mt-7 h-[72px] w-full rounded-[14px] px-6 text-[28px] font-semibold outline-none placeholder:font-normal"
+          style={{ background: C.panel, border: `2px solid ${C.border}`, color: C.text }}
+        />
+        <ul className="mt-5 flex flex-1 flex-col gap-2.5 overflow-hidden">
+          {results.map((m) => (
+            <li key={m.id}>
+              <button type="button" onClick={() => onPick(m)}
+                className="flex w-full items-center justify-between gap-6 rounded-[14px] px-6 py-4 text-left transition-colors active:scale-[0.99]"
+                style={{ background: C.panel, border: `1px solid ${C.border}` }}>
+                <span className="min-w-0">
+                  <span className="block truncate text-[26px] font-bold">{m.name}</span>
+                  <span className="block text-[18px]" style={{ color: C.muted }}>{[m.class, m.idNo ? `ID ${m.idNo}` : null].filter(Boolean).join(" · ")}</span>
+                </span>
+                <span className="shrink-0 text-[18px] font-bold" style={{ color: C.green }}>Choose →</span>
+              </button>
+            </li>
+          ))}
+          {q.trim().length >= 2 && results.length === 0 && (
+            <li className="rounded-[14px] px-6 py-5 text-[20px]" style={{ background: C.panel, color: C.muted }}>No student found. Check the spelling, or sign them in later from the dashboard.</li>
+          )}
+        </ul>
+        <div className="flex justify-end pt-4">
+          <button type="button" onClick={onCancel} className="rounded-[12px] px-7 py-3.5 text-[20px] font-semibold" style={{ border: `1px solid ${C.border}`, color: C.soft }}>Cancel</button>
+        </div>
+      </div>
+    </Stage>
+  );
+}
+
+/** Forgot their card, step 2: check the face, then a member of staff taps their own staff card to confirm. */
+export function NoCardConfirmScreen({ name, subtitle, photoUrl, error, busy, onCancel, onActivity }: {
+  name: string; subtitle: string; photoUrl: string | null; error?: string; busy?: boolean; onCancel: () => void; onActivity: () => void;
+}) {
+  return (
+    <Stage>
+      <div className="flex h-full" onPointerDown={onActivity}>
+        <div className="relative h-[800px] w-[600px] flex-none overflow-hidden" style={{ background: "linear-gradient(160deg,#334155 0%,#1E293B 100%)" }}>
+          <Silhouette />
+          {photoUrl && <PhotoFill key={photoUrl} src={photoUrl} />}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col justify-center" style={{ padding: "44px 56px" }}>
+          <div className="text-[16px] font-bold tracking-[2px]" style={{ color: C.amber }}>CHECK THE FACE</div>
+          <h1 className="[font-family:inherit] mt-3 line-clamp-2 text-[60px] font-extrabold leading-[1.03] tracking-[-1.5px]">{name}</h1>
+          {subtitle && <div className="mt-3 text-[24px]" style={{ color: C.soft }}>{subtitle}</div>}
+          <div className="mt-10 flex items-center gap-5 rounded-[14px] px-6 py-5" style={{ background: C.panel, border: `1px solid ${C.border}` }}>
+            <span className={cn("flex size-14 shrink-0 items-center justify-center rounded-full", !busy && "k-blink")} style={{ background: "rgba(74,222,128,0.12)" }}>
+              <Waves size={30} color={C.green} />
+            </span>
+            <span className="text-[24px] font-bold leading-snug">{busy ? "Signing in…" : "Staff: tap your own staff card to confirm"}</span>
+          </div>
+          {error && <p role="alert" className="mt-4 rounded-[12px] px-5 py-3.5 text-[18px] font-medium" style={{ background: "rgba(248,113,113,0.12)", color: "#FECACA", border: "1px solid rgba(248,113,113,0.35)" }}>{error}</p>}
+          <div className="mt-8">
+            <button type="button" onClick={onCancel} className="rounded-[12px] px-7 py-3.5 text-[20px] font-semibold" style={{ border: `1px solid ${C.border}`, color: C.soft }}>Cancel</button>
+          </div>
+        </div>
+      </div>
+    </Stage>
+  );
+}

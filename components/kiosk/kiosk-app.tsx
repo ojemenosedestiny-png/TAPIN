@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, BookOpen, Check, CloudOff, Delete, KeyRound, LogOut, Maximize, Nfc, Play, Settings, QrCode, ShieldX, Siren, Volume2, XCircle } from "lucide-react";
+import { ArrowLeft, BookOpen, Check, CloudOff, Delete, KeyRound, LogOut, Maximize, Nfc, Play, Settings, QrCode, ShieldX, Siren, UserSearch, Volume2, XCircle } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Ripple } from "@/components/brand/ripple";
 import { PoweredBy } from "@/components/brand/powered-by";
@@ -18,8 +18,8 @@ import type { LessonChoice, TapResponse } from "@/app/api/tap/route";
 import { FLAG_LABEL, formatMinutes } from "@/lib/lessons";
 import { createQrReader } from "@/lib/qr-reader";
 import { readToken, subscribeToken, writeToken } from "./kiosk-store";
-import { clearRoster, loadRoster, localPhoto, lookupCard, rosterProgress, rosterSize, subscribeRoster, syncRoster, type RosterEntry } from "./roster";
-import { C, FooterButton, NotRecognisedScreen, ParentAlertLine, PERSON_MS, PersonScreen, UNKNOWN_MS, WaitingScreen, durationSince, formatCardId, greetingNow, type Accent, type Field } from "./screens";
+import { clearRoster, loadRoster, localPhoto, lookupCard, lookupStudent, rosterProgress, rosterSize, searchRoster, subscribeRoster, syncRoster, type RosterEntry } from "./roster";
+import { C, FooterButton, NoCardConfirmScreen, NoCardFindScreen, NotRecognisedScreen, ParentAlertLine, PERSON_MS, PersonScreen, UNKNOWN_MS, WaitingScreen, durationSince, formatCardId, greetingNow, type Accent, type Field } from "./screens";
 
 /** How long a tap's result stays on screen before the kiosk is ready for the next child. */
 const RESULT_MS = 4000;
@@ -47,7 +47,10 @@ type Screen =
   | { kind: "pin"; error?: string }
   | { kind: "qr"; error?: string }
   | { kind: "staff"; data: TapResponse; uid: string; error?: string }
-  | { kind: "saved_offline" };
+  | { kind: "saved_offline" }
+  /** Forgot their card: find the student, then a member of staff taps their own card to confirm. */
+  | { kind: "nocard_find" }
+  | { kind: "nocard_confirm"; entry: RosterEntry; photo: string | null; error?: string; busy?: boolean };
 
 const noop = () => () => {};
 /** The same card read again within this window is one tap (double reads, a card held still). */
@@ -178,6 +181,8 @@ function Kiosk({ token }: { token: string }) {
   const queueRef = useRef<QueuedTap[]>([]);
   /** The newest tap: an older tap's late answer never replaces what is on screen (or speaks over it). */
   const tapSeq = useRef(0);
+  /** While "No card?" waits for a staff card, the next card tapped is that confirmation, not a sign-in. */
+  const noCard = useRef<{ entry: RosterEntry; photo: string | null } | null>(null);
   const answered = useRef(0);
   const lastRosterSync = useRef(0);
   /** The logo's download link lasts an hour: keep the same one between check-ins so the logo doesn't reload. */
@@ -191,7 +196,8 @@ function Kiosk({ token }: { token: string }) {
   const show = (s: Screen) => {
     setScreen(s);
     if (resetTimer.current) clearTimeout(resetTimer.current);
-    if (s.kind !== "idle") resetTimer.current = setTimeout(() => setScreen({ kind: "idle" }), s.kind === "menu" ? MENU_MS : s.kind === "pickup" || s.kind === "code" || s.kind === "pin" || s.kind === "qr" ? PICKUP_MS : s.kind === "staff" ? MENU_MS : s.kind === "result" ? resultMs(s.data, s.pending) : RESULT_MS);
+    if (s.kind !== "nocard_confirm") noCard.current = null;
+    if (s.kind !== "idle") resetTimer.current = setTimeout(() => { noCard.current = null; setScreen({ kind: "idle" }); }, s.kind === "menu" ? MENU_MS : s.kind === "pickup" || s.kind === "code" || s.kind === "pin" || s.kind === "qr" || s.kind === "nocard_find" || s.kind === "nocard_confirm" ? PICKUP_MS : s.kind === "staff" ? MENU_MS : s.kind === "result" ? resultMs(s.data, s.pending) : RESULT_MS);
   };
 
   /** A one-day pickup code typed on the kiosk. */
@@ -305,7 +311,49 @@ function Kiosk({ token }: { token: string }) {
     }
   };
 
+  /** "No card?": the student was chosen; show their face and wait for a staff card. */
+  const pickNoCard = async (entry: RosterEntry) => {
+    const photo = await localPhoto(entry.photo);
+    noCard.current = { entry, photo };
+    show({ kind: "nocard_confirm", entry, photo });
+  };
+
+  /** A card tapped while "No card?" waits: it must be a staff card, then the student is signed in or out. */
+  const confirmNoCard = async (staffUid: string, pick: { entry: RosterEntry; photo: string | null }) => {
+    const local = lookupCard(staffUid);
+    if (local && local.type !== "staff") {
+      play("error");
+      show({ kind: "nocard_confirm", ...pick, error: "That's a student card. A member of staff must tap their own staff card." });
+      return;
+    }
+    show({ kind: "nocard_confirm", ...pick, busy: true });
+    try {
+      const res = await api("/api/tap", token, { method: "POST", body: JSON.stringify({
+        uid: "NOCARD", tapped_at: new Date().toISOString(), client_id: newClientId(), no_card: { student_id: pick.entry.id, staff_uid: staffUid },
+      }) });
+      const body = (await res.json().catch(() => ({}))) as TapResponse & { error?: string };
+      if (!res.ok) {
+        if (handleAuthFailure(res.status, body.error)) return;
+        play("error");
+        show({ kind: "nocard_confirm", ...pick, error: body.error ?? "That didn't work. Please try again." });
+        return;
+      }
+      setOnline(true);
+      noCard.current = null;
+      if (pick.photo) body.photo_url = pick.photo;
+      presentResult(body);
+    } catch {
+      play("error");
+      show({ kind: "nocard_confirm", ...pick, error: "No connection. Sign them in from the dashboard later (Today → their class → No card)." });
+    }
+  };
+
   const onTap = (uid: string) => {
+    if (noCard.current) {
+      play("read");
+      void confirmNoCard(uid, noCard.current);
+      return;
+    }
     // Instant feedback: the tick at once, and the person straight from the device's roster when the card is known.
     play("read");
     const key = ++tapSeq.current;
@@ -631,6 +679,7 @@ function Kiosk({ token }: { token: string }) {
       <FooterButton onClick={testSound}><Volume2 className="size-4" aria-hidden /> Test sound</FooterButton>
       {pickups && <FooterButton onClick={() => show({ kind: "code" })}><KeyRound className="size-4" aria-hidden /> Pickup code</FooterButton>}
       {pickups && <FooterButton onClick={() => show({ kind: "qr" })}><QrCode className="size-4" aria-hidden /> Scan QR</FooterButton>}
+      {pickups && <FooterButton onClick={() => show({ kind: "nocard_find" })}><UserSearch className="size-4" aria-hidden /> No card?</FooterButton>}
       {scanning && emergency.available && <FooterButton danger onClick={() => show({ kind: "pin" })}><Siren className="size-4" aria-hidden /> Emergency</FooterButton>}
       <FooterButton onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}><Maximize className="size-4" aria-hidden /><span className="sr-only">Full screen</span></FooterButton>
       <FooterButton onClick={() => setShowSettings(true)}><Settings className="size-4" aria-hidden /><span className="sr-only">Kiosk settings</span></FooterButton>
@@ -664,6 +713,14 @@ function Kiosk({ token }: { token: string }) {
           onSignOut={() => void choose(screen.data, { choice: "sign_out" })} />
       )}
       {screen.kind === "saved_offline" && <SavedOffline />}
+      {screen.kind === "nocard_find" && (
+        <NoCardFindScreen search={(q) => searchRoster(q)} onPick={(m) => { const e = lookupStudent(m.id); if (e) void pickNoCard(e); }}
+          onCancel={() => show({ kind: "idle" })} onActivity={() => show(screen)} />
+      )}
+      {screen.kind === "nocard_confirm" && (
+        <NoCardConfirmScreen name={screen.entry.name} subtitle={[screen.entry.class, screen.entry.idNo ? `ID ${screen.entry.idNo}` : null].filter(Boolean).join(" · ")}
+          photoUrl={screen.photo} error={screen.error} busy={screen.busy} onCancel={() => show({ kind: "idle" })} onActivity={() => show(screen)} />
+      )}
       {screen.kind === "pickup" && (
         <PickupConfirm key={`${screen.data.handover_id}:${(screen.data.children ?? []).filter((c) => c.matched).length}:${screen.error ?? ""}:${screen.data.notice ?? ""}`} data={screen.data} error={screen.error}
           onActivity={() => show(screen)} onCancel={() => show({ kind: "idle" })} onConfirm={() => void confirmPickup(screen.data)} />
@@ -1446,7 +1503,7 @@ type GateView = {
 function gateView(d: TapResponse, tz: string, place: string): GateView | null {
   const staff = d.class === "Staff";
   const name = d.name ?? "";
-  const subtitle = staff ? "Staff" : [d.class, d.id_no ? `ID ${d.id_no}` : null].filter(Boolean).join(" · ");
+  const subtitle = staff ? "Staff" : [d.class, d.id_no ? `ID ${d.id_no}` : null, d.no_card ? "No card today" : null].filter(Boolean).join(" · ");
   const at = (iso?: string) => (iso ? new Intl.DateTimeFormat("en-NG", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: tz }).format(new Date(iso)).toUpperCase() : "—");
   const kids = (d.children ?? []).map((c) => c.first_name);
   const kidNames = kids.length <= 2 ? kids.join(" & ") : `${kids.slice(0, -1).join(", ")} & ${kids[kids.length - 1]}`;
@@ -1470,7 +1527,7 @@ function gateView(d: TapResponse, tz: string, place: string): GateView | null {
           { label: "Time out", value: d.time },
           { label: "Time in school", value: durationSince(d.in_since) },
           staff ? { label: "Role", value: "Staff" } : { label: "Picked up by", value: d.bus ? "School bus" : "—" },
-          { label: "Verified with", value: d.bus ? "Bus" : staff ? "Staff card" : "Student card", color: C.amber },
+          { label: "Verified with", value: d.no_card ? "Staff (no card)" : d.bus ? "Bus" : staff ? "Staff card" : "Student card", color: C.amber },
         ],
       };
     case "duplicate": {

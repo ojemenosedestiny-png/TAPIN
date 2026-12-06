@@ -13,6 +13,7 @@ import { PersonAvatar } from "@/components/dashboard/person-avatar";
 import { AttendancePill } from "@/components/dashboard/status-pill";
 import { KpiStrip, LiveDot, type Kpi } from "@/components/dashboard/today-blocks";
 import { ExcuseButton } from "./excuse-button";
+import { NoCardButton } from "./nocard-button";
 import { ReleaseButton } from "@/components/enroll/release-button";
 
 export const metadata: Metadata = { title: "Class attendance" };
@@ -162,7 +163,12 @@ export default async function ClassTodayPage({ params }: { params: Promise<{ id:
                       </span>
                     </td>
                     <td className="col-span-2 mt-2 md:mt-0 md:px-5 md:py-2.5 md:text-right">
-                      {(st === "absent" || st === "pending") && <ExcuseButton studentId={r.id} name={r.full_name} date={today} />}
+                      {(st === "absent" || st === "pending") && (
+                        <span className="inline-flex flex-wrap gap-2 md:justify-end">
+                          <NoCardButton studentId={r.id} name={r.full_name} />
+                          <ExcuseButton studentId={r.id} name={r.full_name} date={today} />
+                        </span>
+                      )}
                       {(st === "present" || st === "late") && !r.today?.sign_out_at && (
                         releaseFor.get(r.id) && !releaseFor.get(r.id)!.used_at
                           ? <span className="text-xs text-amber-900">Released · {releaseFor.get(r.id)!.reason}</span>
