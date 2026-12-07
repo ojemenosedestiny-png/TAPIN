@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TapIn proposal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  :root {
+    --deep: #0b2f2c; --deep2: #0f3f3b; --teal: #0f766e; --mint: #ccfbf1; --mint2: #f0fdfa; --gold: #e8a317; --gold2: #f5b82e;
+    --ink: #0f172a; --slate: #475569; --slate2: #64748b; --line: #e2e8f0; --paper: #ffffff; --soft: #f8fafc;
+  }
+  html, body { margin: 0; padding: 0; background: #fff; }
+  body { font-family: Inter, sans-serif; color: var(--ink); font-size: 10.5pt; line-height: 1.55; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .page { width: 210mm; height: 297mm; position: relative; overflow: hidden; page-break-after: always; background: var(--paper); }
+  .page:last-child { page-break-after: auto; }
+  .inner { padding: 22mm 20mm 26mm; height: 100%; display: flex; flex-direction: column; }
+  h1, h2, h3, .jk { font-family: "Plus Jakarta Sans", Inter, sans-serif; letter-spacing: -0.02em; margin: 0; }
+  h2 { font-size: 24pt; font-weight: 800; line-height: 1.1; color: var(--ink); }
+  h3 { font-size: 12.5pt; font-weight: 800; color: var(--ink); }
+  p { margin: 0; }
+  .eyebrow { font-size: 8.5pt; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--teal); }
+  .lead { font-size: 12pt; color: var(--slate); margin-top: 4mm; max-width: 150mm; }
+  .rule { height: 1.2mm; width: 22mm; background: linear-gradient(90deg, var(--teal), var(--gold)); border-radius: 1mm; margin: 5mm 0 7mm; }
+  .muted { color: var(--slate2); }
+
+  /* running header and footer */
+  .head { position: absolute; top: 9mm; left: 20mm; right: 20mm; display: flex; justify-content: space-between; align-items: center; font-size: 8pt; color: var(--slate2); }
+  .head .brand { display: flex; align-items: center; gap: 2.2mm; font-family: "Plus Jakarta Sans", sans-serif; font-weight: 800; font-size: 10pt; color: var(--ink); }
+  .foot { position: absolute; bottom: 10mm; left: 20mm; right: 20mm; display: flex; justify-content: space-between; font-size: 7.5pt; color: var(--slate2); border-top: 0.3mm solid var(--line); padding-top: 3mm; }
+  .gold { color: var(--gold); }
+
+  /* cover */
+  .cover { background: radial-gradient(160mm 120mm at 85% 10%, rgba(45,212,191,0.22), transparent 60%), radial-gradient(140mm 110mm at 0% 100%, rgba(232,163,23,0.16), transparent 60%), linear-gradient(160deg, #031c1a 0%, var(--deep) 50%, #0d4d47 100%); color: #fff; }
+  .cover .inner { padding: 22mm 22mm 20mm; }
+  .cover .grid { position: absolute; inset: 0; opacity: 0.35; background-image: linear-gradient(rgba(255,255,255,0.05) 0.3mm, transparent 0.3mm), linear-gradient(90deg, rgba(255,255,255,0.05) 0.3mm, transparent 0.3mm); background-size: 14mm 14mm; }
+  .cover .rings { position: absolute; right: -40mm; top: 70mm; width: 170mm; height: 170mm; }
+  .cover .rings span { position: absolute; inset: 0; border: 0.5mm solid rgba(94,234,212,0.18); border-radius: 50%; }
+  .cover .rings span:nth-child(2) { inset: 22mm; border-color: rgba(94,234,212,0.24); }
+  .cover .rings span:nth-child(3) { inset: 44mm; border-color: rgba(232,163,23,0.35); }
+  .cover .title { font-size: 40pt; font-weight: 800; line-height: 1.02; letter-spacing: -0.03em; }
+  .cover .for { margin-top: 12mm; font-size: 11pt; color: #b8d3cf; letter-spacing: 0.02em; }
+  .cover .blank { margin-top: 4mm; height: 14mm; border-bottom: 0.5mm solid rgba(255,255,255,0.55); width: 150mm; }
+  .cover .blank-label { margin-top: 2mm; font-size: 8pt; color: #8fb3ae; letter-spacing: 0.12em; text-transform: uppercase; }
+  .pill { display: inline-flex; align-items: center; gap: 2mm; border: 0.3mm solid rgba(255,255,255,0.25); border-radius: 10mm; padding: 1.6mm 4mm; font-size: 8.5pt; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #d5e7e4; }
+  .pill i { width: 2mm; height: 2mm; border-radius: 50%; background: var(--gold2); display: inline-block; }
+
+  /* blocks */
+  .cards2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
+  .card { border: 0.3mm solid var(--line); border-radius: 4mm; padding: 5mm 5.5mm; background: #fff; }
+  .card p { color: var(--slate); font-size: 9.8pt; margin-top: 1.5mm; }
+  .icon { width: 9mm; height: 9mm; border-radius: 2.6mm; background: linear-gradient(140deg, #f0fdfa, #ccfbf1 60%, #99f6e4); display: flex; align-items: center; justify-content: center; margin-bottom: 3mm; }
+  .icon svg { width: 5mm; height: 5mm; }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4mm; margin-top: 8mm; }
+  .step { position: relative; padding: 5mm 4.5mm; border-radius: 4mm; background: var(--soft); border: 0.3mm solid var(--line); }
+  .step .n { font-family: "Plus Jakarta Sans", sans-serif; font-weight: 800; font-size: 9pt; color: #fff; background: var(--teal); width: 7mm; height: 7mm; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: 3mm; }
+  .step p { color: var(--slate); font-size: 9.2pt; margin-top: 1.5mm; }
+  .band { margin-top: 9mm; border-radius: 5mm; padding: 7mm 8mm; color: #fff; background: linear-gradient(150deg, #0b4f49, var(--teal) 60%, #129a89); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; }
+  .band b { font-family: "Plus Jakarta Sans", sans-serif; font-size: 20pt; font-weight: 800; display: block; line-height: 1; }
+  .band span { font-size: 9pt; color: #d5f5ef; display: block; margin-top: 2mm; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 9.8pt; }
+  th { text-align: left; font-size: 8pt; letter-spacing: 0.08em; text-transform: uppercase; color: var(--slate2); font-weight: 600; padding: 2.6mm 3mm; border-bottom: 0.4mm solid var(--ink); }
+  td { padding: 2.8mm 3mm; border-bottom: 0.3mm solid var(--line); vertical-align: top; }
+  td.r, th.r { text-align: right; white-space: nowrap; }
+  tr.hl td { background: var(--mint2); }
+  tr.sig td { background: linear-gradient(90deg, #fffbeb, #fff7e0); }
+  table.plans td:first-child { width: 42mm; white-space: nowrap; }
+  table.compact td { padding: 2.1mm 3mm; }
+  .tag { white-space: nowrap; display: inline-block; font-size: 7pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 0.6mm 2mm; border-radius: 2mm; margin-left: 2mm; vertical-align: 0.3mm; }
+  .tag.pop { background: var(--teal); color: #fff; }
+  .tag.prem { background: var(--gold); color: #1a1200; }
+  .note { font-size: 8.8pt; color: var(--slate); }
+  .callout { margin-top: 6mm; border-left: 1.2mm solid var(--gold); background: #fffbeb; border-radius: 0 3mm 3mm 0; padding: 4mm 5mm; font-size: 9.6pt; }
+
+  .timeline { margin-top: 8mm; display: flex; flex-direction: column; gap: 0; }
+  .tl { display: grid; grid-template-columns: 26mm 6mm 1fr; gap: 4mm; min-height: 19mm; }
+  .tl .when { font-family: "Plus Jakarta Sans", sans-serif; font-weight: 800; color: var(--teal); font-size: 10pt; padding-top: 0.6mm; }
+  .tl .dot { position: relative; display: flex; justify-content: center; }
+  .tl .dot::before { content: ""; position: absolute; top: 2mm; bottom: -2mm; width: 0.5mm; background: var(--line); }
+  .tl:last-child .dot::before { display: none; }
+  .tl .dot i { position: relative; width: 3.6mm; height: 3.6mm; border-radius: 50%; background: #fff; border: 0.8mm solid var(--teal); margin-top: 1mm; }
+  .tl:last-child .dot i { background: var(--gold); border-color: var(--gold); }
+  .tl p { color: var(--slate); font-size: 9.6pt; margin-top: 1mm; }
+
+  .sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; margin-top: 8mm; }
+  .sigbox { border: 0.3mm solid var(--line); border-radius: 4mm; padding: 6mm; }
+  .line { margin-top: 7mm; border-bottom: 0.35mm solid #94a3b8; height: 6mm; }
+  .line + .lbl { font-size: 8pt; color: var(--slate2); margin-top: 1.4mm; letter-spacing: 0.04em; }
+  .stamp { margin-top: 6mm; height: 22mm; border: 0.35mm dashed #94a3b8; border-radius: 3mm; display: flex; align-items: center; justify-content: center; font-size: 8pt; color: var(--slate2); }
+  ul.ticks { list-style: none; padding: 0; margin: 4mm 0 0; display: grid; gap: 2.4mm; }
+  ul.ticks li { display: flex; gap: 2.5mm; color: var(--slate); font-size: 9.8pt; }
+  ul.ticks li::before { content: ""; flex: none; width: 4mm; height: 4mm; margin-top: 0.7mm; border-radius: 50%; background: var(--mint) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230f766e' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/2.8mm no-repeat; }
+</style>
+</head>
+<body>
+
+<!-- 1. COVER -->
+<section class="page cover">
+  <div class="grid"></div>
+  <div class="rings"><span></span><span></span><span></span></div>
+  <div class="inner" style="position:relative">
+    <div style="display:flex;align-items:center;gap:3.5mm">
+      <svg width="40" height="40" viewBox="0 0 48 48"><rect width="48" height="48" rx="12" fill="#FFFFFF"/><path d="M13.5 14.5h13M20 14.5v19" fill="none" stroke="#0F766E" stroke-width="5" stroke-linecap="round"/><path d="M29.3 21.2a7 7 0 0 1 0 9.6M33.3 17.2a12.4 12.4 0 0 1 0 17.6" fill="none" stroke="#E8A317" stroke-width="3" stroke-linecap="round"/></svg>
+      <span class="jk" style="font-size:20pt;font-weight:800">Tap<span style="color:#f5b82e">In</span></span>
+    </div>
+
+    <div style="margin-top:62mm">
+      <span class="pill"><i></i> Proposal</span>
+      <h1 class="title" style="margin-top:8mm">Every child,<br><span style="color:#f5b82e">accounted for.</span></h1>
+      <p style="margin-top:6mm;font-size:13pt;color:#d5e7e4;max-width:130mm">Smart gate attendance, instant parent alerts and safe pickup, built for Nigerian schools.</p>
+      <p class="for">Prepared for</p>
+      <div class="blank"></div>
+      <p class="blank-label">Name of school</p>
+    </div>
+
+    <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;font-size:9pt;color:#b8d3cf">
+      <div>
+        <div>Date: ______________________</div>
+        <div style="margin-top:2mm">Valid for 30 days from the date above</div>
+      </div>
+      <div style="text-align:right">
+        <div style="color:#fff;font-weight:600">tapinsafe.app</div>
+        <div style="margin-top:1mm">tapinapp@zohomail.com · 0808 443 1251</div>
+        <div>Abuja, Nigeria</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. LETTER -->
+<section class="page">
+  <div class="head"><span class="brand"><svg width="16" height="16" viewBox="0 0 48 48"><rect width="48" height="48" rx="12" fill="#0F766E"/><path d="M13.5 14.5h13M20 14.5v19" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M29.3 21.2a7 7 0 0 1 0 9.6M33.3 17.2a12.4 12.4 0 0 1 0 17.6" fill="none" stroke="#E8A317" stroke-width="3" stroke-linecap="round"/></svg>TapIn</span><span>Proposal · Confidential</span></div>
+  <div class="inner" style="padding-top:28mm">
+    <p class="eyebrow">A letter to the proprietor</p>
+    <div class="rule"></div>
+    <p>To: The Proprietor / Principal</p>
+    <div style="border-bottom:0.35mm solid #94a3b8;height:7mm;width:110mm"></div>
+    <p class="muted" style="font-size:8pt;margin-top:1.2mm">Name of school</p>
+
+    <p style="margin-top:9mm">Dear Sir / Madam,</p>
+    <h3 style="margin-top:4mm;font-size:13pt">Knowing every child arrived safely, and left with the right person</h3>
+    <p style="margin-top:4mm">Every morning, parents hand their children to your school and trust that they are safe. Every afternoon, your gate staff decide who may take each child home. Paper registers and memory cannot keep up with hundreds of children, and a single mistake at the gate can cost a school its reputation.</p>
+    <p style="margin-top:3.5mm">TapIn gives your school a calm, modern gate. Each child taps a smart ID card or wristband. The gate screen shows their photo so staff can confirm the face, greets them by name, and records the exact time. Within seconds, their parents receive a WhatsApp message. If a child has not arrived, parents are told. At closing, only parents and guardians the family has approved can collect a child.</p>
+    <p style="margin-top:3.5mm">Your management sees, live, who is in school, who is late and who is absent, with reports ready for every class, every week and every term. Staff sign in at the same gate.</p>
+    <p style="margin-top:3.5mm">This proposal explains how TapIn works, what your school receives, how we set it up in about a week, and the investment. We would be glad to show you TapIn at your own gate, at no cost.</p>
+    <p style="margin-top:7mm">Yours faithfully,</p>
+    <div style="margin-top:14mm;border-bottom:0.35mm solid #94a3b8;width:70mm;height:6mm"></div>
+    <p class="muted" style="font-size:8pt;margin-top:1.2mm">Signature</p>
+    <p style="margin-top:3mm;font-weight:700;font-size:11.5pt">Ojemen Ose Destiny</p>
+    <p style="font-weight:600">Founder, TapIn</p>
+    <p class="muted" style="font-size:9pt">tapinsafe.app · tapinapp@zohomail.com · 0808 443 1251</p>
+  </div>
+  <div class="foot"><span>TapIn · Smart gate attendance and child safety</span><span>2</span></div>
+</section>
+
+<!-- 3. HOW IT WORKS -->
+<section class="page">
+  <div class="head"><span class="brand"><svg width="16" height="16" viewBox="0 0 48 48"><rect width="48" height="48" rx="12" fill="#0F766E"/><path d="M13.5 14.5h13M20 14.5v19" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M29.3 21.2a7 7 0 0 1 0 9.6M33.3 17.2a12.4 12.4 0 0 1 0 17.6" fill="none" stroke="#E8A317" stroke-width="3" stroke-linecap="round"/></svg>TapIn</span><span>Proposal · Confidential</span></div>
+  <div class="inner" style="padding-top:28mm">
+    <p class="eyebrow">How it works</p>
+    <h2 style="margin-top:3mm">One tap does the whole<br>morning register.</h2>
+    <div class="rule"></div>
+    <p class="lead" style="margin-top:0">No queues at the gate, no paper registers, and no app for parents to install. It works on the phones parents already have.</p>
+
+    <div class="steps">
+      <div class="step"><div class="n">1</div><h3>Tap the card</h3><p>Each student and staff member gets a smart ID card or wristband and taps it at the gate kiosk.</p></div>
+      <div class="step"><div class="n">2</div><h3>Check the face</h3><p>The screen shows their photo, name and class, so gate staff can see the right child is using the card.</p></div>
+      <div class="step"><div class="n">3</div><h3>Parents are told</h3><p>A WhatsApp message reaches the parent within seconds: arrived, late, left, or not yet in school.</p></div>
+      <div class="step"><div class="n">4</div><h3>Safe pickup</h3><p>At closing, a parent taps their own card or shows a pickup code; only approved people can collect a child.</p></div>
+    </div>
+
+    <div class="band">
+      <div><b>Seconds</b><span>from a tap to the parent's WhatsApp message</span></div>
+      <div><b>Offline</b><span>the gate keeps working without internet and sends everything when it returns</span></div>
+      <div><b>No app</b><span>for parents: alerts arrive on WhatsApp, on any phone</span></div>
+    </div>
+
+    <div style="margin-top:10mm" class="cards2">
+      <div class="card"><h3>For the proprietor and principal</h3><p>Live attendance for the whole school, late and absent lists before assembly, termly reports, and a clear record of who collected every child.</p></div>
+      <div class="card"><h3>For parents</h3><p>Peace of mind every day: a message when their child arrives and leaves, an alert if they are absent, and control over who may collect them.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>TapIn · Smart gate attendance and child safety</span><span>3</span></div>
+</section>
+
+<!-- 4. WHAT YOU GET -->
+<section class="page">
+  <div class="head"><span class="brand"><svg width="16" height="16" viewBox="0 0 48 48"><rect width="48" height="48" rx="12" fill="#0F766E"/><path d="M13.5 14.5h13M20 14.5v19" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M29.3 21.2a7 7 0 0 1 0 9.6M33.3 17.2a12.4 12.4 0 0 1 0 17.6" fill="none" stroke="#E8A317" stroke-width="3" stroke-linecap="round"/></svg>TapIn</span><span>Proposal · Confidential</span></div>
+  <div class="inner" style="padding-top:28mm">
+    <p class="eyebrow">What your school receives</p>
+    <h2 style="margin-top:3mm">Everything a school needs to<br>know who is in, and who is not.</h2>
+    <div class="rule"></div>
+    <div class="cards2" style="gap:4.5mm">
+      <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="12" r="2.5"/><path d="M14 10h4M14 14h4"/></svg></div><h3>Photo check at the gate</h3><p>Every tap shows the child's photo, so a borrowed card is spotted straight away.</p></div>
+      <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></div><h3>WhatsApp alerts for parents</h3><p>Arrival, departure, late and absence messages, sent with your school's name.</p></div>
+      <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>Safe pickup</h3><p>Parent cards, QR passes and one-day pickup codes. Anyone not approved is refused, and the parents and office are alerted.</p></div>
+      <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01"/></svg></div><h3>Keeps working offline</h3><p>Network down? The gate still greets every child and sends everything once it reconnects.</p></div>
+      <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div><h3>Live dashboard and reports</h3><p>Who is present, absent or late, by class, in real time. Weekly and termly reports in one click.</p></div>
+      <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9.5" r="2.5"/><path d="M16 14.2c3 .2 5.5 2.2 5.5 5.3"/></svg></div><h3>Staff attendance</h3><p>Teachers sign in at the same gate, with an optional PIN and photo, and lesson tracking for the academic team.</p></div>
+      <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M5.6 5.6l2.1 2.1M3 12h3M18 12h3M16.3 7.7l2.1-2.1"/><circle cx="12" cy="14" r="5"/></svg></div><h3>Emergency roll call</h3><p>In a drill or emergency, everyone taps at the assembly point; you see at once who is safe and who is missing.</p></div>
+      <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div><h3>Private and secure</h3><p>Built to the Nigeria Data Protection Act 2023. Your data is kept separate, encrypted, and never sold.</p></div>
+    </div>
+    <p class="note" style="margin-top:6mm">Also included: a parent WhatsApp assistant (attendance, absence reports and pickup codes by chat), lost-card blocking in seconds, and a "no card today" option at the gate.</p>
+  </div>
+  <div class="foot"><span>TapIn · Smart gate attendance and child safety</span><span>4</span></div>
+</section>
+
+<!-- 5. GETTING STARTED -->
+<section class="page">
+  <div class="head"><span class="brand"><svg width="16" height="16" viewBox="0 0 48 48"><rect width="48" height="48" rx="12" fill="#0F766E"/><path d="M13.5 14.5h13M20 14.5v19" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M29.3 21.2a7 7 0 0 1 0 9.6M33.3 17.2a12.4 12.4 0 0 1 0 17.6" fill="none" stroke="#E8A317" stroke-width="3" stroke-linecap="round"/></svg>TapIn</span><span>Proposal · Confidential</span></div>
+  <div class="inner" style="padding-top:28mm">
+    <p class="eyebrow">Getting started</p>
+    <h2 style="margin-top:3mm">Live at your gate in about a week.</h2>
+    <div class="rule"></div>
+    <p class="lead" style="margin-top:0">We do the heavy lifting. Your team only shares the student list and joins one short training session.</p>
+    <div class="timeline">
+      <div class="tl"><div class="when">Day 1</div><div class="dot"><i></i></div><div><h3>Agreement and student list</h3><p>We sign the service agreement and receive your student list (names, classes, parents' phone numbers) and photos.</p></div></div>
+      <div class="tl"><div class="when">Days 2 to 5</div><div class="dot"><i></i></div><div><h3>Cards, wristbands and set-up</h3><p>Smart ID cards and wristbands are printed and registered. Your dashboard and alerts are configured with your school's name and times.</p></div></div>
+      <div class="tl"><div class="when">Day 6</div><div class="dot"><i></i></div><div><h3>Installation and training</h3><p>We install the gate kiosk and train your gate staff, teachers and office. Consent forms go home to parents.</p></div></div>
+      <div class="tl"><div class="when">Day 7</div><div class="dot"><i></i></div><div><h3>Go live, with us at the gate</h3><p>Children tap in on the first morning with a TapIn team member on site. We review the first week together.</p></div></div>
+    </div>
+    <div class="cards2" style="margin-top:8mm">
+      <div class="card">
+        <h3>What we provide</h3>
+        <ul class="ticks">
+          <li>Gate kiosk, stand and speaker, installed</li>
+          <li>Smart ID cards or wristbands, registered</li>
+          <li>Dashboard, WhatsApp alerts and reports</li>
+          <li>Training, printed guides and consent forms</li>
+          <li>Ongoing support by WhatsApp and phone</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>What we need from your school</h3>
+        <ul class="ticks">
+          <li>Student list with parents' phone numbers</li>
+          <li>Student photos (we can take them on site)</li>
+          <li>A power point near the gate</li>
+          <li>One staff member at the gate in the rush hours</li>
+          <li>A signed agreement and setup payment</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>TapIn · Smart gate attendance and child safety</span><span>5</span></div>
+</section>
+
+<!-- 6. INVESTMENT -->
+<section class="page">
+  <div class="head"><span class="brand"><svg width="16" height="16" viewBox="0 0 48 48"><rect width="48" height="48" rx="12" fill="#0F766E"/><path d="M13.5 14.5h13M20 14.5v19" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M29.3 21.2a7 7 0 0 1 0 9.6M33.3 17.2a12.4 12.4 0 0 1 0 17.6" fill="none" stroke="#E8A317" stroke-width="3" stroke-linecap="round"/></svg>TapIn</span><span>Proposal · Confidential</span></div>
+  <div class="inner" style="padding-top:28mm">
+    <p class="eyebrow">Investment</p>
+    <h2 style="margin-top:3mm">Simple plans by school size.</h2>
+    <div class="rule" style="margin-bottom:5mm"></div>
+
+    <h3>Monthly subscription</h3>
+    <p class="note" style="margin-top:1mm">One price for your school, every feature included. Pay yearly and get one month free.</p>
+    <table class="plans compact" style="margin-top:3mm">
+      <thead><tr><th>Plan</th><th>School size</th><th class="r">Monthly</th><th class="r">Yearly</th></tr></thead>
+      <tbody>
+        <tr><td><b>Starter</b></td><td>Up to 300 students</td><td class="r">₦350,000</td><td class="r">₦3,850,000</td></tr>
+        <tr class="hl"><td><b>Standard</b><span class="tag pop">Most popular</span></td><td>301 to 600 students</td><td class="r">₦550,000</td><td class="r">₦6,050,000</td></tr>
+        <tr><td><b>Plus</b></td><td>601 to 1,000 students</td><td class="r">₦850,000</td><td class="r">₦9,350,000</td></tr>
+        <tr><td><b>Large</b></td><td>1,001 to 1,500 students</td><td class="r">₦1,200,000</td><td class="r">₦13,200,000</td></tr>
+        <tr><td><b>Campus</b></td><td>1,501 to 2,500 students</td><td class="r">₦1,800,000</td><td class="r">₦19,800,000</td></tr>
+        <tr class="sig"><td><b>Signature</b><span class="tag prem">Premium service</span></td><td>Any size. Branded cards, our team at your gate for 2 weeks, same-day support</td><td class="r">₦1,500 per student<br><span class="note">minimum ₦850,000</span></td><td class="r">11 × monthly</td></tr>
+      </tbody>
+    </table>
+    <p class="note" style="margin-top:2mm">Over 2,500 students or several campuses: priced for your school.</p>
+
+    <h3 style="margin-top:6mm">One-time setup</h3>
+    <table class="compact" style="margin-top:3mm">
+      <thead><tr><th>Item</th><th class="r">Price</th></tr></thead>
+      <tbody>
+        <tr><td>Gate kiosk with installation, training and student import</td><td class="r">₦1,500,000</td></tr>
+        <tr><td>Each extra kiosk (second gate or entrance)</td><td class="r">₦1,300,000</td></tr>
+        <tr><td>Photo ID card with NFC chip, per student or staff member</td><td class="r">₦5,000</td></tr>
+        <tr><td>NFC wristband or watch, per child (ideal for nursery and primary)</td><td class="r">₦9,000</td></tr>
+        <tr><td>Parent pickup card (optional)</td><td class="r">₦5,000</td></tr>
+        <tr><td>Replacement card / replacement wristband or watch</td><td class="r">₦6,000 / ₦10,000</td></tr>
+      </tbody>
+    </table>
+
+    <div class="callout" style="margin-top:5mm"><b>Example:</b> 450 students, one gate, ID cards for all. Setup <b>₦3,750,000</b> once (₦1,500,000 + 450 × ₦5,000), then <b>₦550,000 a month</b>: about <b>₦1,200 per child per month</b>.</div>
+    <p class="note" style="margin-top:3mm">All prices are in Naira. Setup is paid on signing, before installation. Subscriptions are paid monthly or yearly in advance. Parents never pay TapIn for alerts.</p>
+  </div>
+  <div class="foot"><span>TapIn · Smart gate attendance and child safety</span><span>6</span></div>
+</section>
+
+<!-- 7. WHY TAPIN + ACCEPTANCE -->
+<section class="page">
+  <div class="head"><span class="brand"><svg width="16" height="16" viewBox="0 0 48 48"><rect width="48" height="48" rx="12" fill="#0F766E"/><path d="M13.5 14.5h13M20 14.5v19" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M29.3 21.2a7 7 0 0 1 0 9.6M33.3 17.2a12.4 12.4 0 0 1 0 17.6" fill="none" stroke="#E8A317" stroke-width="3" stroke-linecap="round"/></svg>TapIn</span><span>Proposal · Confidential</span></div>
+  <div class="inner" style="padding-top:28mm">
+    <p class="eyebrow">Why schools choose TapIn</p>
+    <h2 style="margin-top:3mm">Safety parents can see.</h2>
+    <div class="rule"></div>
+    <div class="cards2">
+      <div class="card">
+        <h3>A stronger school</h3>
+        <ul class="ticks">
+          <li>Parents see your school's care every single day</li>
+          <li>A clear record of every arrival, departure and pickup</li>
+          <li>Fewer phone calls to the office: parents already know</li>
+          <li>Punctuality improves when lateness is recorded</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Our commitments</h3>
+        <ul class="ticks">
+          <li>Nigeria Data Protection Act 2023: your school owns its data</li>
+          <li>Data encrypted, never sold, deleted when a child leaves</li>
+          <li>Support by WhatsApp and phone on school days</li>
+          <li>No long lock-in: monthly plans, 30 days' notice</li>
+        </ul>
+      </div>
+    </div>
+
+    <p class="eyebrow" style="margin-top:11mm">Acceptance</p>
+    <p class="note" style="margin-top:2mm">By signing below, the school accepts this proposal. A service and data agreement will follow before installation.</p>
+    <p style="margin-top:5mm">Chosen plan: ____________________________ &nbsp;&nbsp; Number of students: __________ &nbsp;&nbsp; Kiosks: ______</p>
+    <div class="sigs">
+      <div class="sigbox">
+        <h3>For the school</h3>
+        <div class="line"></div><p class="lbl">Name of school</p>
+        <div class="line"></div><p class="lbl">Name and position of signatory</p>
+        <div class="line"></div><p class="lbl">Signature and date</p>
+        <div class="stamp">School stamp</div>
+      </div>
+      <div class="sigbox">
+        <h3>For TapIn</h3>
+        <div class="line" style="display:flex;align-items:flex-end;font-weight:600;padding-bottom:0.8mm">Ojemen Ose Destiny</div><p class="lbl">Name</p>
+        <div class="line" style="display:flex;align-items:flex-end;font-weight:600;padding-bottom:0.8mm">Founder</div><p class="lbl">Position</p>
+        <div class="line"></div><p class="lbl">Signature and date</p>
+        <div style="margin-top:6mm;font-size:8.8pt;color:#475569">tapinsafe.app<br>tapinapp@zohomail.com<br>0808 443 1251 · Abuja, Nigeria</div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>TapIn · Smart gate attendance and child safety</span><span>7</span></div>
+</section>
+
+</body>
+</html>
