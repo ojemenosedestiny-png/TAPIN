@@ -3,6 +3,24 @@ import { requireArea } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { cn } from "@/lib/utils";
+import { BACKUP_BUCKET } from "@/lib/backup";
+
+/** The newest nightly backup: when it finished, from its manifest. Null when none was found. */
+async function lastBackup(): Promise<{ at: Date; hoursAgo: number; tables: number } | null> {
+  const store = createAdminClient().storage.from(BACKUP_BUCKET);
+  const { data: folders } = await store.list("", { limit: 100, sortBy: { column: "name", order: "desc" } });
+  const day = (folders ?? []).map((f) => f.name).filter((n) => /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(n)).sort().reverse()[0];
+  if (!day) return null;
+  const { data } = await store.download(`${day}/manifest.json`);
+  if (!data) return null; // started but not finished: treated as missing
+  try {
+    const m = JSON.parse(await data.text()) as { created_at: string; tables: Record<string, number> };
+    const at = new Date(m.created_at);
+    return { at, hoursAgo: (Date.now() - at.getTime()) / 3_600_000, tables: Object.keys(m.tables).length };
+  } catch {
+    return null;
+  }
+}
 
 export const metadata: Metadata = { title: "System health" };
 
@@ -23,7 +41,7 @@ const num = (n: number) => n.toLocaleString("en-NG");
 /** Super admin: is the database keeping up? Size, connections, the morning rush and the message queue. */
 export default async function HealthPage() {
   await requireArea("platform");
-  const { data, error } = await createAdminClient().rpc("platform_health");
+  const [{ data, error }, backup] = await Promise.all([createAdminClient().rpc("platform_health"), lastBackup().catch(() => null)]);
   if (error || !data) {
     return (
       <>
@@ -37,6 +55,8 @@ export default async function HealthPage() {
   const connPct = Math.round((h.connections / Math.max(1, h.max_connections)) * 100);
   const peakPerSec = h.peak_taps_per_minute / 60;
 
+  // The backup runs every night (1:30 am UTC): over 26 hours old means last night's didn't happen.
+  const backupHours = backup ? backup.hoursAgo : null;
   const cards: { label: string; value: string; note: string; level: "ok" | "watch" | "act" }[] = [
     {
       label: "Database size", value: size(h.db_bytes), note: `${usedPct}% of ${PLAN_GB} GB on your plan`,
@@ -54,6 +74,12 @@ export default async function HealthPage() {
       label: "Messages waiting", value: num(h.messages_queued), note: `${num(h.messages_failed_24h)} failed in the last 24 h`,
       level: h.messages_queued > 2000 || h.messages_failed_24h > 200 ? "act" : h.messages_queued > 300 || h.messages_failed_24h > 20 ? "watch" : "ok",
     },
+    {
+      label: "Last backup",
+      value: backup ? backup.at.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos" }) : "None found",
+      note: backup ? `${Math.round(backupHours!)} hours ago · ${backup.tables} tables` : "The nightly backup hasn't saved anything yet",
+      level: backupHours === null || backupHours > 50 ? "act" : backupHours > 26 ? "watch" : "ok",
+    },
   ];
   const tone = { ok: "border-border", watch: "border-amber-300 bg-amber-50/40", act: "border-red-300 bg-red-50/50" } as const;
   const dot = { ok: "bg-green-500", watch: "bg-amber-500", act: "bg-red-500" } as const;
@@ -63,7 +89,7 @@ export default async function HealthPage() {
     <>
       <PageHeader title="System health" description={`${num(h.schools)} schools · ${num(h.students)} active students · taps in the last hour: ${num(h.taps_last_hour)}`} />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {cards.map((c) => (
           <div key={c.label} className={cn("surface rounded-xl border p-5", tone[c.level])}>
             <p className="text-sm text-muted-foreground">{c.label}</p>
