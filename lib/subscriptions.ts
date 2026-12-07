@@ -42,6 +42,17 @@ export function computeQuote(q: QuoteInput): QuoteTotals {
 }
 
 /** The plan whose student range fits a school of this size (active plans only, lowest first). */
+/** A plan's price: one amount per month, or per student per month with a monthly minimum for the school. */
+export type PlanPrice = { monthly_price: number | string; per_student?: boolean | null; min_monthly?: number | string | null };
+
+/** What a school of this size pays a month on this plan. */
+export function schoolMonthly(p: PlanPrice, students: number): number {
+  const price = Number(p.monthly_price);
+  if (!p.per_student) return round2(price);
+  const n = Number.isFinite(students) ? Math.max(0, Math.floor(students)) : 0;
+  return round2(Math.max(price * n, Number(p.min_monthly ?? 0)));
+}
+
 export function planForStudents<P extends { min_students: number; max_students: number | null; active: boolean; sort: number }>(plans: P[], students: number): P | null {
   return [...plans].filter((p) => p.active).sort((a, b) => a.sort - b.sort)
     .find((p) => students >= p.min_students && (p.max_students === null || students <= p.max_students)) ?? null;

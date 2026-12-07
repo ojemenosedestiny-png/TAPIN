@@ -48,6 +48,7 @@ const planSchema = z.object({
   min_students: z.coerce.number().int("Whole number.").min(0),
   max_students: z.union([z.literal(""), z.coerce.number().int("Whole number.").min(1)]).optional().transform((v) => (v === "" || v === undefined ? null : v)),
   monthly_price: money,
+  min_monthly: z.union([z.literal(""), money]).optional().transform((v) => (v === "" || v === undefined ? 0 : v)),
   features: z.string().max(2000).optional().transform((v) => (v ?? "").split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 20)),
   tier: z.enum(["basic", "premium"]),
   audience: z.enum(["school", "organisation"]).default("school"),
@@ -60,7 +61,7 @@ export async function savePlan(_prev: ActionState, fd: FormData): Promise<Action
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const { id, ...v } = parsed.data;
   const db = createAdminClient();
-  const row = { ...v, active: on(fd, "active"), updated_by: user.id, updated_at: new Date().toISOString() };
+  const row = { ...v, per_student: on(fd, "per_student"), active: on(fd, "active"), updated_by: user.id, updated_at: new Date().toISOString() };
   let error;
   if (id) ({ error } = await db.from("subscription_plans").update(row).eq("id", id));
   else {

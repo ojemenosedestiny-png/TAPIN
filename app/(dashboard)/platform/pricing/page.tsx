@@ -29,7 +29,7 @@ export default async function PricingPage() {
   const supabase = await createClient(); // RLS: super admin only
   const [{ data: items }, { data: plans }, { data: settings }, { data: history }] = await Promise.all([
     supabase.from("price_items").select("id, name, description, unit, unit_price, active").order("sort").order("created_at"),
-    supabase.from("subscription_plans").select("id, name, min_students, max_students, monthly_price, features, tier, active, audience").order("sort").order("created_at"),
+    supabase.from("subscription_plans").select("id, name, min_students, max_students, monthly_price, features, tier, active, audience, per_student, min_monthly").order("sort").order("created_at"),
     supabase.from("platform_settings").select("annual_free_months").eq("id", true).maybeSingle(),
     supabase.from("price_history").select("id, entity, name, field, old_value, new_value, changed_at, users(name)").order("changed_at", { ascending: false }).limit(40),
   ]);
@@ -78,9 +78,10 @@ export default async function PricingPage() {
                 </div>
                 <StatusPill tone={p.active ? "green" : "slate"}>{p.active ? "Active" : "Retired"}</StatusPill>
               </div>
-              <p className="mt-3 text-2xl font-semibold tabular-nums text-ink">{naira(Number(p.monthly_price))}<span className="text-sm font-normal text-muted-foreground"> / month</span></p>
+              <p className="mt-3 text-2xl font-semibold tabular-nums text-ink">{naira(Number(p.monthly_price))}<span className="text-sm font-normal text-muted-foreground">{p.per_student ? " per student / month" : " / month"}</span></p>
+              {p.per_student && Number(p.min_monthly) > 0 && <p className="text-xs text-muted-foreground">Minimum {naira(Number(p.min_monthly))} a month per school</p>}
               <ul className="mt-2 space-y-1 text-sm text-muted-foreground">{p.features.map((f) => <li key={f}>✓ {f}</li>)}</ul>
-              <div className="mt-3 flex justify-end"><MoveButtons id={p.id} table="subscription_plans" first={i === 0} last={i === planList.length - 1} name={p.name} /><PlanDialog plan={{ ...p, monthly_price: Number(p.monthly_price) }} /></div>
+              <div className="mt-3 flex justify-end"><MoveButtons id={p.id} table="subscription_plans" first={i === 0} last={i === planList.length - 1} name={p.name} /><PlanDialog plan={{ ...p, monthly_price: Number(p.monthly_price), min_monthly: Number(p.min_monthly ?? 0) }} /></div>
             </li>
           ))}
         </ul>

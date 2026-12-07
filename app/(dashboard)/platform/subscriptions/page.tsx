@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { requireArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { naira } from "@/lib/pricing";
-import { nextRenewal, renewalAmount, subscriptionStatus, type Billing, type SubStatus } from "@/lib/subscriptions";
+import { nextRenewal, renewalAmount, schoolMonthly, subscriptionStatus, type Billing, type SubStatus } from "@/lib/subscriptions";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { StatusPill } from "@/components/dashboard/status-pill";
 import { RenewButton, RepriceButton, SubscriptionDialog, SuspendButton, type SubPlan, type SubRow } from "./forms";
@@ -20,14 +21,22 @@ export default async function SubscriptionsPage() {
   await requireArea("platform");
   const supabase = await createClient(); // RLS: super admin only
   const [{ data: schools }, { data: subs }, { data: plans }, { data: settings }] = await Promise.all([
-    supabase.from("schools").select("id, name").order("name"),
+    supabase.from("schools").select("id, name, kind").order("name"),
     supabase.from("subscriptions").select("school_id, plan_id, agreed_monthly_price, billing, started_on, renews_on, suspended, notes"),
-    supabase.from("subscription_plans").select("id, name, monthly_price, active, audience").order("sort"),
+    supabase.from("subscription_plans").select("id, name, monthly_price, active, audience, per_student, min_monthly").order("sort"),
     supabase.from("platform_settings").select("annual_free_months").eq("id", true).maybeSingle(),
   ]);
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
   const freeMonths = (settings?.annual_free_months as number | undefined) ?? 0;
-  const planList: SubPlan[] = (plans ?? []).map((p) => ({ ...p, monthly_price: Number(p.monthly_price) }));
+  const planList: SubPlan[] = (plans ?? []).map((p) => ({ ...p, monthly_price: Number(p.monthly_price), min_monthly: Number(p.min_monthly ?? 0) }));
+  // Per-student plans: each school's size decides its price. Counts only (the super admin can't read students through RLS).
+  const admin = createAdminClient();
+  const sizes = new Map(await Promise.all((schools ?? []).map(async (s) => {
+    const { count } = s.kind === "organisation"
+      ? await admin.from("staff").select("id", { count: "exact", head: true }).eq("school_id", s.id).eq("status", "active")
+      : await admin.from("students").select("id", { count: "exact", head: true }).eq("school_id", s.id).eq("status", "active");
+    return [s.id as string, count ?? 0] as const;
+  })));
   const planById = new Map(planList.map((p) => [p.id, p]));
   const subBySchool = new Map((subs ?? []).map((s) => [s.school_id, s]));
 
@@ -66,14 +75,16 @@ export default async function SubscriptionsPage() {
           </thead>
           <tbody>
             {rows.map(({ school, sub, status, plan }) => {
-              const differs = !!sub && !!plan && plan.monthly_price !== sub.agreed_monthly_price;
+              const size = sizes.get(school.id) ?? 0;
+              const current = plan ? schoolMonthly(plan, size) : 0;
+              const differs = !!sub && !!plan && current !== sub.agreed_monthly_price;
               return (
                 <tr key={school.id} className={`border-t border-border ${status === "overdue" ? "bg-red-50/60" : ""}`}>
                   <td className="px-4 py-3 font-medium text-ink">{school.name}</td>
                   <td className="px-4 py-3">{sub ? <>{plan?.name ?? "—"} <span className="text-xs text-muted-foreground">· {sub.billing === "annual" ? "yearly" : "monthly"}</span></> : <span className="text-muted-foreground">No plan</span>}</td>
                   <td className="px-4 py-3 text-right tabular-nums">
                     {sub ? <>{naira(sub.agreed_monthly_price)}<span className="text-xs text-muted-foreground">/mo</span>
-                      {differs && <span className="block text-xs text-muted-foreground">Plan now {naira(plan!.monthly_price)}</span>}
+                      {differs && <span className="block text-xs text-muted-foreground">Plan now {naira(current)}{plan!.per_student ? ` (${size} × ${naira(plan!.monthly_price)})` : ""}</span>}
                       {sub.billing === "annual" && <span className="block text-xs text-muted-foreground">{naira(renewalAmount(sub.agreed_monthly_price, "annual", freeMonths))} a year</span>}</> : "—"}
                   </td>
                   <td className="px-4 py-3 tabular-nums">{sub ? day(sub.renews_on) : "—"}</td>
@@ -81,9 +92,9 @@ export default async function SubscriptionsPage() {
                   <td className="px-4 py-2">
                     <div className="flex flex-wrap items-center justify-end gap-1">
                       {sub && <RenewButton schoolId={school.id} until={day(nextRenewal(sub.renews_on, sub.billing))} />}
-                      {differs && <RepriceButton schoolId={school.id} price={naira(plan!.monthly_price)} />}
+                      {differs && <RepriceButton schoolId={school.id} price={naira(current)} />}
                       {sub && <SuspendButton schoolId={school.id} suspended={sub.suspended} />}
-                      <SubscriptionDialog schoolId={school.id} schoolName={school.name} plans={planList} sub={sub ?? undefined} today={today} />
+                      <SubscriptionDialog schoolId={school.id} schoolName={school.name} plans={planList} sub={sub ?? undefined} today={today} size={size} />
                     </div>
                   </td>
                 </tr>

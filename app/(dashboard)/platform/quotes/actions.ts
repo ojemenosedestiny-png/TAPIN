@@ -7,13 +7,14 @@ import { requireArea } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
 import { fieldErrors, idSchema } from "@/lib/validation";
-import { addDays, computeQuote, quoteNumber } from "@/lib/subscriptions";
+import { addDays, computeQuote, quoteNumber, schoolMonthly } from "@/lib/subscriptions";
 import type { ActionState } from "@/components/forms/field";
 
 const schema = z.object({
   school_id: z.union([idSchema, z.literal("")]).optional().transform((v) => v || null),
   school_name: z.string().trim().max(160).optional(),
   plan_id: idSchema,
+  students: z.coerce.number().int().min(0).max(1_000_000).optional().default(0),
   billing: z.enum(["monthly", "annual"]),
   discount_kind: z.enum(["", "percent", "fixed"]).optional().transform((v) => (v ? v : null)),
   discount_value: z.union([z.literal(""), z.coerce.number().min(0, "Can't be negative.").max(100_000_000)]).optional().transform((v) => (v === "" || v === undefined ? null : v)),
@@ -35,12 +36,15 @@ export async function saveQuote(_prev: ActionState, fd: FormData): Promise<Actio
 
   const db = createAdminClient();
   const [{ data: plan }, { data: items }, { data: settings }, school] = await Promise.all([
-    db.from("subscription_plans").select("id, name, monthly_price, active").eq("id", v.plan_id).maybeSingle(),
+    db.from("subscription_plans").select("id, name, monthly_price, active, per_student, min_monthly").eq("id", v.plan_id).maybeSingle(),
     db.from("price_items").select("id, name, unit, unit_price").eq("active", true),
     db.from("platform_settings").select("annual_free_months").eq("id", true).maybeSingle(),
     v.school_id ? db.from("schools").select("id, name").eq("id", v.school_id).maybeSingle().then((r) => r.data) : Promise.resolve(null),
   ]);
   if (!plan || !plan.active) return { errors: { plan_id: "Choose an active plan." } };
+  if (plan.per_student && !v.students) return { errors: { _form: "Enter the number of students: this plan is priced per student." } };
+  // What the school pays a month: the plan price, or per student × students (with the plan's minimum).
+  const monthly = schoolMonthly(plan, v.students);
   const schoolName = school?.name ?? v.school_name ?? "";
   if (schoolName.trim().length < 2) return { errors: { school_name: "Choose a school, or type the school's name." } };
 
@@ -49,7 +53,7 @@ export async function saveQuote(_prev: ActionState, fd: FormData): Promise<Actio
     return { id: i.id as string, name: i.name as string, unit: i.unit as string, unit_price: Number(i.unit_price), quantity: Number.isFinite(q) && q > 0 ? Math.min(100_000, Math.floor(q)) : 0 };
   });
   const totals = computeQuote({
-    items: quantities, monthlyPrice: Number(plan.monthly_price), billing: v.billing, annualFreeMonths: (settings?.annual_free_months as number | undefined) ?? 0,
+    items: quantities, monthlyPrice: monthly, billing: v.billing, annualFreeMonths: (settings?.annual_free_months as number | undefined) ?? 0,
     discount: v.discount_kind && v.discount_value !== null ? { kind: v.discount_kind, value: v.discount_value } : null,
   });
 
@@ -60,7 +64,7 @@ export async function saveQuote(_prev: ActionState, fd: FormData): Promise<Actio
     const { count } = await db.from("quotes").select("id", { count: "exact", head: true }).like("number", `Q-${year}-%`);
     const { data, error } = await db.from("quotes").insert({
       number: quoteNumber(year, (count ?? 0) + 1 + attempt), school_id: school?.id ?? null, school_name: schoolName.trim(), plan_id: plan.id, plan_name: plan.name,
-      monthly_price: Number(plan.monthly_price), billing: v.billing, lines: totals.lines, setup_total: totals.setupTotal,
+      monthly_price: monthly, billing: v.billing, lines: totals.lines, setup_total: totals.setupTotal,
       discount_kind: v.discount_kind && v.discount_value !== null ? v.discount_kind : null, discount_value: v.discount_kind ? v.discount_value : null,
       discount_note: v.discount_note, discount_amount: totals.discountAmount, first_payment: totals.firstPayment,
       valid_until: addDays(today, v.valid_days), created_by: user.id,

@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { moveRow, saveAnnualDiscount, saveItem, savePlan } from "./actions";
 
 export type ItemRow = { id: string; name: string; description: string | null; unit: string; unit_price: number; active: boolean };
-export type PlanRow = { id: string; name: string; min_students: number; max_students: number | null; monthly_price: number; features: string[]; tier: "basic" | "premium"; active: boolean; audience?: "school" | "organisation" };
+export type PlanRow = { id: string; name: string; min_students: number; max_students: number | null; monthly_price: number; features: string[]; tier: "basic" | "premium"; active: boolean; audience?: "school" | "organisation"; per_student?: boolean; min_monthly?: number };
 
 function ActiveBox({ name, defaultChecked, label }: { name: string; defaultChecked: boolean; label: string }) {
   return (
@@ -81,7 +81,11 @@ export function PlanDialog({ plan }: { plan?: PlanRow }) {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Field name="min_students" id={`pl-min-${k}`} label="From (students or staff)" type="number" min={0} defaultValue={plan?.min_students ?? 0} error={e.min_students} />
             <Field name="max_students" id={`pl-max-${k}`} label="To (empty = no limit)" type="number" min={1} defaultValue={plan?.max_students ?? ""} error={e.max_students} />
-            <Field name="monthly_price" id={`pl-price-${k}`} label="Monthly price (₦)" type="number" min={0} step="0.01" defaultValue={plan?.monthly_price ?? ""} error={e.monthly_price} required />
+            <Field name="monthly_price" id={`pl-price-${k}`} label="Price (₦ a month)" type="number" min={0} step="0.01" defaultValue={plan?.monthly_price ?? ""} error={e.monthly_price} required />
+          </div>
+          <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
+            <ActiveBox name="per_student" defaultChecked={plan?.per_student ?? false} label="Price is per student (or staff) per month" />
+            <Field name="min_monthly" id={`pl-minm-${k}`} label="Minimum per school a month (₦, per-student plans)" type="number" min={0} step="0.01" defaultValue={plan?.min_monthly ?? ""} error={e.min_monthly} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={`pl-feat-${k}`}>Features (one per line)</Label>

@@ -59,16 +59,18 @@ function SchoolTab({ pricing: PRICING, initialPlan, online }: { pricing: WebPric
   const free = PRICING.annualFreeMonths;
   const yearly = free > 0;
   const chosen = PRICING.plans.find((p) => p.id === plan) ?? null;
-  const price = chosen ? periodPrice(chosen, billing, free) : null;
   const count = Number.parseInt(students.replace(/[^\d]/g, ""), 10);
+  const price = chosen ? periodPrice(chosen, billing, free, Number.isFinite(count) ? count : undefined) : null;
   const quote = chosen && Number.isFinite(count) ? quoteFor(chosen.id, billing, count, PRICING) : null;
   const unit = billing === "annual" ? "/ year" : "/ month";
   const payLabel = price === null ? "Request a quote" : online ? "Pay securely" : "Get an invoice";
+  /** A per-student plan before the school's size is known: its price per student. */
+  const perStudentLabel = (pl: { monthlyPrice: number | null }) => (pl.monthlyPrice ? `${naira(pl.monthlyPrice)} per student` : "On request");
   const onStudents = (v: string) => {
     setStudents(v);
     const n = Number.parseInt(v.replace(/[^\d]/g, ""), 10);
-    const fit = Number.isFinite(n) && n > 0 ? webPlanFor(PRICING, n) : null;
-    if (fit) setPlan(fit.id); // the plan follows the school's size
+    const fit = Number.isFinite(n) && n > 0 && !chosen?.perStudent ? webPlanFor(PRICING, n) : null;
+    if (fit) setPlan(fit.id); // a size plan follows the school's size; a chosen Signature plan stays
   };
 
   if (state.ok) {
@@ -109,7 +111,7 @@ function SchoolTab({ pricing: PRICING, initialPlan, online }: { pricing: WebPric
         <div role="radiogroup" aria-label="Plan" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))", gap: 20 }}>
           {PRICING.plans.map((p, i) => {
             const on = plan === p.id;
-            const price = periodPrice(p, billing, free);
+            const price = p.perStudent ? p.monthlyPrice : periodPrice(p, billing, free);
             return (
               <button key={p.id} type="button" role="radio" aria-checked={on} onClick={() => setPlan(p.id)}
                 style={{ all: "unset", boxSizing: "border-box", cursor: "pointer", display: "flex", flexDirection: "column", gap: 16, padding: 28, borderRadius: 24, background: "var(--card)",
@@ -121,10 +123,16 @@ function SchoolTab({ pricing: PRICING, initialPlan, online }: { pricing: WebPric
                     <span style={{ width: 10, height: 10, borderRadius: 999, background: on ? "var(--teal)" : "transparent", transition: "transform 200ms cubic-bezier(0.3, 1.5, 0.5, 1)", transform: on ? "scale(1)" : "scale(0)" }} />
                   </span>
                 </span>
-                <span style={{ fontSize: 15, color: "var(--slate)" }}>For {p.range}</span>
+                <span style={{ fontSize: 15, color: "var(--slate)" }}>{p.perStudent ? "Any school size" : `For ${p.range}`}</span>
                 <span className="jk" style={{ fontSize: 30, fontWeight: 800, letterSpacing: "-0.02em" }}>
-                  {price === null ? "Price on request" : <>{naira(price)}<span className="unit" style={{ fontFamily: "var(--font-inter)", fontSize: 14, fontWeight: 500, color: "var(--slate-2)" }}> {unit}</span></>}
+                  {price === null ? "Price on request" : <>{naira(price)}<span className="unit" style={{ fontFamily: "var(--font-inter)", fontSize: 14, fontWeight: 500, color: "var(--slate-2)" }}> {p.perStudent ? "per student / month" : unit}</span></>}
                 </span>
+                {p.perStudent && price !== null && (
+                  <span style={{ marginTop: -8, fontSize: 14, color: "var(--slate-2)" }}>
+                    {p.minMonthly > 0 ? `Minimum ${naira(p.minMonthly)} a month per school` : "Billed by your number of students"}
+                    {yearly ? ` · ${free} month${free === 1 ? "" : "s"} free when paid yearly` : ""}
+                  </span>
+                )}
                 <span style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 15, color: "var(--slate-3)" }}>
                   {p.features.map((f) => <span key={f} style={{ display: "flex", alignItems: "center", gap: 10 }}><Check />{f}</span>)}
                 </span>
@@ -180,7 +188,7 @@ function SchoolTab({ pricing: PRICING, initialPlan, online }: { pricing: WebPric
             {[
               ["Plan", chosen?.name ?? "To be agreed"],
               ["Billing", billing === "annual" ? "Yearly" : "Monthly"],
-              [billing === "annual" ? "Per year" : "Per month", price === null ? "On request" : naira(price)],
+              [billing === "annual" ? "Per year" : "Per month", price !== null ? naira(price) : chosen?.perStudent ? perStudentLabel(chosen) : "On request"],
               ["Students", Number.isFinite(count) && count > 0 ? count.toLocaleString() : "—"],
               ["Setup (one-time)", "Quoted for you"],
               ["Pay with", METHODS.find((m) => m.id === method)!.name],

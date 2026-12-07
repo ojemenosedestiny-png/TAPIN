@@ -5,20 +5,22 @@ import { Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FormError, SelectField, useActionFeedback } from "@/components/forms/field";
-import { nextRenewal, type Billing } from "@/lib/subscriptions";
+import { nextRenewal, schoolMonthly, type Billing } from "@/lib/subscriptions";
 import { moveToCurrentPrice, renewSubscription, saveSubscription, toggleSuspend } from "./actions";
 
-export type SubPlan = { id: string; name: string; monthly_price: number; active: boolean; audience?: string };
+export type SubPlan = { id: string; name: string; monthly_price: number; active: boolean; audience?: string; per_student?: boolean; min_monthly?: number };
 export type SubRow = { school_id: string; plan_id: string; agreed_monthly_price: number; billing: Billing; started_on: string; renews_on: string; notes: string | null };
 
-export function SubscriptionDialog({ schoolId, schoolName, plans, sub, today }: { schoolId: string; schoolName: string; plans: SubPlan[]; sub?: SubRow; today: string }) {
+export function SubscriptionDialog({ schoolId, schoolName, plans, sub, today, size = 0 }: { schoolId: string; schoolName: string; plans: SubPlan[]; sub?: SubRow; today: string; size?: number }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(saveSubscription, {});
   useActionFeedback(state, () => setOpen(false));
   const e = state.errors ?? {};
   const choosable = plans.filter((p) => p.active || p.id === sub?.plan_id);
   const [planId, setPlanId] = useState(sub?.plan_id ?? choosable[0]?.id ?? "");
-  const [price, setPrice] = useState<string>(String(sub?.agreed_monthly_price ?? choosable[0]?.monthly_price ?? ""));
+  /** What this school would pay on a plan: the plan price, or per student × its students (with the minimum). */
+  const priceOn = (p?: SubPlan) => (p ? String(schoolMonthly(p, size)) : "");
+  const [price, setPrice] = useState<string>(sub ? String(sub.agreed_monthly_price) : priceOn(choosable[0]));
   const [billing, setBilling] = useState<Billing>(sub?.billing ?? "monthly");
   const [start, setStart] = useState(sub?.started_on ?? today);
   const k = schoolId;
@@ -40,9 +42,9 @@ export function SubscriptionDialog({ schoolId, schoolName, plans, sub, today }: 
           <SelectField name="plan_id" id={`sb-plan-${k}`} label="Plan" value={planId} error={e.plan_id}
             onChange={(ev) => {
               setPlanId(ev.target.value);
-              if (!sub) setPrice(String(plans.find((p) => p.id === ev.target.value)?.monthly_price ?? ""));
+              if (!sub) setPrice(priceOn(plans.find((p) => p.id === ev.target.value)));
             }}>
-            {choosable.map((p) => <option key={p.id} value={p.id}>{p.name}{p.audience === "organisation" ? " (office)" : ""} · ₦{p.monthly_price.toLocaleString("en-NG")}/month{p.active ? "" : " (retired)"}</option>)}
+            {choosable.map((p) => <option key={p.id} value={p.id}>{p.name}{p.audience === "organisation" ? " (office)" : ""} · ₦{p.monthly_price.toLocaleString("en-NG")}{p.per_student ? " per student" : ""}/month{p.active ? "" : " (retired)"}</option>)}
           </SelectField>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field name="agreed_monthly_price" id={`sb-price-${k}`} label="Agreed monthly price (₦)" type="number" min={0} step="0.01" value={price}

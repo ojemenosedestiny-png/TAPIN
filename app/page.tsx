@@ -292,9 +292,9 @@ export default async function Home() {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <p className="name">{p.name}</p>{p.popular && <p className="popular">Most popular</p>}
               </div>
-              <p className="blurb">For {p.range}</p>
+              <p className="blurb">{p.perStudent ? (p.minMonthly > 0 ? `Any size · minimum ${naira(p.minMonthly)} a month` : "Any school size") : `For ${p.range}`}</p>
               <p className="price">
-                {p.monthlyPrice === null ? "Price on request" : <>{naira(p.monthlyPrice)}<small> / month</small></>}
+                {p.monthlyPrice === null ? "Price on request" : <>{naira(p.monthlyPrice)}<small>{p.perStudent ? " per student / month" : " / month"}</small></>}
               </p>
               <ul>{p.features.map((f) => <li key={f}>{f}</li>)}</ul>
               <Link href={`/pricing?plan=${p.id}`} className={`btn ${p.popular ? "btn-gold" : "btn-line"}`} style={{ marginTop: "auto", padding: "14px 20px" }}>

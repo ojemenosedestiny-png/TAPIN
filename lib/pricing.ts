@@ -4,7 +4,7 @@
  * Plans are monthly, chosen by school size. Only active plans appear; a plan at ₦0 says "Price on request".
  * One-time setup items are listed with their prices and quoted separately (quantities differ per school).
  */
-import { paidMonths, planForStudents, round2, studentRange, type Billing } from "@/lib/subscriptions";
+import { paidMonths, planForStudents, round2, schoolMonthly, studentRange, type Billing } from "@/lib/subscriptions";
 
 export type { Billing };
 export type PayMethod = "card" | "transfer" | "ussd";
@@ -16,8 +16,11 @@ export type WebPlan = {
   max: number | null;
   /** "301–800 students" */
   range: string;
-  /** ₦ per month. null = price on request. */
+  /** ₦ per month (per student per month when perStudent). null = price on request. */
   monthlyPrice: number | null;
+  /** Priced per student: the school pays max(monthlyPrice × students, minMonthly) a month. */
+  perStudent: boolean;
+  minMonthly: number;
   features: string[];
   popular?: boolean;
 };
@@ -36,7 +39,7 @@ export type WebPricing = {
   contact: { city: string; phone: string | null; email: string | null; whatsapp: string | null };
 };
 
-export type PlanRowIn = { id: string; name: string; min_students: number; max_students: number | null; monthly_price: number | string; features: string[] | null; active: boolean; sort: number; audience?: string | null };
+export type PlanRowIn = { id: string; name: string; min_students: number; max_students: number | null; monthly_price: number | string; features: string[] | null; active: boolean; sort: number; audience?: string | null; per_student?: boolean | null; min_monthly?: number | string | null };
 export type ItemRowIn = { name: string; unit: string; unit_price: number | string; description: string | null; active: boolean };
 export type SettingsIn = { annual_free_months?: number | null; live_within_days?: number | null; phone?: string | null; email?: string | null; whatsapp?: string | null } | null;
 
@@ -46,6 +49,7 @@ export function pricingFrom(plans: PlanRowIn[], items: ItemRowIn[], s: SettingsI
   const toWeb = (list: PlanRowIn[]): WebPlan[] => list.map((p, i) => ({
     id: p.id, name: p.name, min: p.min_students, max: p.max_students, range: studentRange(p.min_students, p.max_students, p.audience ?? "school"),
     monthlyPrice: Number(p.monthly_price) > 0 ? Number(p.monthly_price) : null, features: p.features ?? [],
+    perStudent: !!p.per_student, minMonthly: Number(p.min_monthly ?? 0),
     popular: list.length >= 3 && i === 1,
   }));
   return {
@@ -71,15 +75,21 @@ export function naira(n: number): string {
   return `₦${n.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
 }
 
-/** The plan for a school of this size. */
+/** The size plan for a school of this size. Per-student plans (Signature) fit every size, so a school chooses those itself. */
 export function webPlanFor(cfg: WebPricing, students: number): WebPlan | null {
-  return planForStudents(cfg.plans.map((p, i) => ({ ...p, min_students: p.min, max_students: p.max, active: true, sort: i })), students);
+  const sized = cfg.plans.filter((p) => !p.perStudent);
+  return planForStudents(sized.map((p, i) => ({ ...p, min_students: p.min, max_students: p.max, active: true, sort: i })), students);
 }
 
-/** What the first period costs: one month, or a year less the free months. Null = price on request. */
-export function periodPrice(plan: WebPlan, billing: Billing, freeMonths: number): number | null {
+/**
+ * What the first period costs: one month, or a year less the free months. Null = price on request.
+ * A per-student plan needs the number of students; without it, null (shown as a per-student price instead).
+ */
+export function periodPrice(plan: WebPlan, billing: Billing, freeMonths: number, students?: number): number | null {
   if (plan.monthlyPrice === null) return null;
-  return round2(plan.monthlyPrice * paidMonths(billing, freeMonths));
+  if (plan.perStudent && !(students && students > 0)) return null;
+  const monthly = schoolMonthly({ monthly_price: plan.monthlyPrice, per_student: plan.perStudent, min_monthly: plan.minMonthly }, students ?? 0);
+  return round2(monthly * paidMonths(billing, freeMonths));
 }
 
 export type Quote = { plan: WebPlan; due: number } | null;
@@ -90,6 +100,6 @@ export function quoteFor(planId: string, billing: Billing, students: number, cfg
   if (!plan || !Number.isInteger(students) || students < 1) return null;
   if (billing === "annual" && cfg.annualFreeMonths === 0) return null; // no yearly option offered
   if (students < plan.min || (plan.max !== null && students > plan.max)) return null;
-  const due = periodPrice(plan, billing, cfg.annualFreeMonths);
+  const due = periodPrice(plan, billing, cfg.annualFreeMonths, students);
   return due === null ? null : { plan, due };
 }

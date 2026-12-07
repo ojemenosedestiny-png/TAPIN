@@ -4,11 +4,11 @@ import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FormError } from "@/components/forms/field";
 import { Label } from "@/components/ui/label";
-import { computeQuote, planForStudents, studentRange, type Billing } from "@/lib/subscriptions";
+import { computeQuote, planForStudents, schoolMonthly, studentRange, type Billing } from "@/lib/subscriptions";
 import { saveQuote } from "./actions";
 
 type Item = { id: string; name: string; unit: string; unit_price: number };
-type Plan = { id: string; name: string; min_students: number; max_students: number | null; monthly_price: number; active: boolean; sort: number; audience?: string };
+type Plan = { id: string; name: string; min_students: number; max_students: number | null; monthly_price: number; active: boolean; sort: number; audience?: string; per_student?: boolean; min_monthly?: number };
 const ngn = (n: number) => `₦${n.toLocaleString("en-NG", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 const input = "h-10 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
@@ -29,16 +29,19 @@ export function QuoteBuilder({ schools, items, plans, freeMonths }: { schools: {
   const audience = audienceOf(schoolId);
   const shown = shownFor(audience);
   const plan = shown.find((p) => p.id === planId);
-  const suggested = students > 0 ? planForStudents(shown, students) : null;
+  // Per-student plans fit every size: the plan is chosen, not suggested.
+  const sized = shown.filter((p) => !p.per_student);
+  const suggested = students > 0 ? planForStudents(sized, students) : null;
   /** School or office changed: keep the plan if it still fits, otherwise the first of the right kind. */
   const retarget = (a: string, n: number) => {
     const list = shownFor(a);
-    const fit = n > 0 ? planForStudents(list, n) : null;
-    setPlanId(fit?.id ?? (list.some((p) => p.id === planId) ? planId : list[0]?.id ?? ""));
+    const current = list.find((p) => p.id === planId);
+    const fit = n > 0 && !current?.per_student ? planForStudents(list.filter((p) => !p.per_student), n) : null;
+    setPlanId(fit?.id ?? (current ? planId : list[0]?.id ?? ""));
   };
 
   const totals = computeQuote({
-    items: items.map((i) => ({ ...i, quantity: qty[i.id] ?? 0 })), monthlyPrice: plan?.monthly_price ?? 0, billing, annualFreeMonths: freeMonths,
+    items: items.map((i) => ({ ...i, quantity: qty[i.id] ?? 0 })), monthlyPrice: plan ? schoolMonthly(plan, students) : 0, billing, annualFreeMonths: freeMonths,
     discount: kind ? { kind, value } : null,
   });
 
@@ -76,19 +79,20 @@ export function QuoteBuilder({ schools, items, plans, freeMonths }: { schools: {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="q-students">{audience === "organisation" ? "Number of staff" : "Number of students"}</Label>
-            <input id="q-students" type="number" min={0} value={students || ""} onChange={(ev) => {
+            <input id="q-students" name="students" type="number" min={0} value={students || ""} onChange={(ev) => {
               const n = Number(ev.target.value) || 0;
               setStudents(n);
-              const p = planForStudents(shown, n);
+              const p = plan?.per_student ? null : planForStudents(sized, n);
               if (p) setPlanId(p.id);
             }} className={input} />
+            {plan?.per_student && <p className="text-xs text-muted-foreground">{ngn(plan.monthly_price)} × {students || 0} = {ngn(schoolMonthly(plan, students))} a month{plan.min_monthly ? ` (minimum ${ngn(plan.min_monthly)})` : ""}.</p>}
             {suggested && <p className="text-xs text-muted-foreground">Fits {suggested.name} ({studentRange(suggested.min_students, suggested.max_students, audience)}).</p>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="q-plan">Plan</Label>
             <select id="q-plan" name="plan_id" value={planId} onChange={(ev) => setPlanId(ev.target.value)} className={input} aria-invalid={!!e.plan_id}>
               {shown.length === 0 && <option value="">No active {audience === "organisation" ? "office" : "school"} plans yet</option>}
-              {shown.map((p) => <option key={p.id} value={p.id}>{p.name} · {ngn(p.monthly_price)}/month</option>)}
+              {shown.map((p) => <option key={p.id} value={p.id}>{p.name} · {ngn(p.monthly_price)}{p.per_student ? " per student" : ""}/month</option>)}
             </select>
             {e.plan_id && <p className="text-sm text-red-700">{e.plan_id}</p>}
           </div>
