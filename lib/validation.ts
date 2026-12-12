@@ -222,3 +222,40 @@ export const consentSchema = z.object({
 export const retentionSchema = z.object({
   retention_months: z.coerce.number().int().min(1, "At least 1 month.").max(84, "At most 84 months (7 years)."),
 });
+
+// ---------------------------------------------------------------------------------------------------- fees
+/** "₦150,000", "150000" or "150,000.50" → kobo; anything else is refused. */
+const naira = (label = "Amount") => z.string().trim().transform((v, ctx) => {
+  const s = v.replace(/[₦,\s]/g, "");
+  const m = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(s);
+  const kobo = m ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : NaN;
+  if (!Number.isSafeInteger(kobo) || kobo <= 0) { ctx.addIssue({ code: "custom", message: `${label}: enter an amount in naira, e.g. 150,000.` }); return z.NEVER; }
+  return kobo;
+});
+const feeLabel = z.string().trim().min(2, "At least 2 characters.").max(80, "At most 80 characters.");
+const optionalId = z.preprocess((v) => (v === "" || v == null ? null : v), z.string().uuid().nullable());
+
+export const feeTermSchema = z.object({ name: feeLabel, due_on: isoDate, reminders: checkbox });
+export const feeItemSchema = z.object({
+  term_id: z.string().uuid(), class_id: optionalId, kind: z.enum(["tuition", "extra"]), label: feeLabel, amount: naira(),
+});
+export const feePaymentSchema = z.object({
+  bill_id: z.string().uuid(), method: z.enum(["cash", "bank", "pos"], { message: "Choose how they paid." }), amount: naira(),
+  note: z.string().trim().max(200, "At most 200 characters.").optional(),
+});
+/** An extra charge (+) or a reduction (-) on one bill. */
+export const feeAdjustSchema = z.object({
+  bill_id: z.string().uuid(), label: feeLabel, direction: z.enum(["charge", "reduce"]), amount: naira(),
+});
+export const feeDiscountSchema = z.object({
+  student_id: z.string().uuid(), type: z.enum(["percent", "amount"]), value: z.string().trim(), reason: feeLabel,
+}).transform((v, ctx) => {
+  if (v.type === "percent") {
+    const p = Number(v.value);
+    if (!Number.isInteger(p) || p < 1 || p > 100) { ctx.addIssue({ code: "custom", path: ["value"], message: "A whole percentage from 1 to 100." }); return z.NEVER; }
+    return { student_id: v.student_id, percent: p, amount_kobo: null, reason: v.reason };
+  }
+  const r = naira().safeParse(v.value);
+  if (!r.success) { ctx.addIssue({ code: "custom", path: ["value"], message: "Enter an amount in naira." }); return z.NEVER; }
+  return { student_id: v.student_id, percent: null, amount_kobo: r.data, reason: v.reason };
+});

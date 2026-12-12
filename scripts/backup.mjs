@@ -23,7 +23,8 @@ const TABLES = ["schools", "users", "classes", "students", "guardians", "student
   "price_items", "subscription_plans", "subscriptions", "quotes", "price_history",
   "packages", "features", "school_features", "photo_snap_settings",
   "spending_rules", "wallets", "ledger_transactions", "ledger_entries", "wallet_settings", "topups", "sales", "sale_items",
-  "bank_accounts", "payouts", "reconciliations", "absence_replies", "class_taps", "missing_alerts", "pattern_alerts", "teacher_notes"];
+  "bank_accounts", "payouts", "reconciliations", "absence_replies", "class_taps", "missing_alerts", "pattern_alerts", "teacher_notes",
+  "fee_terms", "fee_items", "fee_discounts", "fee_bills", "fee_bill_lines", "fee_payments"];
 // Columns the database calculates itself, and tables whose row may already exist in the target.
 const SKIP_COLUMNS = { lessons: ["duration_minutes"] };
 const UPSERT = { alert_settings: "school_id", lesson_settings: "school_id", emergency_settings: "school_id", platform_settings: "id", packages: "key", features: "key" };
