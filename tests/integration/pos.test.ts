@@ -93,8 +93,8 @@ describe.skipIf(!enabled)("tuck-shop till", () => {
     expect(r.low_balance_crossed).toBe(true);
     expect(await pos.queueSaleAlerts(db, r)).toBe(2);
     expect(await pos.queueSaleAlerts(db, r)).toBe(0); // a retry adds nothing
-    const { data } = await db.from("sms_logs").select("type, phone, message").eq("student_id", ids.ada).order("type");
-    expect(data).toEqual([
+    const { data } = await db.from("sms_logs").select("type, phone, message").eq("student_id", ids.ada);
+    expect([...(data ?? [])].sort((x, y) => String(x.type).localeCompare(String(y.type)))).toEqual([
       { type: "low_balance", phone: PHONE, message: "Ada Obi's TapIn wallet is down to ₦600. Reply 9 to top up." },
       { type: "purchase", phone: PHONE, message: "Ada Obi bought Coke at Tuck shop (₦200). Wallet balance: ₦600." },
     ]);
