@@ -120,7 +120,7 @@ describe.skipIf(!enabled)("alerts pipeline", () => {
       if (attempt < 4) {
         expect(m!.status).toBe("queued");
         expect(new Date(m!.next_attempt_at).getTime() - noon().getTime()).toBe(2 * 60 * 1000);
-        await db.from("sms_logs").update({ next_attempt_at: new Date(Date.now() - 1000).toISOString() }).eq("id", m!.id);
+        await db.from("sms_logs").update({ next_attempt_at: new Date(Date.now() - 60_000).toISOString() /* a minute back: this machine's clock may run ahead of the database's */ }).eq("id", m!.id);
       } else {
         expect(m!.status).toBe("failed");
       }
