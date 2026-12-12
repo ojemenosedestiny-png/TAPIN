@@ -4,17 +4,20 @@
  * Understands numbers, keywords and plain sentences in English and common Nigerian Pidgin.
  */
 
-export type Command = "menu" | "attendance" | "absences" | "pickup" | "fees" | "guardians" | "code" | "absent" | "early";
+export type Command = "menu" | "attendance" | "absences" | "pickup" | "fees" | "guardians" | "code" | "absent" | "early" | "topup" | "balance";
 
 /** A parent's message, cleaned: lower case, punctuation as spaces (":" and "." kept for times). */
 export function clean(text: string): string {
   return text.toLowerCase().replace(/[’‘]/g, "'").replace(/[^\p{L}\p{N}:.' ]/gu, " ").replace(/\s+/g, " ").trim();
 }
 
-const NUMBERS: Record<string, Command> = { "0": "menu", "1": "attendance", "2": "absences", "3": "pickup", "4": "fees", "5": "guardians", "6": "code", "7": "absent", "8": "early" };
+const NUMBERS: Record<string, Command> = { "0": "menu", "1": "attendance", "2": "absences", "3": "pickup", "4": "fees", "5": "guardians", "6": "code", "7": "absent", "8": "early", "9": "topup", "10": "balance" };
 
 // In priority order: the first that matches wins.
 const INTENTS: [Command, RegExp][] = [
+  // Wallet (where the school has it): "top up Ada 2000", "fund his card", "Ada's balance". Anything about fees stays fees.
+  ["topup", /^(?!.*\bfees?\b).*\b(top ?up|recharge|add money|(fund|load) (\S+ )?(wallet|card)|put money)\b/],
+  ["balance", /^(?!.*\bfees?\b).*\b(wallet|pocket money|balance|how much (is |does \S+ have )?(left|remaining))\b/],
   // Parents have no PIN: to them "pin" means a pickup code. (Staff asking for a PIN are answered first, see isPinRequest.)
   ["code", /\b(pick ?up code|collection code|one day code|code|pins?|pings?)\b/],
   ["absent", /\b(sick|ill|unwell|not (feeling )?well|no (dey )?well|fever|malaria|typhoid|hospital|clinic|doctor|not coming|won'?t (be )?(coming|come|in)|no (go|dey|fit) (come|go)( to)? school|stay(ing)? (at )?home|go stay (for )?house|travel(l?ing)?|funeral|absent (today|tomorrow)|off (today|tomorrow)|(is|will be) absent)\b/],
@@ -109,7 +112,7 @@ export function termStart(today: string): string {
   return `${y}-04-15`;
 }
 
-export function menuText(name: string | null, feesOn: boolean): string {
+export function menuText(name: string | null, feesOn: boolean, walletOn = false): string {
   return [
     `${name ? `Hello ${name}` : "Hello"}, this is TapIn. Reply with a number, or just type your question:`,
     "1 Today's attendance",
@@ -120,6 +123,8 @@ export function menuText(name: string | null, feesOn: boolean): string {
     "6 Get a one-day pickup code",
     "7 My child is absent today",
     "8 I'm collecting my child early",
+    walletOn ? "9 Top up wallet" : null,
+    walletOn ? "10 Wallet balance" : null,
     "0 This menu",
   ].filter(Boolean).join("\n");
 }

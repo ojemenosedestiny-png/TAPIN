@@ -12,12 +12,16 @@ import {
 } from "@/lib/whatsapp-assistant";
 import { hashPin } from "@/lib/emergency";
 import { newStaffPin } from "@/lib/staff-security";
+import { balanceLine, howMuchQuestion, parseTopupAmount, topupAmountProblem, topupLinkText, whichOneChildQuestion } from "@/lib/topups";
+import { startTopup, topupLimits, walletBalances, type TopupDeps } from "@/lib/topups-server";
 
 type Db = SupabaseClient;
 type Child = { id: string; first: string; added: string; full: string; schoolId: string; school: string; tz: string; fee: number | null; className: string | null; guardianId: string };
 
 /** How long the assistant remembers a question it asked ("Which child?"). */
 export const PENDING_MS = 10 * 60_000;
+/** Top-up links a parent may ask for by WhatsApp in a day. */
+export const TOPUP_LINKS_PER_DAY = 10;
 /** Pickup codes a parent may ask for by WhatsApp in a day. */
 export const CODES_PER_DAY = 3;
 /** New check-in PINs a staff member may ask for by WhatsApp in a day. */
@@ -239,9 +243,32 @@ async function requestEarly(db: Db, parentFull: string | null, kids: Child[], ti
   return lines.join("\n");
 }
 
+/** Each child's wallet balance. */
+async function balances(db: Db, kids: Child[]): Promise<string> {
+  const b = await walletBalances(db, kids.map((k) => k.id));
+  return ["Wallet balance:", ...kids.map((k) => balanceLine(k.first, b.get(k.id)?.balanceKobo ?? 0, b.get(k.id)?.frozen))].join("\n");
+}
+
+/** An OPay link to add money to one child's wallet. An amount outside the school's limits asks again. */
+async function topupLink(db: Db, phone: string, parentFull: string | null, kid: Child, amountKobo: number, deps: TopupDeps, now: Date): Promise<string> {
+  const limits = await topupLimits(db, kid.schoolId);
+  const problem = topupAmountProblem(amountKobo, limits);
+  if (problem) {
+    await setPending(db, phone, { intent: "topup_amount", data: { kids: [kid.id] } }, now);
+    return `${problem} ${howMuchQuestion(kid.first, limits)}`;
+  }
+  if (!(await checkRateLimitShared(`wa-topup:${phone}`, { max: TOPUP_LINKS_PER_DAY, windowMs: 24 * 60 * 60_000 })).ok) {
+    return `You've asked for ${TOPUP_LINKS_PER_DAY} top-up links today, the most allowed. Please try again tomorrow.`;
+  }
+  const r = await startTopup(db, {
+    schoolId: kid.schoolId, studentId: kid.id, first: kid.first, guardianId: kid.guardianId, payerName: parentFull, phone, amountKobo,
+  }, deps);
+  return r.ok ? topupLinkText({ first: kid.first, amountKobo, url: r.url }) : r.error;
+}
+
 // ------------------------------------------------------------------ the conversation
 
-type Pending = { intent: "code" | "absent" | "early" | "early_time"; data: { text?: string; time?: string; kids?: string[] } };
+type Pending = { intent: "code" | "absent" | "early" | "early_time" | "topup" | "topup_amount"; data: { text?: string; time?: string; kids?: string[]; amount?: number } };
 
 async function getPending(db: Db, phone: string, now: Date): Promise<Pending | null> {
   const { data } = await db.from("whatsapp_pending").select("intent, data, expires_at").eq("phone", phone).maybeSingle();
@@ -255,12 +282,12 @@ async function clearPending(db: Db, phone: string) {
   await db.from("whatsapp_pending").delete().eq("phone", phone);
 }
 
-const WHAT: Record<"code" | "absent" | "early", string> = { code: "is the pickup code for", absent: "will be absent", early: "are you collecting early" };
+const WHAT: Record<"code" | "absent" | "early" | "topup", string> = { topup: "is the top-up for", code: "is the pickup code for", absent: "will be absent", early: "are you collecting early" };
 
 export type HandleResult = { reply: string | null; command: Command | "staff_pin" | "staff_menu" | "unknown" | "unregistered" | "limited"; schoolId: string | null; guardianId: string | null };
 
 /** Works out the reply to one message, and records what the parent asked for (codes, absences, early pickups). */
-export async function answer(db: Db, rawPhone: string, text: string, now = new Date()): Promise<HandleResult> {
+export async function answer(db: Db, rawPhone: string, text: string, now = new Date(), deps: TopupDeps = {}): Promise<HandleResult> {
   const phone = normaliseNgPhone(rawPhone.startsWith("+") ? rawPhone : `+${rawPhone}`) ?? normaliseNgPhone(rawPhone);
   if (!phone) return { reply: null, command: "unregistered", schoolId: null, guardianId: null };
   const [{ guardianIds, parentName, parentFull, kids }, allStaff] = await Promise.all([childrenFor(db, phone), staffFor(db, phone)]);
@@ -290,14 +317,37 @@ export async function answer(db: Db, rawPhone: string, text: string, now = new D
   const mine = kids.filter((k) => allowed.find(([id]) => id === k.schoolId)?.[1]);
   if (!mine.length) return { reply: null, command: "unknown", schoolId, guardianId };
   const done = (reply: string, command: Command | "unknown") => ({ reply: reply.slice(0, 1500), command, schoolId, guardianId });
+  // Children whose school has the cashless wallet switched on.
+  const walletOn = await Promise.all([...new Set(mine.map((k) => k.schoolId))].map(async (id) => [id, await schoolHas(db, id, "wallet")] as const));
+  const walletKids = mine.filter((k) => walletOn.find(([id]) => id === k.schoolId)?.[1]);
+  const askAmount = async (kid: Child) => {
+    await setPending(db, phone, { intent: "topup_amount", data: { kids: [kid.id] } }, now);
+    return done(howMuchQuestion(kid.first, await topupLimits(db, kid.schoolId)), "topup");
+  };
 
   let command = parseCommand(text);
   const isNumber = /^\d+$/.test(clean(text));
 
   // Finishing an earlier question: "Which child?" (a number or a name) or "What time?".
   const pending = await getPending(db, phone, now);
-  if (pending && (isNumber || command === null || pickChildren(text, mine) !== null || pending.intent === "early_time")) {
-    if (pending.intent === "early_time") {
+  if (pending && (isNumber || command === null || pickChildren(text, mine) !== null || pending.intent === "early_time" || pending.intent === "topup_amount")) {
+    if (pending.intent === "topup_amount") {
+      const kid = walletKids.find((k) => pending.data.kids?.includes(k.id));
+      const amount = parseTopupAmount(text);
+      if (kid && amount) {
+        await clearPending(db, phone);
+        return done(await topupLink(db, phone, parentFull, kid, amount, deps, now), "topup");
+      }
+      if (kid && (isNumber || command === null)) return done(howMuchQuestion(kid.first, await topupLimits(db, kid.schoolId)), "topup");
+    } else if (pending.intent === "topup") {
+      const chosen = pickChildren(text, walletKids, true);
+      if (chosen?.length === 1) {
+        await clearPending(db, phone);
+        if (pending.data.amount) return done(await topupLink(db, phone, parentFull, chosen[0]!, pending.data.amount, deps, now), "topup");
+        return askAmount(chosen[0]!);
+      }
+      if (isNumber || command === null) return done(whichOneChildQuestion(walletKids, WHAT.topup), "topup");
+    } else if (pending.intent === "early_time") {
       // A bare number here is more likely a menu choice ("1" = attendance) than a time: a time needs ":" or am/pm.
       const time = parseTimeOfDay(text) ?? (isNumber ? null : parseTimeOfDay(`at ${clean(text)}`));
       const chosen = mine.filter((k) => pending.data.kids?.includes(k.id));
@@ -318,7 +368,7 @@ export async function answer(db: Db, rawPhone: string, text: string, now = new D
         await setPending(db, phone, { intent: "early_time", data: { text: original, kids: chosen.map((k) => k.id) } }, now);
         return done(`What time will you collect ${joinNames(chosen.map((k) => k.first))}? For example: 12:30 or 1pm.`, "early");
       }
-      if (isNumber || command === null) return done(whichChildQuestion(mine, WHAT[pending.intent]), pending.intent);
+      if (isNumber || command === null) return done(whichChildQuestion(mine, WHAT[pending.intent as "code" | "absent" | "early"]), pending.intent as Command);
     }
     await clearPending(db, phone); // they moved on to something else
   }
@@ -330,8 +380,21 @@ export async function answer(db: Db, rawPhone: string, text: string, now = new D
     case "absences": return done(await absences(db, pickChildren(text, mine) ?? mine, now), "absences");
     case "pickup": return done(await pickupToday(db, pickChildren(text, mine) ?? mine, now), "pickup");
     case "guardians": return done(await guardiansFor(db, mine), "guardians");
+    case "balance":
+      if (walletKids.length) return done(await balances(db, pickChildren(text, walletKids) ?? walletKids), "balance");
+      return done(feesOn ? await fees(db, mine) : "TapIn is free for parents. For school fees, please contact the school office.", "fees");
+    case "topup": {
+      if (!walletKids.length) return done("Wallet top-ups aren't available at your child's school yet.", "topup");
+      const chosen = pickChildren(text, walletKids);
+      const amount = isNumber ? null : parseTopupAmount(text);
+      if (!chosen || chosen.length !== 1) {
+        await setPending(db, phone, { intent: "topup", data: { amount: amount ?? undefined } }, now);
+        return done(whichOneChildQuestion(walletKids, WHAT.topup), "topup");
+      }
+      return amount ? done(await topupLink(db, phone, parentFull, chosen[0]!, amount, deps, now), "topup") : askAmount(chosen[0]!);
+    }
     case "fees": return done(feesOn ? await fees(db, mine) : "TapIn is free for parents. For school fees, please contact the school office.", "fees");
-    case "menu": return done(`${menuText(parentName, feesOn)}${staff.length ? "\nPIN New check-in PIN (staff)" : ""}`, "menu");
+    case "menu": return done(`${menuText(parentName, feesOn, walletKids.length > 0)}${staff.length ? "\nPIN New check-in PIN (staff)" : ""}`, "menu");
     case "code":
     case "absent":
     case "early": {

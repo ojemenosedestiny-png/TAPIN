@@ -4,7 +4,7 @@ import { useActionState, useRef } from "react";
 import { CalendarPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, FormError, useActionFeedback } from "@/components/forms/field";
-import { addHolidays, saveHandover, savePhotoSnap, saveRetention, saveSchoolDay, saveStaffSecurity } from "./school-actions";
+import { addHolidays, saveHandover, savePhotoSnap, saveRetention, saveSchoolDay, saveStaffSecurity, saveWalletSettings } from "./school-actions";
 
 type School = { resumption_time: string; absence_cutoff_time: string; closing_time: string; timezone: string; sms_sender_name: string | null };
 
@@ -133,6 +133,23 @@ export function PhotoSnapForm({ days, adults }: { days: number; adults: boolean 
       <div className="flex flex-wrap items-end gap-3">
         <Field name="retention_days" label="Keep tap photos for (days)" type="number" min={1} max={365} inputMode="numeric"
           defaultValue={days} error={state.errors?.retention_days} className="w-64" />
+        <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
+      </div>
+    </form>
+  );
+}
+
+export function WalletSettingsForm({ minNaira, maxNaira }: { minNaira: number; maxNaira: number }) {
+  const [state, action, pending] = useActionState(saveWalletSettings, {});
+  useActionFeedback(state);
+  return (
+    <form action={action} className="space-y-4" noValidate>
+      <FormError state={state} />
+      <div className="flex flex-wrap items-end gap-3">
+        <Field name="min_topup" label="Smallest top-up (₦)" type="number" min={100} inputMode="numeric"
+          defaultValue={minNaira} error={state.errors?.min_topup} className="w-48" />
+        <Field name="max_topup" label="Largest single top-up (₦)" type="number" min={100} inputMode="numeric"
+          defaultValue={maxNaira} error={state.errors?.max_topup} className="w-48" />
         <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
       </div>
     </form>

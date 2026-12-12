@@ -9,10 +9,11 @@ import { ConfirmAction } from "@/components/forms/confirm-action";
 import { Button } from "@/components/ui/button";
 import { TeamForm } from "./team-form";
 import { TeamMemberActions } from "./team-member";
-import { HandoverForm, HolidayForm, PhotoSnapForm, RetentionForm, SchoolDayForm, StaffSecurityForm } from "./school-forms";
+import { HandoverForm, HolidayForm, PhotoSnapForm, RetentionForm, SchoolDayForm, StaffSecurityForm, WalletSettingsForm } from "./school-forms";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { schoolHas } from "@/lib/plans";
 import { photoSettings } from "@/lib/tap-photos-server";
+import { topupLimits } from "@/lib/topups-server";
 import { LogoUpload } from "./logo";
 import { PortalSection } from "./portal-section";
 import { signPhotos } from "@/lib/photos";
@@ -40,6 +41,7 @@ export default async function SettingsPage() {
   ]);
   const photosOn = await schoolHas(createAdminClient(), user.schoolId, "photo_snap");
   const photos = photosOn ? await photoSettings(createAdminClient(), user.schoolId) : null;
+  const walletLimits = (await schoolHas(createAdminClient(), user.schoolId, "wallet")) ? await topupLimits(createAdminClient(), user.schoolId) : null;
   const withPin = new Set(((pins ?? []) as { staff_id: string }[]).map((p) => p.staff_id));
   const staffWithoutPin = (staffList ?? []).filter((s) => !withPin.has(s.id)).length;
   const plan = ((mySub ?? []) as { plan_name: string; renews_on: string; status: string }[])[0] ?? null;
@@ -101,6 +103,17 @@ export default async function SettingsPage() {
             </p>
             <PhotoSnapForm days={photos.retentionDays} adults={photos.snapAdults} />
             <p className="mt-4 text-sm text-muted-foreground"><Link href="/today/gate" className="font-medium text-brand hover:underline">See today&apos;s gate photos</Link></p>
+          </section>
+        )}
+
+        {!org && walletLimits && (
+          <section className="surface rounded-xl p-6 shadow-sm xl:col-span-2" aria-labelledby="wallet">
+            <h2 id="wallet" className="text-lg font-semibold text-ink">Cashless wallet</h2>
+            <p className="mb-4 mt-1 text-sm text-muted-foreground">
+              Parents top up their child&apos;s wallet on WhatsApp (reply 9) and pay through OPay by card, transfer or USSD. The money is
+              added once OPay confirms it, and the parent gets a receipt with the new balance.
+            </p>
+            <WalletSettingsForm minNaira={walletLimits.minKobo / 100} maxNaira={walletLimits.maxKobo / 100} />
           </section>
         )}
 

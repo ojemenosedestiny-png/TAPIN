@@ -17,6 +17,9 @@ import { alertForTap, chooseChannel, whatsappData, inQuietHours, quietEndsAt, re
 
 type Db = SupabaseClient;
 
+/** Receipts for money: sent whatever the hour and whatever the month's SMS allowance. */
+export const TRANSACTIONAL_TYPES = new Set(["topup"]);
+
 /**
  * Queues the guardian SMS for a student's tap. Called by /api/tap; the dedupe key
  * (student + date + type + guardian) means a second arrival SMS for the same day is never created.
@@ -168,13 +171,15 @@ export async function processOutbox(db: Db, { limit = 50, send = sendSms, sendWa
       result.skipped++;
       continue;
     }
-    if (inQuietHours(localTime(t, school.timezone), s.quiet_start, s.quiet_end)) {
+    // Money receipts go at once and always: not held for quiet hours, not stopped by the SMS allowance.
+    const transactional = TRANSACTIONAL_TYPES.has(row.type);
+    if (!transactional && inQuietHours(localTime(t, school.timezone), s.quiet_start, s.quiet_end)) {
       await update({ status: "queued", next_attempt_at: quietEndsAt(t, s.quiet_end, school.timezone).toISOString() });
       result.held++;
       continue;
     }
     const used = usedThisMonth.get(row.school_id) ?? 0;
-    if (used >= s.monthly_allowance) {
+    if (!transactional && used >= s.monthly_allowance) {
       await update({ status: "skipped", last_error: "Monthly SMS allowance used up" });
       await db.from("notifications").insert({
         school_id: row.school_id, kind: "allowance",
