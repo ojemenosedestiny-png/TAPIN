@@ -3,7 +3,7 @@
 import { useActionState, useRef } from "react";
 import { CalendarPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Field, FormError, useActionFeedback } from "@/components/forms/field";
+import { Field, FormError, SelectField, useActionFeedback } from "@/components/forms/field";
 import { addHolidays, saveHandover, savePhotoSnap, saveRetention, saveSchoolDay, saveStaffSecurity, saveWalletSettings } from "./school-actions";
 
 type School = { resumption_time: string; absence_cutoff_time: string; closing_time: string; timezone: string; sms_sender_name: string | null };
@@ -139,7 +139,7 @@ export function PhotoSnapForm({ days, adults }: { days: number; adults: boolean 
   );
 }
 
-export function WalletSettingsForm({ minNaira, maxNaira, dailyNaira, offlineNaira }: { minNaira: number; maxNaira: number; dailyNaira: number; offlineNaira: number }) {
+export function WalletSettingsForm({ minNaira, maxNaira, dailyNaira, offlineNaira, refundMinutes, settlementWeekday }: { minNaira: number; maxNaira: number; dailyNaira: number; offlineNaira: number; refundMinutes: number; settlementWeekday: number }) {
   const [state, action, pending] = useActionState(saveWalletSettings, {});
   useActionFeedback(state);
   return (
@@ -154,6 +154,11 @@ export function WalletSettingsForm({ minNaira, maxNaira, dailyNaira, offlineNair
           defaultValue={dailyNaira} error={state.errors?.daily_limit} className="w-48" />
         <Field name="offline_limit" label="Offline limit per child (₦)" type="number" min={0} inputMode="numeric"
           defaultValue={offlineNaira} error={state.errors?.offline_limit} className="w-48" />
+        <Field name="refund_window" label="Till refunds allowed for (minutes)" type="number" min={0} inputMode="numeric"
+          defaultValue={refundMinutes} error={state.errors?.refund_window} className="w-56" />
+        <SelectField name="settlement_weekday" label="Weekly shop payouts on" defaultValue={String(settlementWeekday)} className="w-48">
+          {["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map((d, i) => <option key={d} value={i}>{d}</option>)}
+        </SelectField>
         <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
       </div>
     </form>

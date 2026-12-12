@@ -4,20 +4,22 @@
  * Understands numbers, keywords and plain sentences in English and common Nigerian Pidgin.
  */
 
-export type Command = "menu" | "attendance" | "absences" | "pickup" | "fees" | "guardians" | "code" | "absent" | "early" | "topup" | "balance" | "lost" | "found";
+export type Command = "menu" | "attendance" | "absences" | "pickup" | "fees" | "guardians" | "code" | "absent" | "early" | "topup" | "balance" | "lost" | "found" | "withdraw";
 
 /** A parent's message, cleaned: lower case, punctuation as spaces (":" and "." kept for times). */
 export function clean(text: string): string {
   return text.toLowerCase().replace(/[’‘]/g, "'").replace(/[^\p{L}\p{N}:.' ]/gu, " ").replace(/\s+/g, " ").trim();
 }
 
-const NUMBERS: Record<string, Command> = { "0": "menu", "1": "attendance", "2": "absences", "3": "pickup", "4": "fees", "5": "guardians", "6": "code", "7": "absent", "8": "early", "9": "topup", "10": "balance" };
+const NUMBERS: Record<string, Command> = { "0": "menu", "1": "attendance", "2": "absences", "3": "pickup", "4": "fees", "5": "guardians", "6": "code", "7": "absent", "8": "early", "9": "topup", "10": "balance", "11": "withdraw" };
 
 // In priority order: the first that matches wins.
 const INTENTS: [Command, RegExp][] = [
   // A lost card: freeze it for spending at once ("LOST", "Ada lost her card", "block his card"). "FOUND" undoes it.
   ["found", /^(?!.*\bfees?\b).*\b(found|unfreeze|unblock)\b/],
   ["lost", /^(?!.*\bfees?\b).*\b(lost|stolen|freeze|missing card|card (is )?missing|block (his |her |the |my |their )?(card|wallet))\b/],
+  // Take money out of the wallet to the parent's bank account: "WITHDRAW", "cash out Ada's balance".
+  ["withdraw", /^(?!.*\bfees?\b).*\b(withdraw(al)?|cash ?out|refund (the |my |his |her |their )?(wallet|balance|money)|send (the |my )?(wallet |balance )?money (back )?to my (bank|account))\b/],
   // Wallet (where the school has it): "top up Ada 2000", "fund his card", "Ada's balance". Anything about fees stays fees.
   ["topup", /^(?!.*\bfees?\b).*\b(top ?up|recharge|add money|(fund|load) (\S+ )?(wallet|card)|put money)\b/],
   ["balance", /^(?!.*\bfees?\b).*\b(wallet|pocket money|balance|how much (is |does \S+ have )?(left|remaining))\b/],
@@ -128,6 +130,7 @@ export function menuText(name: string | null, feesOn: boolean, walletOn = false)
     "8 I'm collecting my child early",
     walletOn ? "9 Top up wallet" : null,
     walletOn ? "10 Wallet balance" : null,
+    walletOn ? "11 Withdraw to my bank" : null,
     "0 This menu",
   ].filter(Boolean).join("\n");
 }

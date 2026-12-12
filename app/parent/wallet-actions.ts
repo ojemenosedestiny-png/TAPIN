@@ -6,10 +6,13 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { myChildren } from "@/lib/parent-children";
 import { schoolHas } from "@/lib/plans";
 import { idSchema } from "@/lib/validation";
-import { parseNairaToKobo } from "@/lib/money";
 import { CATEGORIES } from "@/lib/pos";
 import { freezeWallets, unfreezeWallets } from "@/lib/pos-server";
 import { checkRateLimitShared } from "@/lib/rate-limit-shared";
+import { BANKS, bankStorageReady, parseAccountNumber } from "@/lib/bank";
+import { removeBankAccount, requestWithdrawal, saveBankAccount } from "@/lib/payouts-server";
+import { payoutProblem } from "@/lib/payouts";
+import { formatKobo, parseNairaToKobo } from "@/lib/money";
 
 export type WalletControlsState = { ok?: string; error?: string; errors?: Record<string, string> };
 
@@ -89,4 +92,62 @@ export async function setCardFrozen(_prev: WalletControlsState, fd: FormData): P
   if (!r?.ok) return { error: "Could not change the card. Please try again." };
   revalidatePath("/parent");
   return { ok: freeze ? "Card frozen. The tuck shop will refuse it until you unfreeze it." : "Card unfrozen." };
+}
+
+const parentBankSchema = z.object({
+  bank_code: z.string().refine((c) => BANKS.some((b) => b.code === c), "Choose your bank."),
+  account_number: z.string().trim().refine((v) => parseAccountNumber(v) !== null, "Enter your 10-digit account number."),
+  account_name: z.string().trim().min(2, "Enter the name on the account.").max(120),
+});
+
+/** The parent's bank account for withdrawals (one per school they have children at). Stored encrypted. */
+export async function saveParentBank(_prev: WalletControlsState, fd: FormData): Promise<WalletControlsState> {
+  const me = await myChildren();
+  if (!me) return { error: "Sign in again." };
+  if (!bankStorageReady()) return { error: "Bank accounts can't be added yet. Please try again later." };
+  if (!(await checkRateLimitShared(`parent-bank:${me.userId}`, { max: 5, windowMs: 24 * 60 * 60_000 })).ok) return { error: "Too many changes today. Please try again tomorrow." };
+  const parsed = parentBankSchema.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) {
+    const errors: Record<string, string> = {};
+    for (const i of parsed.error.issues) errors[String(i.path[0])] ??= i.message;
+    return { errors };
+  }
+  const bank = BANKS.find((b) => b.code === parsed.data.bank_code)!;
+  const number = parseAccountNumber(parsed.data.account_number)!;
+  const db = createAdminClient();
+  const guardians = [...new Map(me.students.map((s) => [s.guardian_id, s.school_id])).entries()];
+  for (const [guardianId, schoolId] of guardians) {
+    const r = await saveBankAccount(db, { schoolId, owner: "guardian", guardianId, bankCode: bank.code, bankName: bank.name, accountNumber: number, accountName: parsed.data.account_name });
+    if (!r.ok) return { error: r.error };
+    await db.from("audit_logs").insert({ school_id: schoolId, actor_id: null, action: "guardian.bank_account", entity: "guardians", entity_id: guardianId, details: { bank: bank.name, by: "parent" } })
+      .then(({ error }) => error && console.error("bank audit", error));
+  }
+  revalidatePath("/parent");
+  return { ok: "Bank account saved." };
+}
+
+export async function removeParentBank(_prev: WalletControlsState): Promise<WalletControlsState> {
+  const me = await myChildren();
+  if (!me) return { error: "Sign in again." };
+  const db = createAdminClient();
+  for (const g of me.guardianIds) {
+    if (!(await removeBankAccount(db, "guardian", g))) return { error: "A withdrawal to this account is still waiting. Remove it after it's paid or cancelled." };
+  }
+  revalidatePath("/parent");
+  return { ok: "Bank account removed." };
+}
+
+/** A parent withdraws from their child's wallet to their bank account. The school approves it first. */
+export async function parentWithdraw(_prev: WalletControlsState, fd: FormData): Promise<WalletControlsState> {
+  const ctx = await myWalletChild(fd.get("student_id"));
+  if (!ctx) return { error: "We couldn't find that child." };
+  if (!(await checkRateLimitShared(`parent-withdraw:${ctx.me.userId}`, { max: 5, windowMs: 24 * 60 * 60_000 })).ok) return { error: "Too many withdrawals today. Please try again tomorrow." };
+  const all = fd.get("all") === "on";
+  const amount = all ? { ok: true as const, kobo: null } : optionalNaira(fd.get("amount"));
+  if (!amount.ok || (!all && !amount.kobo)) return { errors: { amount: "Enter an amount in naira, or tick 'Everything'." } };
+  const { data: g } = await ctx.db.from("guardians").select("name").eq("id", ctx.kid.guardian_id).single();
+  const r = await requestWithdrawal(ctx.db, { studentId: ctx.kid.id, guardianId: ctx.kid.guardian_id, amountKobo: amount.kobo, parentName: (g?.name as string) ?? null });
+  if (!r.ok) return { error: payoutProblem(r.reason) };
+  revalidatePath("/parent");
+  return { ok: `Requested. ${formatKobo(Number(r.net_kobo))} will be paid to your bank account once the school approves it.` };
 }

@@ -71,6 +71,10 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "topups", order: "id" },
   { name: "sales", order: "id" },
   { name: "sale_items", order: "id" },
+  // Payouts (after the ledger and the people they pay). Account numbers stay encrypted in the backup.
+  { name: "bank_accounts", order: "id" },
+  { name: "payouts", order: "id" },
+  { name: "reconciliations", order: "id" },
 ];
 
 /** The cut-off for a "recent only" table: a date (YYYY-MM-DD) for date columns, otherwise a timestamp. */

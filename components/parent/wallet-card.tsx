@@ -6,7 +6,8 @@ import { Snowflake } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatKobo } from "@/lib/money";
 import { CATEGORIES, CATEGORY_LABEL } from "@/lib/pos";
-import { saveSpendingRules, setCardFrozen, type WalletControlsState } from "@/app/parent/wallet-actions";
+import { parentWithdraw, removeParentBank, saveParentBank, saveSpendingRules, setCardFrozen, type WalletControlsState } from "@/app/parent/wallet-actions";
+import { PAYOUT_STATUS_LABEL, type PayoutStatus } from "@/lib/payouts";
 
 export type ParentWallet = {
   studentId: string;
@@ -16,7 +17,9 @@ export type ParentWallet = {
   schoolDailyKobo: number;
   rules: { dailyKobo: number | null; lowKobo: number | null; categories: string[]; products: string[]; alerts: "each" | "daily" | "off" };
   products: { id: string; name: string; price_kobo: number; vendor: string }[];
-  purchases: { id: string; when: string; items: string; totalKobo: number; status: "approved" | "unpaid"; vendor: string }[];
+  purchases: { id: string; when: string; items: string; totalKobo: number; status: "approved" | "unpaid" | "refunded"; vendor: string }[];
+  withdrawals: { id: string; when: string; netKobo: number; status: PayoutStatus; note: string | null }[];
+  hasBank: boolean;
 };
 
 function useToast(state: WalletControlsState) {
@@ -61,13 +64,26 @@ export function WalletCard({ w }: { w: ParentWallet }) {
             <li key={p.id} className="flex items-start justify-between gap-3 py-2">
               <span className="min-w-0">
                 <span className="block text-ink">{p.items}</span>
-                <span className="text-xs text-muted-foreground">{p.when} · {p.vendor}{p.status === "unpaid" ? " · unpaid (sold offline)" : ""}</span>
+                <span className="text-xs text-muted-foreground">{p.when} · {p.vendor}{p.status === "unpaid" ? " · unpaid (sold offline)" : p.status === "refunded" ? " · refunded" : ""}</span>
               </span>
               <span className="shrink-0 tabular-nums text-ink">{formatKobo(p.totalKobo)}</span>
             </li>
           ))}
         </ul>
       )}
+
+      {w.withdrawals.length > 0 && (
+        <ul className="mt-4 space-y-1 text-sm">
+          {w.withdrawals.map((x) => (
+            <li key={x.id} className="flex flex-wrap justify-between gap-2">
+              <span className="text-ink">Withdrawal of {formatKobo(x.netKobo)} · {x.when}</span>
+              <span className="text-muted-foreground">{PAYOUT_STATUS_LABEL[x.status]}{x.note && (x.status === "failed" || x.status === "cancelled") ? `: ${x.note}` : ""}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <WithdrawForm w={w} />
 
       <details className="mt-4 group">
         <summary className="cursor-pointer text-sm font-medium text-brand">Spending controls for {w.first}</summary>
@@ -121,6 +137,78 @@ export function WalletCard({ w }: { w: ParentWallet }) {
             </select>
           </div>
           <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save controls"}</Button>
+        </form>
+      </details>
+    </div>
+  );
+}
+
+function WithdrawForm({ w }: { w: ParentWallet }) {
+  const [state, action, pending] = useActionState(parentWithdraw, {});
+  useToast(state);
+  const open = w.withdrawals.some((x) => x.status === "pending_approval" || x.status === "approved");
+  if (w.balanceKobo <= 0 || open) return null;
+  return (
+    <details className="mt-4">
+      <summary className="cursor-pointer text-sm font-medium text-brand">Withdraw to my bank account</summary>
+      {!w.hasBank ? (
+        <p className="mt-2 text-sm text-muted-foreground">Add your bank account below first.</p>
+      ) : (
+        <form action={action} className="mt-3 flex flex-wrap items-end gap-3" noValidate>
+          <input type="hidden" name="student_id" value={w.studentId} />
+          <div>
+            <label htmlFor={`amt-${w.studentId}`} className="text-sm font-medium text-ink">Amount (₦)</label>
+            <input id={`amt-${w.studentId}`} name="amount" inputMode="decimal" placeholder={`Up to ${formatKobo(w.balanceKobo)}`}
+              aria-invalid={!!state.errors?.amount} className="mt-1.5 block h-11 w-44 rounded-lg border border-input px-3 text-sm" />
+          </div>
+          <label className="flex h-11 items-center gap-2 text-sm"><input type="checkbox" name="all" /> Everything</label>
+          <Button type="submit" variant="outline" disabled={pending}>{pending ? "Requesting…" : "Request withdrawal"}</Button>
+          {state.errors?.amount && <p className="w-full text-sm text-red-700">{state.errors.amount}</p>}
+          <p className="w-full text-xs text-muted-foreground">The school approves it first, then TapIn pays it, usually within 2 working days.</p>
+        </form>
+      )}
+    </details>
+  );
+}
+
+/** The parent's bank account for withdrawals. After saving, only the last 4 digits are ever shown. */
+export function ParentBank({ banks, current }: { banks: { code: string; name: string }[]; current: { bank: string; last4: string; name: string } | null }) {
+  const [state, action, pending] = useActionState(saveParentBank, {});
+  const [rState, rAction, rPending] = useActionState(removeParentBank, {});
+  useToast(state);
+  useToast(rState);
+  const e = state.errors ?? {};
+  return (
+    <div className="space-y-3">
+      {current ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <span className="text-ink">{current.bank} ****{current.last4} · {current.name}</span>
+          <form action={rAction}><Button type="submit" variant="ghost" size="sm" disabled={rPending}>Remove</Button></form>
+        </div>
+      ) : <p className="text-sm text-muted-foreground">No bank account yet. Add one to withdraw money from your child&apos;s wallet.</p>}
+      <details>
+        <summary className="cursor-pointer text-sm font-medium text-brand">{current ? "Change bank account" : "Add bank account"}</summary>
+        <form action={action} className="mt-3 grid gap-3 sm:grid-cols-3" noValidate>
+          <div>
+            <label htmlFor="bank_code" className="text-sm font-medium text-ink">Bank</label>
+            <select id="bank_code" name="bank_code" defaultValue="" aria-invalid={!!e.bank_code} className="mt-1.5 h-11 w-full rounded-lg border border-input bg-card px-3 text-sm">
+              <option value="" disabled>Choose</option>
+              {banks.map((b) => <option key={b.code} value={b.code}>{b.name}</option>)}
+            </select>
+            {e.bank_code && <p className="mt-1 text-sm text-red-700">{e.bank_code}</p>}
+          </div>
+          <div>
+            <label htmlFor="account_number" className="text-sm font-medium text-ink">Account number</label>
+            <input id="account_number" name="account_number" inputMode="numeric" autoComplete="off" placeholder="10 digits" aria-invalid={!!e.account_number}
+              className="mt-1.5 h-11 w-full rounded-lg border border-input px-3 text-sm" />
+            {e.account_number && <p className="mt-1 text-sm text-red-700">{e.account_number}</p>}
+          </div>
+          <div>
+            <label htmlFor="account_name" className="text-sm font-medium text-ink">Name on the account</label>
+            <input id="account_name" name="account_name" autoComplete="name" aria-invalid={!!e.account_name} className="mt-1.5 h-11 w-full rounded-lg border border-input px-3 text-sm" />
+            {e.account_name && <p className="mt-1 text-sm text-red-700">{e.account_name}</p>}
+          </div>
+          <div className="sm:col-span-3"><Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save bank account"}</Button></div>
         </form>
       </details>
     </div>

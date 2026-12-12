@@ -18,7 +18,9 @@ import { loadAssistantNumber } from "@/lib/assistant-number";
 import { ParentPickup, type ParentPickupPerson } from "./pickup";
 import { parentSignOut } from "./login/actions";
 import { PoweredBy } from "@/components/brand/powered-by";
-import { WalletCard, type ParentWallet } from "@/components/parent/wallet-card";
+import { ParentBank, WalletCard, type ParentWallet } from "@/components/parent/wallet-card";
+import { BANKS } from "@/lib/bank";
+import type { PayoutStatus } from "@/lib/payouts";
 import { schoolHas } from "@/lib/plans";
 import { spendingDefaults, walletBalances } from "@/lib/topups-server";
 import { itemsText } from "@/lib/pos";
@@ -76,7 +78,10 @@ async function Portal() {
     pickupPeople.set(p.id, row);
   }
 
-  const wallets = await walletData(unique.map((c) => ({ id: c.student_id, first: c.first_name })));
+  const guardianIds = [...new Set(children.map((c) => c.guardian_id))];
+  const wallets = await walletData(unique.map((c) => ({ id: c.student_id, first: c.first_name })), guardianIds);
+  const bank = wallets.size ? (await createAdminClient().from("bank_accounts").select("bank_name, account_last4, account_name")
+    .in("guardian_id", guardianIds).eq("status", "active").limit(1).maybeSingle()).data : null;
 
   return (
     <div className="space-y-6">
@@ -141,6 +146,13 @@ async function Portal() {
         );
       })}
 
+      {wallets.size > 0 && (
+        <section className="motion-rise rounded-2xl border border-border bg-card p-5" aria-labelledby="bank-h">
+          <h2 id="bank-h" className="mb-3 font-semibold text-ink">Bank account for withdrawals</h2>
+          <ParentBank banks={BANKS.map(({ code, name }) => ({ code, name }))} current={bank ? { bank: bank.bank_name as string, last4: bank.account_last4 as string, name: bank.account_name as string } : null} />
+        </section>
+      )}
+
       <ParentPickup people={[...pickupPeople.values()]} kids={unique.map((c) => ({ id: c.student_id, name: c.first_name }))} />
 
       <section className="motion-rise rounded-2xl border border-border bg-card p-5" aria-labelledby="alerts-how">
@@ -163,7 +175,7 @@ async function Portal() {
  * The tuck-shop wallet for each child whose school has the wallet switched on. The children come from parent_children
  * (the database proved they are this parent's), so the server reads their wallets, rules and purchases directly.
  */
-async function walletData(kids: { id: string; first: string }[]): Promise<Map<string, ParentWallet>> {
+async function walletData(kids: { id: string; first: string }[], guardianIds: string[]): Promise<Map<string, ParentWallet>> {
   const out = new Map<string, ParentWallet>();
   if (!kids.length) return out;
   const db = createAdminClient();
@@ -175,15 +187,17 @@ async function walletData(kids: { id: string; first: string }[]): Promise<Map<st
   const ids = kids.filter((k) => on.has(schoolOf.get(k.id) ?? "")).map((k) => k.id);
   if (!ids.length) return out;
   const tz = "Africa/Lagos";
-  const [balances, { data: rules }, { data: sales }, { data: products }, defaults] = await Promise.all([
+  const [balances, { data: rules }, { data: sales }, { data: products }, defaults, { data: payouts }, { data: banks }] = await Promise.all([
     walletBalances(db, ids),
     db.from("spending_rules").select("student_id, daily_limit_kobo, low_balance_kobo, blocked_categories, blocked_products, purchase_alerts").in("student_id", ids),
     // Each child's own last five purchases (one query per child, so a busy sibling can't crowd out the other).
     Promise.all(ids.map((id) => db.from("sales").select("id, student_id, total_kobo, status, sold_at, vendors(name), sale_items(name, qty)")
-      .eq("student_id", id).in("status", ["approved", "unpaid"]).order("sold_at", { ascending: false }).limit(5)))
+      .eq("student_id", id).in("status", ["approved", "unpaid", "refunded"]).order("sold_at", { ascending: false }).limit(5)))
       .then((rs) => ({ data: rs.flatMap((r) => r.data ?? []) })),
     db.from("products").select("id, school_id, name, price_kobo, vendors(name, status)").in("school_id", [...on]).eq("active", true).order("name").limit(300),
     Promise.all([...on].map(async (sc) => [sc, await spendingDefaults(db, sc)] as const)).then((a) => new Map(a)),
+    db.from("payouts").select("id, student_id, net_kobo, status, note, created_at").eq("kind", "withdrawal").in("student_id", ids).order("created_at", { ascending: false }).limit(ids.length * 3),
+    guardianIds.length ? db.from("bank_accounts").select("guardian_id").in("guardian_id", guardianIds).eq("status", "active") : Promise.resolve({ data: [] as { guardian_id: string }[] }),
   ]);
   const ruleOf = new Map((rules ?? []).map((r) => [r.student_id as string, r]));
   for (const k of kids) {
@@ -203,11 +217,16 @@ async function walletData(kids: { id: string; first: string }[]): Promise<Map<st
         id: p.id as string, name: p.name as string, price_kobo: Number(p.price_kobo), vendor: (p.vendors as unknown as { name: string } | null)?.name ?? "",
       })),
       purchases: (sales ?? []).filter((s) => s.student_id === k.id).map((s) => ({
-        id: s.id as string, totalKobo: Number(s.total_kobo), status: s.status as "approved" | "unpaid",
+        id: s.id as string, totalKobo: Number(s.total_kobo), status: s.status as "approved" | "unpaid" | "refunded",
         vendor: (s.vendors as unknown as { name: string } | null)?.name ?? "Tuck shop",
         items: itemsText((s.sale_items ?? []) as { name: string; qty: number }[]),
         when: new Date(s.sold_at as string).toLocaleString("en-NG", { timeZone: tz, weekday: "short", hour: "numeric", minute: "2-digit" }),
       })),
+      withdrawals: (payouts ?? []).filter((p) => p.student_id === k.id).slice(0, 3).map((p) => ({
+        id: p.id as string, netKobo: Number(p.net_kobo), status: p.status as PayoutStatus, note: (p.note as string | null) ?? null,
+        when: new Date(p.created_at as string).toLocaleDateString("en-NG", { timeZone: tz, day: "numeric", month: "short" }),
+      })),
+      hasBank: (banks ?? []).length > 0,
     });
   }
   return out;

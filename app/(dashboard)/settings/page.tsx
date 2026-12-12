@@ -117,7 +117,8 @@ export default async function SettingsPage() {
               money is taken when the till is back online.
             </p>
             <WalletSettingsForm minNaira={walletLimits.minKobo / 100} maxNaira={walletLimits.maxKobo / 100}
-              dailyNaira={(spending?.dailyKobo ?? 200_000) / 100} offlineNaira={(spending?.offlineKobo ?? 50_000) / 100} />
+              dailyNaira={(spending?.dailyKobo ?? 200_000) / 100} offlineNaira={(spending?.offlineKobo ?? 50_000) / 100}
+              refundMinutes={spending?.refundMinutes ?? 60} settlementWeekday={spending?.settlementWeekday ?? 5} />
           </section>
         )}
 

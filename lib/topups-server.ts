@@ -37,9 +37,12 @@ export async function topupLimits(db: Db, schoolId: string): Promise<TopupLimits
 /** The school's tuck-shop defaults: a child's daily limit (unless the parent sets one) and the offline limit. */
 export const DEFAULT_DAILY_LIMIT_KOBO = 200_000;
 export const DEFAULT_OFFLINE_LIMIT_KOBO = 50_000;
-export async function spendingDefaults(db: Db, schoolId: string): Promise<{ dailyKobo: number; offlineKobo: number }> {
-  const { data } = await db.from("wallet_settings").select("default_daily_limit_kobo, offline_limit_kobo").eq("school_id", schoolId).maybeSingle();
-  return { dailyKobo: Number(data?.default_daily_limit_kobo ?? DEFAULT_DAILY_LIMIT_KOBO), offlineKobo: Number(data?.offline_limit_kobo ?? DEFAULT_OFFLINE_LIMIT_KOBO) };
+export async function spendingDefaults(db: Db, schoolId: string): Promise<{ dailyKobo: number; offlineKobo: number; refundMinutes: number; settlementWeekday: number }> {
+  const { data } = await db.from("wallet_settings").select("default_daily_limit_kobo, offline_limit_kobo, refund_window_minutes, settlement_weekday").eq("school_id", schoolId).maybeSingle();
+  return {
+    dailyKobo: Number(data?.default_daily_limit_kobo ?? DEFAULT_DAILY_LIMIT_KOBO), offlineKobo: Number(data?.offline_limit_kobo ?? DEFAULT_OFFLINE_LIMIT_KOBO),
+    refundMinutes: Number(data?.refund_window_minutes ?? 60), settlementWeekday: Number(data?.settlement_weekday ?? 5),
+  };
 }
 
 /** Each child's wallet balance (kobo), and whether the card is frozen. Children without a wallet yet have ₦0. */

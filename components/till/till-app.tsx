@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { CloudOff, LogOut, Minus, Nfc, Plus, Trash2, XCircle } from "lucide-react";
+import { ArrowLeft, CloudOff, Download, LogOut, Minus, Nfc, Plus, Trash2, XCircle } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { PoweredBy } from "@/components/brand/powered-by";
 import { NFC_ERROR_MESSAGES, createTapDebouncer, nfcSupported, startNfcScan, type NfcErrorKind } from "@/lib/nfc";
@@ -39,7 +39,8 @@ type Screen =
   | { kind: "tap" }
   | { kind: "busy" }
   | { kind: "approved"; name: string; total: number; photo: string | null; offline: boolean }
-  | { kind: "declined"; text: string; name?: string };
+  | { kind: "declined"; text: string; name?: string }
+  | { kind: "sales" };
 
 // ---------------------------------------------------------------------------
 // Device storage (token, last data, waiting sales)
@@ -352,6 +353,7 @@ function Till({ token }: { token: string }) {
   });
   const change = (id: string, by: number) => setBasket((b) => b.map((l) => (l.product.id === id ? { ...l, qty: l.qty + by } : l)).filter((l) => l.qty > 0));
 
+  if (screen.kind === "sales") return <SalesView token={token} onBack={() => setScreen({ kind: "sell" })} />;
   if (screen.kind === "approved") {
     return (
       <Full tone="green" onClick={() => setScreen({ kind: "sell" })}>
@@ -406,6 +408,7 @@ function Till({ token }: { token: string }) {
             {!scanning && nfcSupported() && (
               <button onClick={() => void startScan()} className="flex items-center gap-1 rounded-full bg-brand px-4 py-2 font-medium text-white"><Nfc className="size-4" aria-hidden /> Start card reader</button>
             )}
+            <button onClick={() => setScreen({ kind: "sales" })} className="rounded-full bg-muted px-4 py-2 font-medium">Sales</button>
             <button onClick={() => { if (confirm("Disconnect this till? You'll need a new token to set it up again.")) writeToken(null); }}
               className="rounded-full p-2 text-muted-foreground" aria-label="Disconnect till"><LogOut className="size-4" /></button>
           </div>
@@ -466,6 +469,138 @@ function Full({ tone, children, onClick }: { tone: "green" | "red" | "brand"; ch
   return (
     <main id="main" onClick={onClick} className={cn("theme-light flex min-h-dvh flex-col items-center justify-center p-6 text-center text-white", bg)}>
       {children}
+    </main>
+  );
+}
+
+type SalesData = {
+  today: { count: number; total_kobo: number; refunds: number };
+  owed_kobo: number;
+  being_paid_kobo: number;
+  refund_window_minutes: number;
+  /** Server time of this answer: refund windows are measured on the server's clock. */
+  now: string;
+  sales: { id: string; total_kobo: number; status: string; sold_at: string; offline: boolean; this_till: boolean; first: string | null; items: string }[];
+  payouts: { id: string; net_kobo: number; status: string; created_at: string; paid_at: string | null }[];
+};
+
+const PAYOUT_WORDS: Record<string, string> = { pending_approval: "waiting for the school", approved: "being paid", paid: "paid", failed: "failed", cancelled: "cancelled" };
+const time = (iso: string) => new Date(iso).toLocaleTimeString("en-NG", { timeZone: "Africa/Lagos", hour: "numeric", minute: "2-digit" });
+
+/** The vendor's own figures: today's sales, refunds within the window, what the shop is owed, payouts, statement. */
+function SalesView({ token, onBack }: { token: string; onBack: () => void }) {
+  const [data, setData] = useState<SalesData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = async () => {
+    try {
+      const res = await api("/api/pos/sales", token);
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) return setError(body.error ?? "Couldn't load the sales.");
+      setError(null);
+      setData(body as SalesData);
+    } catch {
+      setError("No connection. Sales show when the till is back online.");
+    }
+  };
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await api("/api/pos/sales", token);
+        const body = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (!res.ok) setError(body.error ?? "Couldn't load the sales.");
+        else setData(body as SalesData);
+      } catch {
+        if (!cancelled) setError("No connection. Sales show when the till is back online.");
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [token]);
+
+  const refund = async (id: string, amount: number) => {
+    if (!confirm(`Refund ${formatKobo(amount)} to the child's wallet?`)) return;
+    setBusy(id);
+    try {
+      const res = await api("/api/pos/refund", token, { method: "POST", body: JSON.stringify({ sale_id: id }) });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) alert(body.error ?? "Couldn't refund the sale.");
+      await load();
+    } catch {
+      alert("No connection. Try the refund again when the till is online.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const statement = async () => {
+    setBusy("statement");
+    try {
+      const res = await api("/api/pos/statement", token);
+      if (!res.ok) { alert((await res.json().catch(() => ({}))).error ?? "Couldn't download the statement."); return; }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "statement.csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch {
+      alert("No connection. Try again when the till is online.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const windowMs = (data?.refund_window_minutes ?? 60) * 60_000;
+  return (
+    <main id="main" className="theme-light min-h-dvh bg-muted p-4 text-ink">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <button onClick={onBack} className="flex items-center gap-2 rounded-full bg-card px-4 py-2 font-medium"><ArrowLeft className="size-4" aria-hidden /> Back to selling</button>
+        <button onClick={() => void statement()} disabled={busy === "statement"} className="flex items-center gap-2 rounded-full bg-card px-4 py-2 font-medium disabled:opacity-50">
+          <Download className="size-4" aria-hidden /> This week&apos;s statement
+        </button>
+      </header>
+      {error && <p role="alert" className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{error}</p>}
+      {data && (
+        <>
+          <dl className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="rounded-xl bg-card p-3"><dt className="text-xs text-muted-foreground">Sales today</dt><dd className="text-2xl font-semibold tabular-nums">{data.today.count}</dd></div>
+            <div className="rounded-xl bg-card p-3"><dt className="text-xs text-muted-foreground">Taken today</dt><dd className="text-2xl font-semibold tabular-nums">{formatKobo(data.today.total_kobo)}</dd></div>
+            <div className="rounded-xl bg-card p-3"><dt className="text-xs text-muted-foreground">Owed to the shop</dt><dd className="text-2xl font-semibold tabular-nums">{formatKobo(data.owed_kobo)}</dd></div>
+            <div className="rounded-xl bg-card p-3"><dt className="text-xs text-muted-foreground">Being paid out</dt><dd className="text-2xl font-semibold tabular-nums">{formatKobo(data.being_paid_kobo)}</dd></div>
+          </dl>
+          {data.payouts.length > 0 && (
+            <ul className="mb-4 space-y-1 rounded-xl bg-card p-3 text-sm">
+              {data.payouts.map((p) => (
+                <li key={p.id} className="flex justify-between gap-2"><span>Payout {formatKobo(p.net_kobo)}</span><span className="text-muted-foreground">{PAYOUT_WORDS[p.status] ?? p.status}</span></li>
+              ))}
+            </ul>
+          )}
+          <p className="mb-2 text-sm text-muted-foreground">Refunds at the till are allowed for {data.refund_window_minutes} minutes after a sale. After that, the school office can refund.</p>
+          <ul className="divide-y divide-border rounded-xl bg-card">
+            {data.sales.length === 0 && <li className="p-4 text-center text-muted-foreground">No sales yet today.</li>}
+            {data.sales.map((s) => {
+              const canRefund = s.status === "approved" && s.this_till && Date.parse(data.now) - Date.parse(s.sold_at) < windowMs;
+              return (
+                <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                  <span className="min-w-0">
+                    <span className="block font-medium">{s.first ?? "Unknown"} · {formatKobo(s.total_kobo)}</span>
+                    <span className="text-xs text-muted-foreground">{time(s.sold_at)} · {s.items}{s.offline ? " · offline" : ""}{s.status === "refunded" ? " · refunded" : s.status === "unpaid" ? " · unpaid" : ""}</span>
+                  </span>
+                  {canRefund && (
+                    <button onClick={() => void refund(s.id, s.total_kobo)} disabled={busy === s.id} className="rounded-full bg-muted px-4 py-2 text-sm font-medium disabled:opacity-50">
+                      {busy === s.id ? "Refunding…" : "Refund"}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
     </main>
   );
 }

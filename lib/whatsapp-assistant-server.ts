@@ -14,6 +14,8 @@ import { hashPin } from "@/lib/emergency";
 import { newStaffPin } from "@/lib/staff-security";
 import { balanceLine, howMuchQuestion, parseTopupAmount, topupAmountProblem, topupLinkText, whichOneChildQuestion } from "@/lib/topups";
 import { startTopup, topupLimits, walletBalances, type TopupDeps } from "@/lib/topups-server";
+import { isAll, isYes, payoutProblem, withdrawAmountQuestion, withdrawConfirmText, withdrawRequestedText } from "@/lib/payouts";
+import { requestWithdrawal } from "@/lib/payouts-server";
 import { freezeWallets, unfreezeWallets } from "@/lib/pos-server";
 
 type Db = SupabaseClient;
@@ -67,23 +69,28 @@ async function issueStaffPin(db: Db, phone: string, staff: StaffMember[], now: D
 }
 
 /** The parent's children, found only through the phone number the school has for them. */
-async function childrenFor(db: Db, phone: string): Promise<{ guardianIds: string[]; parentName: string | null; parentFull: string | null; kids: Child[] }> {
+async function childrenFor(db: Db, phone: string): Promise<{ guardianIds: string[]; parentName: string | null; parentFull: string | null; kids: Child[]; former: Child[] }> {
   const { data: guardians } = await db.from("guardians").select("id, name, school_id").eq("phone", phone);
   const guardianIds = (guardians ?? []).map((g) => g.id as string);
-  if (!guardianIds.length) return { guardianIds, parentName: null, parentFull: null, kids: [] };
+  if (!guardianIds.length) return { guardianIds, parentName: null, parentFull: null, kids: [], former: [] };
   const { data: links } = await db.from("student_guardians")
     .select("guardian_id, students(id, first_name, last_name, status, school_id, created_at, classes(name), schools(name, timezone, parent_fee))").in("guardian_id", guardianIds);
   const kids = new Map<string, Child>();
+  // Children who have left the school: only for withdrawing what's left in their wallet.
+  const former = new Map<string, Child>();
   for (const l of links ?? []) {
     const s = l.students as unknown as { id: string; created_at: string; first_name: string; last_name: string; status: string; school_id: string; classes: { name: string } | null; schools: { name: string; timezone: string; parent_fee: number | null } | null } | null;
-    if (!s || s.status !== "active" || !s.schools) continue;
-    kids.set(s.id, {
+    if (!s || !s.schools) continue;
+    (s.status === "active" ? kids : former).set(s.id, {
       id: s.id, added: localDate(new Date(s.created_at), s.schools.timezone), first: s.first_name, full: `${s.first_name} ${s.last_name}`, schoolId: s.school_id, school: s.schools.name, tz: s.schools.timezone,
       fee: s.schools.parent_fee, className: s.classes?.name ?? null, guardianId: l.guardian_id as string,
     });
   }
   const full = (guardians?.[0]?.name as string | undefined) ?? null;
-  return { guardianIds, parentName: full?.split(" ")[0] ?? null, parentFull: full, kids: [...kids.values()].sort((a, b) => a.first.localeCompare(b.first)) };
+  return {
+    guardianIds, parentName: full?.split(" ")[0] ?? null, parentFull: full, kids: [...kids.values()].sort((a, b) => a.first.localeCompare(b.first)),
+    former: [...former.values()].filter((f) => !kids.has(f.id)).sort((a, b) => a.first.localeCompare(b.first)),
+  };
 }
 
 const dateIn = (now: Date, tz: string, offsetDays = 0) => localDate(new Date(now.getTime() + offsetDays * 86_400_000), tz);
@@ -292,7 +299,7 @@ async function foundCards(db: Db, kids: Child[]): Promise<string> {
 
 // ------------------------------------------------------------------ the conversation
 
-type Pending = { intent: "code" | "absent" | "early" | "early_time" | "topup" | "topup_amount" | "lost" | "found"; data: { text?: string; time?: string; kids?: string[]; amount?: number } };
+type Pending = { intent: "code" | "absent" | "early" | "early_time" | "topup" | "topup_amount" | "lost" | "found" | "withdraw" | "withdraw_amount" | "withdraw_confirm"; data: { text?: string; time?: string; kids?: string[]; amount?: number } };
 
 async function getPending(db: Db, phone: string, now: Date): Promise<Pending | null> {
   const { data } = await db.from("whatsapp_pending").select("intent, data, expires_at").eq("phone", phone).maybeSingle();
@@ -306,7 +313,45 @@ async function clearPending(db: Db, phone: string) {
   await db.from("whatsapp_pending").delete().eq("phone", phone);
 }
 
-const WHAT: Record<"code" | "absent" | "early" | "topup" | "lost" | "found", string> = { topup: "is the top-up for", lost: "lost their card", found: "found their card", code: "is the pickup code for", absent: "will be absent", early: "are you collecting early" };
+const WHAT: Record<"code" | "absent" | "early" | "topup" | "lost" | "found" | "withdraw", string> = { withdraw: "do you want to withdraw from", topup: "is the top-up for", lost: "lost their card", found: "found their card", code: "is the pickup code for", absent: "will be absent", early: "are you collecting early" };
+
+/** The parent's bank account at this child's school, and what the child can withdraw. */
+async function withdrawInfo(db: Db, kid: Child) {
+  const [{ data: bank }, balances, { data: settings }] = await Promise.all([
+    db.from("bank_accounts").select("bank_name, account_last4, account_name").eq("guardian_id", kid.guardianId).eq("status", "active").maybeSingle(),
+    walletBalances(db, [kid.id]),
+    db.from("wallet_settings").select("withdrawal_fee_kobo").eq("school_id", kid.schoolId).maybeSingle(),
+  ]);
+  return { bank, availableKobo: Math.max(balances.get(kid.id)?.balanceKobo ?? 0, 0), feeKobo: Number(settings?.withdrawal_fee_kobo ?? 0) };
+}
+
+const ADD_BANK_FIRST = "To withdraw, first add your bank account in the parent portal: https://www.tapinsafe.app/parent (sign in with this phone number). Then reply WITHDRAW again.";
+
+/** Ask how much, or go straight to the YES check when the amount (or ALL) came with the message. */
+async function withdrawStep(db: Db, phone: string, kid: Child, text: string | null, now: Date): Promise<string> {
+  const info = await withdrawInfo(db, kid);
+  if (!info.bank) { await clearPending(db, phone); return ADD_BANK_FIRST; }
+  if (info.availableKobo <= 0) { await clearPending(db, phone); return `${kid.first}'s wallet has no money to withdraw.`; }
+  const all = text !== null && isAll(text);
+  const amount = all ? null : text !== null ? parseTopupAmount(text) : null;
+  if (!all && !amount) {
+    await setPending(db, phone, { intent: "withdraw_amount", data: { kids: [kid.id] } }, now);
+    return withdrawAmountQuestion(kid.first, info.availableKobo);
+  }
+  if (amount && amount > info.availableKobo) {
+    await setPending(db, phone, { intent: "withdraw_amount", data: { kids: [kid.id] } }, now);
+    return `That's more than ${kid.first} has. ${withdrawAmountQuestion(kid.first, info.availableKobo)}`;
+  }
+  await setPending(db, phone, { intent: "withdraw_confirm", data: { kids: [kid.id], amount: amount ?? 0 } }, now);
+  return withdrawConfirmText({ first: kid.first, amountKobo: amount, availableKobo: info.availableKobo, feeKobo: info.feeKobo, bank: info.bank.bank_name, last4: info.bank.account_last4, accountName: info.bank.account_name });
+}
+
+async function withdrawConfirmed(db: Db, phone: string, parentFull: string | null, kid: Child, amountKobo: number | null): Promise<string> {
+  await clearPending(db, phone);
+  const r = await requestWithdrawal(db, { studentId: kid.id, guardianId: kid.guardianId, amountKobo, parentName: parentFull });
+  if (!r.ok) return payoutProblem(r.reason, kid.first);
+  return withdrawRequestedText({ first: kid.first, netKobo: Number(r.net_kobo), bank: String(r.bank_name), last4: String(r.account_last4) });
+}
 
 export type HandleResult = { reply: string | null; command: Command | "staff_pin" | "staff_menu" | "unknown" | "unregistered" | "limited"; schoolId: string | null; guardianId: string | null };
 
@@ -314,7 +359,7 @@ export type HandleResult = { reply: string | null; command: Command | "staff_pin
 export async function answer(db: Db, rawPhone: string, text: string, now = new Date(), deps: TopupDeps = {}): Promise<HandleResult> {
   const phone = normaliseNgPhone(rawPhone.startsWith("+") ? rawPhone : `+${rawPhone}`) ?? normaliseNgPhone(rawPhone);
   if (!phone) return { reply: null, command: "unregistered", schoolId: null, guardianId: null };
-  const [{ guardianIds, parentName, parentFull, kids }, allStaff] = await Promise.all([childrenFor(db, phone), staffFor(db, phone)]);
+  const [{ guardianIds, parentName, parentFull, kids, former }, allStaff] = await Promise.all([childrenFor(db, phone), staffFor(db, phone)]);
 
   // Staff (some are parents too): "PIN" gets a new kiosk check-in PIN. A staff member who isn't a parent gets the staff menu.
   const staffAllowed = await Promise.all([...new Set(allStaff.map((s) => s.schoolId))].map(async (id) => [id, await schoolHas(db, id, "whatsapp_assistant")] as const));
@@ -344,6 +389,9 @@ export async function answer(db: Db, rawPhone: string, text: string, now = new D
   // Children whose school has the cashless wallet switched on.
   const walletOn = await Promise.all([...new Set(mine.map((k) => k.schoolId))].map(async (id) => [id, await schoolHas(db, id, "wallet")] as const));
   const walletKids = mine.filter((k) => walletOn.find(([id]) => id === k.schoolId)?.[1]);
+  // Withdrawals also cover children who have left, for the money still in their wallet.
+  const formerOn = await Promise.all([...new Set(former.map((k) => k.schoolId))].map(async (id) => [id, await schoolHas(db, id, "wallet")] as const));
+  const withdrawKids = [...walletKids, ...former.filter((k) => formerOn.find(([id]) => id === k.schoolId)?.[1])];
   const askAmount = async (kid: Child) => {
     await setPending(db, phone, { intent: "topup_amount", data: { kids: [kid.id] } }, now);
     return done(howMuchQuestion(kid.first, await topupLimits(db, kid.schoolId)), "topup");
@@ -354,8 +402,21 @@ export async function answer(db: Db, rawPhone: string, text: string, now = new D
 
   // Finishing an earlier question: "Which child?" (a number or a name) or "What time?".
   const pending = await getPending(db, phone, now);
-  if (pending && (isNumber || command === null || pickChildren(text, mine) !== null || pending.intent === "early_time" || pending.intent === "topup_amount")) {
-    if (pending.intent === "topup_amount") {
+  if (pending && (isNumber || command === null || pickChildren(text, mine) !== null || pending.intent === "early_time" || pending.intent === "topup_amount" || pending.intent === "withdraw_amount" || pending.intent === "withdraw_confirm")) {
+    if (pending.intent === "withdraw_confirm") {
+      const kid = withdrawKids.find((k) => pending.data.kids?.includes(k.id));
+      if (kid && isYes(text)) return done(await withdrawConfirmed(db, phone, parentFull, kid, pending.data.amount ? pending.data.amount : null), "withdraw");
+      await clearPending(db, phone);
+      if (kid && command === null) return done("OK, nothing was withdrawn.", "withdraw");
+    } else if (pending.intent === "withdraw_amount") {
+      const kid = withdrawKids.find((k) => pending.data.kids?.includes(k.id));
+      if (kid && (isAll(text) || parseTopupAmount(text))) return done(await withdrawStep(db, phone, kid, text, now), "withdraw");
+      if (kid && (isNumber || command === null)) return done(await withdrawStep(db, phone, kid, null, now), "withdraw");
+    } else if (pending.intent === "withdraw") {
+      const chosen = pickChildren(text, withdrawKids, true);
+      if (chosen?.length === 1) return done(await withdrawStep(db, phone, chosen[0]!, null, now), "withdraw");
+      if (isNumber || command === null) return done(whichOneChildQuestion(withdrawKids, WHAT.withdraw), "withdraw");
+    } else if (pending.intent === "topup_amount") {
       const kid = walletKids.find((k) => pending.data.kids?.includes(k.id));
       const amount = parseTopupAmount(text);
       if (kid && amount) {
@@ -423,6 +484,15 @@ export async function answer(db: Db, rawPhone: string, text: string, now = new D
         return done(whichOneChildQuestion(walletKids, WHAT.topup), "topup");
       }
       return amount ? done(await topupLink(db, phone, parentFull, chosen[0]!, amount, deps, now), "topup") : askAmount(chosen[0]!);
+    }
+    case "withdraw": {
+      if (!withdrawKids.length) return done("Wallet withdrawals aren't available at your child's school.", "withdraw");
+      const chosen = pickChildren(text, withdrawKids) ?? (withdrawKids.length === 1 ? withdrawKids : null);
+      if (!chosen || chosen.length !== 1) {
+        await setPending(db, phone, { intent: "withdraw", data: {} }, now);
+        return done(whichOneChildQuestion(withdrawKids, WHAT.withdraw), "withdraw");
+      }
+      return done(await withdrawStep(db, phone, chosen[0]!, isNumber ? null : text, now), "withdraw");
     }
     case "lost":
     case "found": {
