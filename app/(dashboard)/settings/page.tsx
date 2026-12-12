@@ -9,7 +9,10 @@ import { ConfirmAction } from "@/components/forms/confirm-action";
 import { Button } from "@/components/ui/button";
 import { TeamForm } from "./team-form";
 import { TeamMemberActions } from "./team-member";
-import { HandoverForm, HolidayForm, RetentionForm, SchoolDayForm, StaffSecurityForm } from "./school-forms";
+import { HandoverForm, HolidayForm, PhotoSnapForm, RetentionForm, SchoolDayForm, StaffSecurityForm } from "./school-forms";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { schoolHas } from "@/lib/plans";
+import { photoSettings } from "@/lib/tap-photos-server";
 import { LogoUpload } from "./logo";
 import { PortalSection } from "./portal-section";
 import { signPhotos } from "@/lib/photos";
@@ -35,6 +38,8 @@ export default async function SettingsPage() {
     supabase.rpc("my_subscription"), // plan name, renewal date and status only: never a price
     supabase.rpc("staff_pin_status"), // who has a PIN: never the PIN
   ]);
+  const photosOn = await schoolHas(createAdminClient(), user.schoolId, "photo_snap");
+  const photos = photosOn ? await photoSettings(createAdminClient(), user.schoolId) : null;
   const withPin = new Set(((pins ?? []) as { staff_id: string }[]).map((p) => p.staff_id));
   const staffWithoutPin = (staffList ?? []).filter((s) => !withPin.has(s.id)).length;
   const plan = ((mySub ?? []) as { plan_name: string; renews_on: string; status: string }[])[0] ?? null;
@@ -85,6 +90,19 @@ export default async function SettingsPage() {
           <p className="mb-4 mt-1 text-sm text-muted-foreground">Extra checks when staff tap in and out at the kiosk.</p>
           <StaffSecurityForm values={school} staffWithoutPin={staffWithoutPin} />
         </section>
+
+        {!org && photos && (
+          <section className="surface rounded-xl p-6 shadow-sm xl:col-span-2" aria-labelledby="tap-photos">
+            <h2 id="tap-photos" className="text-lg font-semibold text-ink">Photo at every tap</h2>
+            <p className="mb-4 mt-1 text-sm text-muted-foreground">
+              The kiosk snaps each child as they tap in and out, and the parent&apos;s WhatsApp alert includes the photo. Only children whose
+              parents gave photo consent are snapped; the others get a text alert. Photos are private: only school staff and the child&apos;s
+              parents see them. Check each kiosk&apos;s camera angle in its settings (Check camera).
+            </p>
+            <PhotoSnapForm days={photos.retentionDays} adults={photos.snapAdults} />
+            <p className="mt-4 text-sm text-muted-foreground"><Link href="/today/gate" className="font-medium text-brand hover:underline">See today&apos;s gate photos</Link></p>
+          </section>
+        )}
 
         {!org && <PortalSection tz={school.timezone} />}
 

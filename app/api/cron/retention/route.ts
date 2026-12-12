@@ -3,6 +3,7 @@ import { isCronRequest } from "@/lib/cron-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PHOTO_BUCKET } from "@/lib/photos";
 import { purgeOldStaffPhotos } from "@/lib/staff-security-server";
+import { purgeOldTapPhotos } from "@/lib/tap-photos-server";
 
 export const maxDuration = 60;
 
@@ -31,5 +32,7 @@ export async function GET(req: NextRequest) {
   }
   // Kiosk photos of staff taps: kept 30 days.
   const staffPhotos = await purgeOldStaffPhotos(db, new Date()).catch(() => 0);
-  return NextResponse.json({ deleted, staffPhotos });
+  // Photos taken at gate taps: kept for each school's chosen number of days (default 30).
+  const tapPhotos = await purgeOldTapPhotos(db, new Date()).catch(() => 0);
+  return NextResponse.json({ deleted, staffPhotos, tapPhotos });
 }

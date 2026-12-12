@@ -6,7 +6,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { greetingForHour } from "@/lib/greeting";
 import { friendlyTime, localDate, localHour, localTime } from "@/lib/time";
 import { busDepartureMessage } from "@/lib/handover";
-import { messagingApi, sendSms, sendWhatsAppTemplate, termiiConfig, whatsappTemplateFor, whatsappReady } from "@/lib/termii";
+import { messagingApi, sendSms, sendWhatsAppTemplate, termiiConfig, whatsappTemplateFor, whatsappReady, type SendResult } from "@/lib/termii";
+import { parseMetaTemplate, sendMetaPhotoTemplate, uploadMetaImage } from "@/lib/meta-whatsapp";
+import { PHOTO_BUCKET } from "@/lib/photos";
+import { PHOTO_HOLD_MS, photoTemplateType } from "@/lib/tap-photos";
+import { schoolHas } from "@/lib/plans";
 
 export * from "@/lib/alert-rules";
 import { alertForTap, chooseChannel, whatsappData, inQuietHours, quietEndsAt, renderTemplate, MAX_ATTEMPTS, MESSAGE_TTL_MS, RETRY_DELAY_MS, type AlertSettings } from "@/lib/alert-rules";
@@ -29,6 +33,8 @@ export async function queueTapAlerts(db: Db, opts: {
   bus?: boolean;
   /** Only the dashboard notice (late arrival); the parent's message comes later (drop-off handover). */
   notifyOnly?: boolean;
+  /** The tap: when the kiosk sends its photo, the alert carries it (photo consent and "Photo at every tap" on). */
+  tapId?: number | null;
 }): Promise<number> {
   const { school, student, tappedAt } = opts;
   const { data: settings } = await db.from("alert_settings").select("*").eq("school_id", school.id).maybeSingle();
@@ -52,6 +58,14 @@ export async function queueTapAlerts(db: Db, opts: {
   const guardians = (links ?? []).map((l) => l.guardians as unknown as { id: string; phone: string }).filter(Boolean);
   if (!guardians.length) return 0;
 
+  // Photo at every tap: the alert waits a few seconds for the kiosk's photo (released as soon as it arrives).
+  const alertType = bus ? "bus" : type;
+  const withPhoto = !!opts.tapId && !!whatsappTemplateFor(photoTemplateType(alertType))
+    && (await schoolHas(db, school.id, "photo_snap"))
+    && !!(await db.from("students").select("consent_at").eq("id", student.id).maybeSingle()).data?.consent_at;
+  // Already stored (a late message, or a synced offline tap whose photo came first): no need to wait.
+  const photoReady = withPhoto && !!(await db.from("tap_events").select("photo_path").eq("id", opts.tapId!).maybeSingle()).data?.photo_path;
+
   const template = (settings as AlertSettings)[`${type}_template`];
   const message = bus ? busDepartureMessage({ child: student.fullName, time, school: school.name }) : renderTemplate(template, {
     greeting: greetingForHour(localHour(tappedAt, school.timezone)),
@@ -63,12 +77,36 @@ export async function queueTapAlerts(db: Db, opts: {
     guardians.map((g) => ({
       school_id: school.id, student_id: student.id, guardian_id: g.id, phone: g.phone, message, type: bus ? "bus" : type,
       dedupe_key: `${student.id}:${date}:${bus ? "bus" : type}:${g.id}`,
-      vars: { "1": student.fullName, "2": school.name, "3": time, ...(opts.reason ? { "4": opts.reason } : {}) },
+      vars: { "1": student.fullName, "2": school.name, "3": time, ...(opts.reason ? { "4": opts.reason } : {}), ...(withPhoto ? { photo_tap: String(opts.tapId) } : {}) },
+      ...(withPhoto && !photoReady ? { next_attempt_at: new Date(Date.now() + PHOTO_HOLD_MS).toISOString() } : {}),
     })),
     { onConflict: "dedupe_key", ignoreDuplicates: true },
   ).select("id");
   if (error) console.error("queue sms", error);
   return data?.length ?? 0;
+}
+
+/** Sending an alert with its tap photo: turn a stored photo into a WhatsApp media id, then send the photo template. */
+export type PhotoSender = {
+  media: (path: string) => Promise<string | null>;
+  send: (to: string, templateId: string, data: Record<string, string>, mediaId: string) => Promise<SendResult>;
+};
+
+/** The real thing: the photo from the private bucket, uploaded privately to Meta (never a public link). */
+export function metaPhotoSender(db: Db): PhotoSender {
+  return {
+    media: async (path) => {
+      const { data, error } = await db.storage.from(PHOTO_BUCKET).download(path);
+      if (error || !data) return null;
+      const up = await uploadMetaImage(new Uint8Array(await data.arrayBuffer()));
+      if (!up.ok) console.error("photo upload to WhatsApp", up.error);
+      return up.ok ? up.id : null;
+    },
+    send: async (to, templateId, data, mediaId) => {
+      const t = parseMetaTemplate(templateId);
+      return t ? sendMetaPhotoTemplate(to, t, data, mediaId) : { ok: false, error: "Bad WhatsApp template name", retryable: false };
+    },
+  };
 }
 
 export type ProcessResult = { sent: number; failed: number; retrying: number; skipped: number; held: number; notConfigured: boolean };
@@ -78,8 +116,8 @@ export type ProcessResult = { sent: number; failed: number; retrying: number; sk
  * the monthly allowance and message expiry, then sends through Termii.
  * Failures retry up to 3 times, 2 minutes apart, then show as failed in the dashboard.
  */
-export async function processOutbox(db: Db, { limit = 50, send = sendSms, sendWa = sendWhatsAppTemplate, templateFor = whatsappTemplateFor, now = () => new Date(), schoolId = null }: {
-  limit?: number; send?: typeof sendSms; sendWa?: typeof sendWhatsAppTemplate; templateFor?: typeof whatsappTemplateFor; now?: () => Date; schoolId?: string | null;
+export async function processOutbox(db: Db, { limit = 50, send = sendSms, sendWa = sendWhatsAppTemplate, templateFor = whatsappTemplateFor, now = () => new Date(), schoolId = null, photo = metaPhotoSender(db) }: {
+  limit?: number; send?: typeof sendSms; sendWa?: typeof sendWhatsAppTemplate; templateFor?: typeof whatsappTemplateFor; now?: () => Date; schoolId?: string | null; photo?: PhotoSender;
 } = {}): Promise<ProcessResult> {
   const result: ProcessResult = { sent: 0, failed: 0, retrying: 0, skipped: 0, held: 0, notConfigured: false };
   const api = messagingApi();
@@ -105,6 +143,11 @@ export async function processOutbox(db: Db, { limit = 50, send = sendSms, sendWa
     db.from("alert_settings").select("school_id, quiet_start, quiet_end, monthly_allowance").in("school_id", schoolIds),
   ]);
   const schoolById = new Map((schools ?? []).map((s) => [s.id, s]));
+  // Tap photos for alerts that carry one (vars.photo_tap): looked up once, uploaded to WhatsApp once per photo.
+  const photoTaps = [...new Set(rows.map((r) => Number(r.vars?.photo_tap)).filter((n) => Number.isSafeInteger(n) && n > 0))];
+  const { data: photoRows } = photoTaps.length ? await db.from("tap_events").select("id, photo_path").in("id", photoTaps).not("photo_path", "is", null) : { data: [] };
+  const photoOf = new Map(((photoRows ?? []) as { id: number; photo_path: string }[]).map((p) => [String(p.id), p.photo_path]));
+  const mediaOf = new Map<string, Promise<string | null>>();
   const settingsById = new Map((settings ?? []).map((s) => [s.school_id, s]));
   const usedThisMonth = new Map<string, number>();
   for (const id of schoolIds) {
@@ -152,7 +195,19 @@ export async function processOutbox(db: Db, { limit = 50, send = sendSms, sendWa
       result.skipped++;
       continue;
     }
-    let sent = channel === "whatsapp" ? await sendWa(api, row.phone, template!, whatsappData(row.vars ?? {})) : await send(cfg!, row.phone, row.message);
+    // With a photo: the type's photo template (e.g. arrival_photo) when it's set up; otherwise the plain alert.
+    const photoPath = channel === "whatsapp" ? photoOf.get(String(row.vars?.photo_tap ?? "")) : undefined;
+    const photoTemplate = photoPath ? templateFor(photoTemplateType(row.type)) : null;
+    let sent: SendResult | null = null;
+    if (photoPath && photoTemplate?.deviceId === "meta") {
+      if (!mediaOf.has(photoPath)) mediaOf.set(photoPath, photo.media(photoPath).catch(() => null));
+      const mediaId = await mediaOf.get(photoPath)!;
+      if (mediaId) {
+        sent = await photo.send(row.phone, photoTemplate.templateId, whatsappData(row.vars ?? {}), mediaId);
+        if (!sent.ok && !sent.retryable) sent = null; // the photo template failed for good: send the plain alert
+      }
+    }
+    sent ??= channel === "whatsapp" ? await sendWa(api, row.phone, template!, whatsappData(row.vars ?? {})) : await send(cfg!, row.phone, row.message);
     if (channel === "whatsapp" && !sent.ok && !sent.retryable && cfg) {
       channel = "sms";
       sent = await send(cfg, row.phone, row.message);

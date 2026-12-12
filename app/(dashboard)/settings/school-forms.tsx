@@ -4,7 +4,7 @@ import { useActionState, useRef } from "react";
 import { CalendarPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, FormError, useActionFeedback } from "@/components/forms/field";
-import { addHolidays, saveHandover, saveRetention, saveSchoolDay, saveStaffSecurity } from "./school-actions";
+import { addHolidays, saveHandover, savePhotoSnap, saveRetention, saveSchoolDay, saveStaffSecurity } from "./school-actions";
 
 type School = { resumption_time: string; absence_cutoff_time: string; closing_time: string; timezone: string; sms_sender_name: string | null };
 
@@ -112,6 +112,29 @@ export function StaffSecurityForm({ values, staffWithoutPin }: { values: StaffSe
         <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
       </div>
       <p className="text-xs text-muted-foreground">Leave the times empty for no limit. Staff can only ever check in on your school&apos;s registered kiosks.</p>
+    </form>
+  );
+}
+
+/** Photo at every tap: how long the photos are kept, and whether the adult at pickup is snapped too. */
+export function PhotoSnapForm({ days, adults }: { days: number; adults: boolean }) {
+  const [state, action, pending] = useActionState(savePhotoSnap, {});
+  useActionFeedback(state);
+  return (
+    <form action={action} className="space-y-4" noValidate>
+      <FormError state={state} />
+      <label className="flex items-start gap-3 rounded-lg bg-muted/60 p-4 text-sm">
+        <input type="checkbox" name="snap_adults" defaultChecked={adults} className="mt-0.5 size-4 accent-[var(--brand)]" />
+        <span>
+          <span className="block font-medium text-ink">Also snap the adult at pickup and drop-off</span>
+          <span className="text-muted-foreground">The parent&apos;s message then shows exactly who collected their child.</span>
+        </span>
+      </label>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field name="retention_days" label="Keep tap photos for (days)" type="number" min={1} max={365} inputMode="numeric"
+          defaultValue={days} error={state.errors?.retention_days} className="w-64" />
+        <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
+      </div>
     </form>
   );
 }

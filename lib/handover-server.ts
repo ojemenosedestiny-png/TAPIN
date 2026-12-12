@@ -9,6 +9,7 @@ import { joinNames, pickupMessage, type PickupChild } from "@/lib/pickup";
 import { childrenFor, signed, type Picker } from "@/lib/pickup-server";
 import { processOutbox, queueTapAlerts } from "@/lib/alerts";
 import { runAfter } from "@/lib/background";
+import { schoolHas } from "@/lib/plans";
 import {
   codeCollectedMessage, dropoffByMessage, dropoffMessage, isOpen, latePickupMessage, noParentNotice, refusedNotice, windowExpiry,
 } from "@/lib/handover";
@@ -116,7 +117,7 @@ export async function personTap(db: Db, device: KioskDevice, person: Person, per
     const { data: dropped } = await db.from("handovers")
       .update({ status: "matched", person_id: person.id, person_tap_id: personTapId, completed_at: now.toISOString() })
       .eq("school_id", school.id).eq("device_id", device.id).eq("kind", "drop_off").eq("status", "waiting")
-      .gt("expires_at", now.toISOString()).in("student_id", linked).select("id, student_id");
+      .gt("expires_at", now.toISOString()).in("student_id", linked).select("id, student_id, child_tap_id");
     if (dropped?.length) {
       const ids = dropped.map((d) => d.student_id as string);
       const { data: students } = await db.from("students").select("id, first_name, last_name").in("id", ids);
@@ -124,12 +125,16 @@ export async function personTap(db: Db, device: KioskDevice, person: Person, per
       const time = friendlyTime(now, school.timezone);
       runAfter("drop-off messages", async () => {
         const rows: SmsRow[] = [];
+        // Photo at every tap: each child's message carries the photo from their own tap at the gate.
+        const photosOn = await schoolHas(db, school.id, "photo_snap");
+        const tapOf = new Map(dropped.map((d) => [d.student_id as string, d.child_tap_id as number | null]));
+        const photoVar = (id: string): Record<string, string> => (photosOn && tapOf.get(id) ? { photo_tap: String(tapOf.get(id)) } : {});
         if (person.guardian_id) {
           const { data: g } = await db.from("guardians").select("id, phone").eq("id", person.guardian_id).maybeSingle();
-          if (g?.phone) for (const k of kids) rows.push({ studentId: k.id, guardianId: g.id, phone: g.phone, type: "dropoff", key: `dropoff:${k.id}:${localDate(now, school.timezone)}:${g.id}`, text: dropoffMessage({ child: k.name, time, school: school.name }), vars: { "1": k.name, "2": school.name, "3": time } });
+          if (g?.phone) for (const k of kids) rows.push({ studentId: k.id, guardianId: g.id, phone: g.phone, type: "dropoff", key: `dropoff:${k.id}:${localDate(now, school.timezone)}:${g.id}`, text: dropoffMessage({ child: k.name, time, school: school.name }), vars: { "1": k.name, "2": school.name, "3": time, ...photoVar(k.id) } });
         } else {
           const parents = await guardiansOf(db, ids);
-          for (const k of kids) for (const g of parents.get(k.id) ?? []) rows.push({ studentId: k.id, guardianId: g.id, phone: g.phone, type: "dropoff", key: `dropoff:${k.id}:${localDate(now, school.timezone)}:${g.id}`, text: dropoffByMessage({ child: k.name, by: person.name, time, school: school.name }), vars: { "1": k.name, "2": school.name, "3": time } });
+          for (const k of kids) for (const g of parents.get(k.id) ?? []) rows.push({ studentId: k.id, guardianId: g.id, phone: g.phone, type: "dropoff", key: `dropoff:${k.id}:${localDate(now, school.timezone)}:${g.id}`, text: dropoffByMessage({ child: k.name, by: person.name, time, school: school.name }), vars: { "1": k.name, "2": school.name, "3": time, ...photoVar(k.id) } });
         }
         await queue(db, school.id, rows);
       });
@@ -209,7 +214,7 @@ export type ConfirmResult = { action: "picked_up"; name: string; children: { id:
 /** Staff checked the faces and pressed Confirm: sign out every matched child and tell the parents. */
 export async function confirmWindow(db: Db, device: KioskDevice, windowId: string, now: Date): Promise<ConfirmResult> {
   const school = device.school;
-  const { data: w } = await db.from("handovers").select("id, person_id, code_id, status, expires_at")
+  const { data: w } = await db.from("handovers").select("id, person_id, code_id, status, expires_at, person_tap_id")
     .eq("id", windowId).eq("school_id", school.id).eq("device_id", device.id).eq("kind", "pick_up").is("student_id", null).maybeSingle();
   if (!w || !isOpen(w, now)) return { error: "That took too long. Please tap the card or enter the code again.", status: 409 };
   const who = await pickerFor(db, w);
@@ -249,6 +254,8 @@ export async function confirmWindow(db: Db, device: KioskDevice, windowId: strin
   const time = friendlyTime(now, school.timezone);
   runAfter("pickup messages", async () => {
     const rows: SmsRow[] = [];
+    // Photo at every tap: the parent sees the adult who collected their child (the photo from that adult's tap).
+    const photoVar: Record<string, string> = w.person_tap_id && (await schoolHas(db, school.id, "photo_snap")) ? { photo_tap: String(w.person_tap_id) } : {};
     const parents = await guardiansOf(db, done);
     let codeParent: string | null = null;
     if (w.code_id) {
@@ -260,7 +267,7 @@ export async function confirmWindow(db: Db, device: KioskDevice, windowId: strin
         const text = codeParent === g.id
           ? codeCollectedMessage({ child: k.name, time, school: school.name, by: who.picker.name })
           : pickupMessage({ child: k.name, picker: who.picker.name, relationship: w.code_id ? null : who.picker.relationship, time, school: school.name });
-        rows.push({ studentId: k.id, guardianId: g.id, phone: g.phone, type: "pickup", key: `pickup:${w.id}:${k.id}:${g.id}`, text, vars: { "1": k.name, "2": school.name, "3": time, "4": who.picker.name } });
+        rows.push({ studentId: k.id, guardianId: g.id, phone: g.phone, type: "pickup", key: `pickup:${w.id}:${k.id}:${g.id}`, text, vars: { "1": k.name, "2": school.name, "3": time, "4": who.picker.name, ...photoVar } });
       }
     }
     await queue(db, school.id, rows);
@@ -278,7 +285,7 @@ export async function expireHandovers(db: Db, scope: { deviceId?: string; school
     .eq("kind", "drop_off").eq("status", "waiting").lte("expires_at", now.toISOString());
   if (scope.deviceId) q = q.eq("device_id", scope.deviceId);
   if (scope.schoolId) q = q.eq("school_id", scope.schoolId);
-  const { data: lapsed } = await q.select("id, school_id, student_id, started_at");
+  const { data: lapsed } = await q.select("id, school_id, student_id, started_at, child_tap_id");
 
   let w = db.from("handovers").update({ status: "cancelled", completed_at: now.toISOString() })
     .eq("kind", "pick_up").eq("status", "waiting").is("student_id", null).lte("expires_at", now.toISOString());
@@ -302,6 +309,7 @@ export async function expireHandovers(db: Db, scope: { deviceId?: string; school
         school: { id: school.id, name: school.name, timezone: school.timezone },
         student: { id: s.id, firstName: s.first_name, fullName, classId: s.class_id, className },
         action: "signed_in", late: localTime(at, school.timezone) > hhmm(school.resumption_time), tappedAt: at,
+        tapId: (l.child_tap_id as number | null) ?? null,
       });
       await db.from("notifications").insert({
         school_id: school.id, kind: "handover_flag", class_id: s.class_id,

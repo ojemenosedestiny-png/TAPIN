@@ -96,6 +96,45 @@ export function sendMetaTemplate(to: string, template: MetaTemplate, data: Recor
   }, fetchImpl);
 }
 
+/**
+ * Uploads a photo to Meta (private to our WhatsApp number, kept by Meta for 30 days) and returns its media id.
+ * Photos are never sent as public links.
+ */
+export async function uploadMetaImage(jpeg: Uint8Array, fetchImpl: typeof fetch = fetch): Promise<{ ok: true; id: string } | { ok: false; error: string; retryable: boolean }> {
+  const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+  const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
+  if (!token || !phoneId) return { ok: false, error: "Meta WhatsApp isn't set up", retryable: false };
+  const version = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v23.0";
+  const form = new FormData();
+  form.append("messaging_product", "whatsapp");
+  form.append("type", "image/jpeg");
+  form.append("file", new Blob([jpeg as BlobPart], { type: "image/jpeg" }), "tap.jpg");
+  let res: Response;
+  try {
+    res = await fetchImpl(`https://graph.facebook.com/${version}/${encodeURIComponent(phoneId)}/media`, {
+      method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form, signal: AbortSignal.timeout(20_000),
+    });
+  } catch (e) {
+    return { ok: false, error: `Network error: ${(e as Error).message}`, retryable: true };
+  }
+  const body = (await res.json().catch(() => ({}))) as { id?: string; error?: { message?: string; code?: number } };
+  if (res.ok && body.id) return { ok: true, id: body.id };
+  return { ok: false, error: `Meta media ${res.status}: ${body.error?.message ?? "upload failed"}`.slice(0, 300), retryable: res.status >= 500 || res.status === 429 };
+}
+
+/** An approved template whose header is an image (the tap photo), with the body filled like sendMetaTemplate. */
+export function sendMetaPhotoTemplate(to: string, template: MetaTemplate, data: Record<string, string>, mediaId: string, fetchImpl: typeof fetch = fetch): Promise<MetaResult> {
+  const keys = Object.keys(data).filter((k) => /^\d+$/.test(k)).sort((a, b) => Number(a) - Number(b));
+  const count = template.params ?? keys.length;
+  const values = Array.from({ length: count }, (_, i) => data[String(i + 1)] ?? "-");
+  const components: Record<string, unknown>[] = [{ type: "header", parameters: [{ type: "image", image: { id: mediaId } }] }];
+  if (values.length) components.push({ type: "body", parameters: values.map((text, i) => ({ type: "text", ...(template.names?.[i] ? { parameter_name: template.names[i] } : {}), text: text.slice(0, 1000) })) });
+  return post({
+    to: digits(to), type: "template",
+    template: { name: template.name, language: { code: process.env.WHATSAPP_TEMPLATE_LANG?.trim() || "en" }, components },
+  }, fetchImpl);
+}
+
 /** True when the webhook body is signed with our app secret (X-Hub-Signature-256: sha256=<hex>). */
 export function validMetaSignature(rawBody: string, header: string | null, secret = process.env.WHATSAPP_APP_SECRET?.trim()): boolean {
   if (!secret || !header?.startsWith("sha256=")) return false;

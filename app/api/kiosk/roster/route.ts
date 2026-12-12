@@ -14,6 +14,8 @@ export type RosterEntry = {
   idNo: string | null;
   /** Storage path of the photo; a new photo gets a new path, so it doubles as the photo's version. */
   photo: string | null;
+  /** Students: the parents gave photo consent, so the kiosk may snap them at a tap. */
+  consent?: boolean;
 };
 
 /**
@@ -29,7 +31,7 @@ export async function GET(req: NextRequest) {
 
   const [{ data: cards, error }, { data: students }, { data: staff }] = await Promise.all([
     db.from("cards").select("uid, holder_type, holder_id").eq("school_id", schoolId).eq("status", "active").limit(20_000),
-    db.from("students").select("id, first_name, last_name, admission_no, photo_url, classes(name)").eq("school_id", schoolId).eq("status", "active").limit(20_000),
+    db.from("students").select("id, first_name, last_name, admission_no, photo_url, consent_at, classes(name)").eq("school_id", schoolId).eq("status", "active").limit(20_000),
     db.from("staff").select("id, name, photo_url").eq("school_id", schoolId).eq("status", "active").limit(5_000),
   ]);
   if (error) return NextResponse.json({ error: "Could not load the roster." }, { status: 500 });
@@ -44,6 +46,7 @@ export async function GET(req: NextRequest) {
       entries.push({
         uid: c.uid as string, type: "student", id: s.id as string, name: `${s.first_name} ${s.last_name}`, first: s.first_name as string,
         class: (s.classes as unknown as { name: string } | null)?.name ?? null, idNo: (s.admission_no as string | null) ?? null, photo: (s.photo_url as string | null) ?? null,
+        consent: !!s.consent_at,
       });
     } else if (c.holder_type === "staff") {
       const s = staffOf.get(c.holder_id as string);

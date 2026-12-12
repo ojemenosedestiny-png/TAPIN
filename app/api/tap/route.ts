@@ -323,7 +323,7 @@ export async function POST(req: NextRequest) {
       const queued = await queueTapAlerts(db, {
         school: { id: school.id, name: school.name, timezone: school.timezone },
         student: { id: card.holder_id, firstName: person.firstName, fullName: person.name, classId: person.classId, className: person.className },
-        action, late, tappedAt, early, reason: releaseReason, bus: mode === "bus", notifyOnly: deferArrival,
+        action, late, tappedAt, early, reason: releaseReason, bus: mode === "bus", notifyOnly: deferArrival, tapId: tapEventId,
       });
       if (queued) await processOutbox(db, { limit: 20, schoolId: school.id });
     });

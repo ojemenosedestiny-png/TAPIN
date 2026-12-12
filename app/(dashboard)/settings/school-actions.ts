@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
 import { fieldErrors, holidaySchema, retentionSchema, schoolDaySchema } from "@/lib/validation";
 import type { ActionState } from "@/components/forms/field";
@@ -128,4 +129,25 @@ export async function saveStaffSecurity(_prev: ActionState, formData: FormData):
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "school.staff_security", entity: "schools", entityId: user.schoolId, details: parsed.data });
   revalidatePath("/settings");
   return { ok: "Staff check-in security saved. Kiosks use it from the next tap." };
+}
+
+const photoSnapSchema = z.object({
+  retention_days: z.coerce.number({ message: "Enter a number of days." }).int("Whole days.").min(1, "1 to 365 days.").max(365, "1 to 365 days."),
+});
+
+/** Photo at every tap: how long photos are kept, and whether the adult at pickup is snapped too. */
+export async function savePhotoSnap(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireSchoolArea("settings");
+  const parsed = photoSnapSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const row = {
+    school_id: user.schoolId, retention_days: parsed.data.retention_days, snap_adults: formData.get("snap_adults") === "on",
+    updated_by: user.id, updated_at: new Date().toISOString(),
+  };
+  // Written by the server only (the table is read-only to signed-in users); scoped to the user's own school.
+  const { error } = await createAdminClient().from("photo_snap_settings").upsert(row, { onConflict: "school_id" });
+  if (error) return { errors: { _form: "Could not save. Please try again." } };
+  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "photo_snap.update", entity: "photo_snap_settings", entityId: user.schoolId, details: { retention_days: row.retention_days, snap_adults: row.snap_adults } });
+  revalidatePath("/settings");
+  return { ok: `Tap photos are kept ${row.retention_days} day${row.retention_days === 1 ? "" : "s"}.` };
 }

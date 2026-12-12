@@ -59,6 +59,7 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "packages", order: "key" },
   { name: "features", order: "key" },
   { name: "school_features", order: "school_id" },
+  { name: "photo_snap_settings", order: "school_id" },
   // Money: kept in full, always. Restored through restore_ledger_rows (the server can't write them directly).
   { name: "wallets", order: "id" },
   { name: "ledger_transactions", order: "id" },

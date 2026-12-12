@@ -19,6 +19,7 @@ import { FLAG_LABEL, formatMinutes } from "@/lib/lessons";
 import { createQrReader } from "@/lib/qr-reader";
 import { readToken, subscribeToken, writeToken } from "./kiosk-store";
 import { clearRoster, loadRoster, localPhoto, lookupCard, lookupStudent, rosterProgress, rosterSize, searchRoster, subscribeRoster, syncRoster, type RosterEntry } from "./roster";
+import { createSnapCamera, saveSnap, sendSnap, takeSnap, type SnapCamera } from "./snap";
 import { C, FooterButton, NoCardConfirmScreen, NoCardFindScreen, NotRecognisedScreen, ParentAlertLine, PERSON_MS, PersonScreen, UNKNOWN_MS, WaitingScreen, durationSince, formatCardId, greetingNow, type Accent, type Field } from "./screens";
 
 /** How long a tap's result stays on screen before the kiosk is ready for the next child. */
@@ -36,7 +37,7 @@ const HEARTBEAT_MS = 60_000;
 const FLUSH_MS = 20_000;
 const REQUEST_TIMEOUT_MS = 8000;
 
-type SchoolInfo = { name: string; logo_url: string | null; timezone: string; kind?: string; handover?: boolean };
+type SchoolInfo = { name: string; logo_url: string | null; timezone: string; kind?: string; handover?: boolean; photo_snap?: { adults: boolean } | null };
 type Screen =
   | { kind: "idle" }
   /** pending: shown from the device's roster at once, "checking" until the server answers, or "saved" when offline. */
@@ -172,6 +173,19 @@ function Kiosk({ token }: { token: string }) {
   const [queued, setQueued] = useState(0);
   const [fatal, setFatal] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [cameraCheck, setCameraCheck] = useState(false);
+  // Photo at every tap: the camera stays ready while the school has it on (and steps aside for screens that use it).
+  const camera = useRef<SnapCamera | null>(null);
+  const [getCamera] = useState(() => () => camera.current); // stable, for the camera check screen
+  const photoSnap = school?.photo_snap ?? null;
+  const cameraWanted = !!photoSnap && screen.kind !== "staff" && screen.kind !== "qr";
+  useEffect(() => {
+    if (!cameraWanted) return;
+    const cam = (camera.current ??= createSnapCamera());
+    void cam.start();
+    return () => cam.stop();
+  }, [cameraWanted]);
+  const postSnap = (clientId: string, photo: string) => sendSnap((body) => api("/api/tap/photo", token, { method: "POST", body }), clientId, photo);
   const [emergency, setEmergency] = useState<EmergencyState>({ available: false, active: null });
   /** Taps sent and not answered yet: "Reading card…" shows the instant a card touches. */
   const [reading, setReading] = useState(0);
@@ -301,6 +315,8 @@ function Kiosk({ token }: { token: string }) {
       const { remaining } = await flushQueue(sending, async (t) => {
         const res = await api("/api/tap", token, { method: "POST", body: JSON.stringify({ uid: t.uid, tapped_at: t.tapped_at, client_id: t.client_id }) });
         if (res.status === 401 || res.status === 403) return 500; // keep taps until the kiosk is fixed
+        // The photo taken at that tap goes up now that the tap is in (with its real tap time).
+        if (res.ok) void takeSnap(t.client_id).then((photo) => { if (photo) void postSnap(t.client_id, photo); });
         return res.status;
       });
       const left = afterFlush(sending, remaining, queueRef.current); // keeps taps saved during the flush
@@ -362,6 +378,16 @@ function Kiosk({ token }: { token: string }) {
     const entry = lookupCard(uid);
     const photo = entry ? localPhoto(entry.photo) : null;
     const isCurrent = () => tapSeq.current === key;
+    // Photo at every tap: a child with photo consent, or (if allowed) an adult's pickup card. Never staff.
+    const snapFor = !photoSnap ? null : entry ? (entry.type === "student" && entry.consent ? "child" : null) : photoSnap.adults ? "adult" : null;
+    const shot = snapFor ? camera.current?.snap() ?? null : null;
+    const SNAP_RESULTS = snapFor === "child" ? ["signed_in", "signed_out", "pickup", "held", "handover", "dropped_off"] : ["pickup", "dropped_off"];
+    const afterAnswer = (action: string) => {
+      if (!snapFor) return;
+      if (!SNAP_RESULTS.includes(action)) return;
+      // A child's alert waits briefly for the photo: send it, or "" at once if the camera had nothing.
+      void (shot ?? Promise.resolve(null)).then((p) => { if (p || snapFor === "child") void postSnap(clientId, p ?? ""); });
+    };
     if (entry) {
       void photo!.then((url) => {
         if (isCurrent() && answered.current !== key) show({ kind: "result", data: rosterData(entry, url, school?.timezone), uid, tapKey: key, pending: "checking" });
@@ -381,6 +407,7 @@ function Kiosk({ token }: { token: string }) {
           if (!handleAuthFailure(res.status, body.error) && isCurrent()) show({ kind: "result", data: { action: "unknown", time: "" }, uid, tapKey: key });
           return;
         }
+        afterAnswer(body.action);
         if (!isCurrent()) {
           // A newer tap is on screen: count this one, but don't show or say it.
           if (body.action === "signed_in" && body.class !== "Staff") setToday((t) => (t ? { ...t, arrived: Math.min(t.total, t.arrived + 1) } : t));
@@ -401,6 +428,7 @@ function Kiosk({ token }: { token: string }) {
         // Offline or server trouble: keep the tap and send it later (same time, same id: never lost, never counted twice).
         setOnline(false);
         persistQueue(enqueue(queueRef.current, { client_id: clientId, uid, tapped_at: tappedAt }));
+        if (shot) void shot.then((p) => { if (p) void saveSnap(clientId, p); });
         if (!isCurrent()) return;
         answered.current = key;
         play("saved");
@@ -518,7 +546,7 @@ function Kiosk({ token }: { token: string }) {
         setSchool({ ...body.school, logo_url: logo.current.url });
         if (body.today) setToday(body.today);
         try {
-          localStorage.setItem("tapin.kiosk.school", JSON.stringify({ name: body.school.name, timezone: body.school.timezone }));
+          localStorage.setItem("tapin.kiosk.school", JSON.stringify({ name: body.school.name, timezone: body.school.timezone, photo_snap: body.school.photo_snap ?? null }));
         } catch {
           // storage blocked: the school name shows once online
         }
@@ -749,6 +777,7 @@ function Kiosk({ token }: { token: string }) {
         </span>
       )}
 
+      {cameraCheck && <CameraCheck getCamera={getCamera} onClose={() => setCameraCheck(false)} />}
       {showSettings && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-ink/70 p-6" role="dialog" aria-modal="true" aria-label="Kiosk settings">
           <div className="w-full max-w-sm rounded-2xl bg-card p-6 text-ink shadow-xl">
@@ -758,6 +787,7 @@ function Kiosk({ token }: { token: string }) {
             {queued > 0 && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">{queued} taps waiting to send. Don&apos;t disconnect the kiosk until they&apos;re sent.</p>}
             <div className="mt-6 flex flex-col gap-2">
               <button className="h-11 rounded-lg bg-brand font-semibold text-white" onClick={() => setShowSettings(false)}>Back to scanning</button>
+              {photoSnap && <button className="h-11 rounded-lg border border-border font-semibold" onClick={() => { setShowSettings(false); setCameraCheck(true); }}>Check camera</button>}
               <button className="h-11 rounded-lg border border-red-200 font-semibold text-red-700"
                 onClick={() => { if (confirm("Disconnect this kiosk? You'll need a device token to set it up again.")) { void clearRoster(); writeToken(null); } }}>
                 Disconnect kiosk
@@ -770,6 +800,56 @@ function Kiosk({ token }: { token: string }) {
   );
 }
 
+
+/**
+ * Kiosk setup: the live picture from the camera that snaps each tap, with a guide for where a child's face
+ * should be, and a light meter, so the angle and lighting can be set at each gate.
+ */
+function CameraCheck({ getCamera, onClose }: { getCamera: () => SnapCamera | null; onClose: () => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [light, setLight] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let cancelled = false;
+    const el = video.current;
+    const camera = getCamera();
+    void (async () => {
+      const ok = camera ? await camera.start() : false;
+      const stream = camera?.stream();
+      if (cancelled) return;
+      if (!ok || !stream || !el) { setError("The camera isn't available. Allow camera access for this site in the browser settings."); return; }
+      el.srcObject = stream;
+      await el.play().catch(() => {});
+      const c = document.createElement("canvas");
+      c.width = 32; c.height = 24;
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      timer = setInterval(() => {
+        const v = el;
+        if (!ctx || !v.videoWidth) return;
+        ctx.drawImage(v, 0, 0, 32, 24);
+        const d = ctx.getImageData(0, 0, 32, 24).data;
+        let sum = 0;
+        for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i]! + 0.7152 * d[i + 1]! + 0.0722 * d[i + 2]!;
+        setLight(Math.round(sum / (d.length / 4)));
+      }, 500);
+    })();
+    return () => { cancelled = true; if (timer) clearInterval(timer); if (el) el.srcObject = null; };
+  }, [getCamera]);
+  const verdict = light === null ? "Checking the light…" : light < 60 ? "Too dark: add light at the gate, or move the kiosk away from a bright window behind the children." : light > 200 ? "Too bright: avoid direct sun or a light pointing at the camera." : "Lighting is good.";
+  return (
+    <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-5 bg-[#03201e] p-6 text-white" role="dialog" aria-modal="true" aria-label="Camera check">
+      <h2 className="text-2xl font-semibold">Camera check</h2>
+      <p className="max-w-lg text-center text-white/80">Ask a child to stand where they tap their card. Their face should sit inside the oval.</p>
+      <div className="relative aspect-[4/3] w-full max-w-xl overflow-hidden rounded-2xl bg-black ring-4 ring-white/20">
+        <video ref={video} muted playsInline className="size-full -scale-x-100 object-cover" aria-label="Camera picture" />
+        <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-[70%] w-[42%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border-4 border-dashed border-white/70" />
+      </div>
+      <p role="status" className={cn("rounded-full px-4 py-2 text-sm font-semibold", error || (light !== null && (light < 60 || light > 200)) ? "bg-amber-400 text-amber-950" : "bg-white/15")}>{error ?? verdict}</p>
+      <button className="h-12 rounded-xl bg-white px-8 font-semibold text-[#03201e]" onClick={onClose}>Done</button>
+    </div>
+  );
+}
 
 function localHour(timeZone = "Africa/Lagos") {
   return Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone }).format(new Date()));
