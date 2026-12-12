@@ -13,12 +13,13 @@ export const metadata: Metadata = { title: "Quotes" };
 export default async function QuotesPage() {
   await requireArea("platform");
   const supabase = await createClient(); // RLS: super admin only
-  const [{ data: items }, { data: plans }, { data: settings }, { data: schools }, { data: quotes }] = await Promise.all([
+  const [{ data: items }, { data: plans }, { data: settings }, { data: schools }, { data: quotes }, { data: packages }] = await Promise.all([
     supabase.from("price_items").select("id, name, unit, unit_price").eq("active", true).gt("unit_price", 0).order("sort"),
     supabase.from("subscription_plans").select("id, name, min_students, max_students, monthly_price, active, sort, audience, per_student, min_monthly").eq("active", true).order("sort"),
     supabase.from("platform_settings").select("annual_free_months").eq("id", true).maybeSingle(),
-    supabase.from("schools").select("id, name, kind").order("name"),
+    supabase.from("schools").select("id, name, kind, plan").order("name"),
     supabase.from("quotes").select("id, number, school_name, plan_name, billing, first_payment, valid_until, created_at").order("created_at", { ascending: false }).limit(50),
+    supabase.from("packages").select("key, name, price_percent").order("sort"),
   ]);
   // Numbers only (never names): the super admin cannot read students through RLS. Organisations: their staff.
   const admin = createAdminClient();
@@ -38,7 +39,8 @@ export default async function QuotesPage() {
         <h2 id="new-quote" className="mb-4 text-base font-semibold text-ink">New quote</h2>
         {(plans ?? []).length === 0 ? <p className="text-sm text-muted-foreground">No active plans yet. Add a plan on the <Link href="/platform/pricing" className="text-brand hover:underline">Pricing</Link> page first.</p> : (
           <QuoteBuilder
-            schools={(schools ?? []).map((s) => ({ id: s.id, name: s.name, kind: s.kind as string, students: countOf.get(s.id) ?? 0 }))}
+            schools={(schools ?? []).map((s) => ({ id: s.id, name: s.name, kind: s.kind as string, plan: s.plan as string, students: countOf.get(s.id) ?? 0 }))}
+            packages={(packages ?? []).map((p) => ({ key: p.key as string, name: p.name as string, percent: Number(p.price_percent) }))}
             items={(items ?? []).map((i) => ({ ...i, unit_price: Number(i.unit_price) }))}
             plans={(plans ?? []).map((p) => ({ ...p, monthly_price: Number(p.monthly_price), min_monthly: Number(p.min_monthly ?? 0) }))}
             freeMonths={(settings?.annual_free_months as number | undefined) ?? 0}

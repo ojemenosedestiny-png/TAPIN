@@ -5,6 +5,7 @@ import { requireArea } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { writeAudit } from "@/lib/audit";
+import { FEATURES, isPlan, type Feature } from "@/lib/plans";
 import { createSchoolSchema, createStaffUserSchema, fieldErrors } from "@/lib/validation";
 import { idSchema } from "@/lib/validation";
 
@@ -86,7 +87,7 @@ export async function updateSchool(_prev: FormState, formData: FormData): Promis
   const parsed = createSchoolSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const plan = formData.get("plan");
-  if (plan !== null && plan !== "basic" && plan !== "premium") return { errors: { plan: "Choose Basic or Premium." } };
+  if (plan !== null && !isPlan(plan)) return { errors: { plan: "Choose Basic, Standard or Premium." } };
   let { error } = await createAdminClient().from("schools").update(plan ? { ...parsed.data, plan } : parsed.data).eq("id", id.data);
   // Database not updated yet (no plan column): save everything else.
   if (error && plan && (error.code === "PGRST204" || error.code === "42703")) ({ error } = await createAdminClient().from("schools").update(parsed.data).eq("id", id.data));
@@ -95,6 +96,39 @@ export async function updateSchool(_prev: FormState, formData: FormData): Promis
   revalidatePath("/platform");
   revalidatePath("/platform/billing");
   return { ok: `${parsed.data.name} saved.` };
+}
+
+/**
+ * One school's exceptions to its package: each feature follows the package, or is switched on or
+ * off for this school alone. Takes effect at once, everywhere.
+ */
+export async function setSchoolFeatures(_prev: FormState, formData: FormData): Promise<FormState> {
+  const actor = await requireArea("platform");
+  const id = idSchema.safeParse(formData.get("id"));
+  if (!id.success) return { errors: { _form: "Invalid school." } };
+  const db = createAdminClient();
+  const now = new Date().toISOString();
+  const set: { school_id: string; feature: Feature; enabled: boolean; updated_by: string; updated_at: string }[] = [];
+  const cleared: Feature[] = [];
+  for (const f of FEATURES) {
+    const v = formData.get(`f_${f}`);
+    if (v === "on" || v === "off") set.push({ school_id: id.data, feature: f, enabled: v === "on", updated_by: actor.id, updated_at: now });
+    else cleared.push(f);
+  }
+  if (set.length) {
+    const { error } = await db.from("school_features").upsert(set, { onConflict: "school_id,feature" });
+    if (error) return { errors: { _form: "Could not save the features." } };
+  }
+  if (cleared.length) {
+    const { error } = await db.from("school_features").delete().eq("school_id", id.data).in("feature", cleared);
+    if (error) return { errors: { _form: "Could not save the features." } };
+  }
+  await writeAudit({
+    schoolId: id.data, actorId: actor.id, action: "school.features", entity: "school_features", entityId: id.data,
+    details: Object.fromEntries(set.map((s) => [s.feature, s.enabled])),
+  });
+  revalidatePath("/platform");
+  return { ok: "Features saved." };
 }
 
 /**

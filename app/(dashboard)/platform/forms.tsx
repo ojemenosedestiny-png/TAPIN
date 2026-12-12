@@ -8,7 +8,62 @@ import { ConfirmDelete } from "@/components/forms/confirm-delete";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createSchool, createSchoolUser, deleteSchool, setDemoHandled, updateSchool, type FormState } from "./actions";
+import { createSchool, createSchoolUser, deleteSchool, setDemoHandled, setSchoolFeatures, updateSchool, type FormState } from "./actions";
+import { PLANS, PLAN_LABEL, type Feature, type Plan } from "@/lib/plans";
+
+const PLAN_HINT: Record<Plan, string> = {
+  basic: "Gate, alerts, pickup",
+  standard: "Adds class and safety automations",
+  premium: "Adds wallet, fees, briefing",
+};
+
+export type SchoolFeatureRow = { key: Feature; name: string; package: Plan; status: "live" | "coming_soon"; override: boolean | null; on: boolean };
+
+/** Switch single features on or off for one school, on top of its package. */
+export function SchoolFeaturesDialog({ school, plan, features }: { school: { id: string; name: string }; plan: Plan; features: SchoolFeatureRow[] }) {
+  const [open, setOpen] = useState(false);
+  const [state, action, pending] = useActionState<FormState, FormData>(setSchoolFeatures, {});
+  useActionFeedback(state, () => setOpen(false));
+  const exceptions = features.filter((f) => f.override !== null).length;
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="sm" aria-label={`Features for ${school.name}`}>
+          Features{exceptions > 0 && <span className="ml-1 rounded-full bg-accent px-1.5 text-[10px] font-semibold text-ink">{exceptions}</span>}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+        <form action={action} className="space-y-4">
+          <DialogHeader>
+            <DialogTitle>Features for {school.name}</DialogTitle>
+            <DialogDescription>
+              On the {PLAN_LABEL[plan]} package. Leave a feature on &ldquo;Package&rdquo; to follow it, or switch it on or off for this school only (a trial, or a feature they don&apos;t want). Changes apply at once.
+            </DialogDescription>
+          </DialogHeader>
+          <input type="hidden" name="id" value={school.id} />
+          <FormError state={state} />
+          <ul className="divide-y divide-border rounded-lg border border-border">
+            {features.map((f) => (
+              <li key={f.key} className="flex items-center gap-3 px-3 py-2.5 text-sm">
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium text-ink">{f.name}{f.status === "coming_soon" && <span className="ml-2 text-xs font-normal text-muted-foreground">coming soon</span>}</p>
+                  <p className="text-xs text-muted-foreground">{PLAN_LABEL[f.package]} · now {f.on ? "on" : "off"}</p>
+                </div>
+                <select name={`f_${f.key}`} defaultValue={f.override === null ? "package" : f.override ? "on" : "off"} aria-label={`${f.name} for ${school.name}`}
+                  className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+                  <option value="package">Package</option>
+                  <option value="on">On</option>
+                  <option value="off">Off</option>
+                </select>
+              </li>
+            ))}
+          </ul>
+          <DialogFooter><Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save features"}</Button></DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function Field({ name, label, error, ...props }: { name: string; label: string; error?: string } & React.ComponentProps<"input">) {
   return (
@@ -164,12 +219,12 @@ export function EditSchoolDialog({ school }: { school: SchoolRow }) {
           </div>
           <div className="space-y-1.5">
             <span className="text-sm font-medium text-ink">Plan</span>
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Plan">
-              {(["basic", "premium"] as const).map((p) => (
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Package">
+              {PLANS.map((p) => (
                 <label key={p} className="cursor-pointer rounded-lg border border-border px-3 py-2.5 text-sm has-[:checked]:border-brand has-[:checked]:bg-accent">
-                  <input type="radio" name="plan" value={p} defaultChecked={(school.plan ?? "basic") === p} className="sr-only" />
-                  <span className="block font-medium text-ink">{p === "basic" ? "Basic" : "Premium"}</span>
-                  <span className="block text-xs text-muted-foreground">{p === "basic" ? "Website: Starter" : "Website: Standard · adds Emergency roll call"}</span>
+                  <input type="radio" name="plan" value={p} defaultChecked={(school.plan ?? "standard") === p} className="sr-only" />
+                  <span className="block font-medium text-ink">{PLAN_LABEL[p]}</span>
+                  <span className="block text-xs text-muted-foreground">{PLAN_HINT[p]}</span>
                 </label>
               ))}
             </div>

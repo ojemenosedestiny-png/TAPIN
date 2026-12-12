@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FormError } from "@/components/forms/field";
 import { Label } from "@/components/ui/label";
-import { computeQuote, planForStudents, schoolMonthly, studentRange, type Billing } from "@/lib/subscriptions";
+import { computeQuote, planForStudents, schoolMonthly, studentRange, withPackage, type Billing } from "@/lib/subscriptions";
 import { saveQuote } from "./actions";
 
 type Item = { id: string; name: string; unit: string; unit_price: number };
@@ -13,7 +13,11 @@ const ngn = (n: number) => `₦${n.toLocaleString("en-NG", { minimumFractionDigi
 const input = "h-10 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
 /** The quote builder: live totals while you type; the server recalculates from current prices when you save. */
-export function QuoteBuilder({ schools, items, plans, freeMonths }: { schools: { id: string; name: string; students: number; kind?: string }[]; items: Item[]; plans: Plan[]; freeMonths: number }) {
+type Pkg = { key: string; name: string; percent: number };
+
+export function QuoteBuilder({ schools, items, plans, freeMonths, packages = [] }: { schools: { id: string; name: string; students: number; kind?: string; plan?: string }[]; items: Item[]; plans: Plan[]; freeMonths: number; packages?: Pkg[] }) {
+  const [pkgKey, setPkgKey] = useState("standard");
+  const pkg = packages.find((p) => p.key === pkgKey);
   const [state, action, pending] = useActionState(saveQuote, {});
   const e = state.errors ?? {};
   const [schoolId, setSchoolId] = useState("");
@@ -41,7 +45,7 @@ export function QuoteBuilder({ schools, items, plans, freeMonths }: { schools: {
   };
 
   const totals = computeQuote({
-    items: items.map((i) => ({ ...i, quantity: qty[i.id] ?? 0 })), monthlyPrice: plan ? schoolMonthly(plan, students) : 0, billing, annualFreeMonths: freeMonths,
+    items: items.map((i) => ({ ...i, quantity: qty[i.id] ?? 0 })), monthlyPrice: plan ? withPackage(schoolMonthly(plan, students), pkg?.percent ?? 100) : 0, billing, annualFreeMonths: freeMonths,
     discount: kind ? { kind, value } : null,
   });
 
@@ -49,6 +53,7 @@ export function QuoteBuilder({ schools, items, plans, freeMonths }: { schools: {
     setSchoolId(id);
     const s = schools.find((x) => x.id === id);
     if (s?.students) setStudents(s.students);
+    if (s?.plan && packages.some((p) => p.key === s.plan)) setPkgKey(s.plan);
     retarget(audienceOf(id), s?.students ?? students);
   };
 
@@ -109,6 +114,20 @@ export function QuoteBuilder({ schools, items, plans, freeMonths }: { schools: {
             </div>
           ))}
         </fieldset>
+
+        {packages.length > 0 && (
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium text-ink">Package</legend>
+            <div className="flex flex-wrap gap-4 text-sm">
+              {packages.map((p) => (
+                <label key={p.key} className="flex items-center gap-2">
+                  <input type="radio" name="package" value={p.key} checked={pkgKey === p.key} onChange={() => setPkgKey(p.key)} className="accent-[var(--brand)]" />
+                  {p.name} <span className="text-xs text-muted-foreground">{p.percent}%</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
 
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium text-ink">Billing</legend>

@@ -1,44 +1,109 @@
 /**
- * Basic and Premium plans. The website sells them as "Starter" (Basic) and "Standard" (Premium).
- * Each feature names the lowest plan that includes it; locked features show "Upgrade to Premium".
+ * Packages (Basic, Standard, Premium) and feature switches.
+ *
+ * The code lists the features it implements; the database (packages, features, school_features)
+ * decides which package each feature sits in and which schools have it. Edited in Platform → Pricing
+ * (packages and features) and on each school (single-feature exceptions).
+ * If a feature is off for a school it is hidden everywhere: menu, pages, kiosk, WhatsApp and messages.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type Plan = "basic" | "premium";
-export type Feature = "attendance" | "lessons" | "monthly_reports" | "pickup" | "whatsapp_assistant" | "emergency";
+export type Plan = "basic" | "standard" | "premium";
+export const PLANS: readonly Plan[] = ["basic", "standard", "premium"];
 
+export const FEATURES = [
+  "attendance", "pickup", "whatsapp_assistant", "monthly_reports",
+  "lessons", "emergency", "photo_snap", "class_mode", "missing_child", "wrapup", "absence_chase", "pattern_alerts", "teacher_notes",
+  "wallet", "fees", "briefing",
+] as const;
+export type Feature = (typeof FEATURES)[number];
+
+/** Where each feature sits when the database can't be read (matches the seed in the migration). */
 export const FEATURE_PLAN: Record<Feature, Plan> = {
-  attendance: "basic",
-  lessons: "basic",
-  monthly_reports: "basic",
-  pickup: "basic",
-  whatsapp_assistant: "basic",
-  emergency: "premium",
+  attendance: "basic", pickup: "basic", whatsapp_assistant: "basic", monthly_reports: "basic",
+  lessons: "standard", emergency: "standard", photo_snap: "standard", class_mode: "standard", missing_child: "standard",
+  wrapup: "standard", absence_chase: "standard", pattern_alerts: "standard", teacher_notes: "standard",
+  wallet: "premium", fees: "premium", briefing: "premium",
 };
 
 export const FEATURE_LABEL: Record<Feature, string> = {
-  attendance: "Attendance",
-  lessons: "Teacher lessons",
-  monthly_reports: "Monthly teacher reports",
+  attendance: "Gate tap in and out",
   pickup: "Safe pickup",
   whatsapp_assistant: "WhatsApp assistant",
+  monthly_reports: "Monthly reports",
+  lessons: "Teacher lessons",
   emergency: "Emergency roll call",
+  photo_snap: "Photo at every tap",
+  class_mode: "Class mode",
+  missing_child: "Missing-child alerts",
+  wrapup: "Daily parent wrap-up",
+  absence_chase: "Absence chase",
+  pattern_alerts: "Pattern alerts",
+  teacher_notes: "Teacher notes",
+  wallet: "Cashless wallet",
+  fees: "Fees on WhatsApp",
+  briefing: "Morning briefing",
 };
 
-export const PLAN_LABEL: Record<Plan, string> = { basic: "Basic", premium: "Premium" };
+export const PLAN_LABEL: Record<Plan, string> = { basic: "Basic", standard: "Standard", premium: "Premium" };
 
 export function isPlan(v: unknown): v is Plan {
-  return v === "basic" || v === "premium";
+  return v === "basic" || v === "standard" || v === "premium";
+}
+export function isFeature(v: unknown): v is Feature {
+  return typeof v === "string" && (FEATURES as readonly string[]).includes(v);
 }
 
-export function planAllows(plan: Plan, feature: Feature): boolean {
-  return plan === "premium" || FEATURE_PLAN[feature] === "basic";
+export function planRank(p: Plan): number {
+  return PLANS.indexOf(p);
 }
 
-/** The school's plan. Anything unexpected (or a database not yet updated) counts as Basic. */
+/** Whether a package includes a feature, with the catalogue's package for each feature. */
+export function planAllows(plan: Plan, feature: Feature, featurePlan: Record<Feature, Plan> = FEATURE_PLAN): boolean {
+  return planRank(plan) >= planRank(featurePlan[feature]);
+}
+
+/** What one school can use. */
+export type Access = { plan: Plan; features: Record<Feature, boolean> };
+
+/** A school's features: its package, then its single-feature exceptions on top. */
+export function accessFor(plan: Plan, overrides: Partial<Record<Feature, boolean>> = {}, featurePlan: Record<Feature, Plan> = FEATURE_PLAN): Access {
+  const features = Object.fromEntries(FEATURES.map((f) => [f, overrides[f] ?? planAllows(plan, f, featurePlan)])) as Record<Feature, boolean>;
+  return { plan, features };
+}
+
+export function allows(access: Access, feature: Feature): boolean {
+  return access.features[feature] === true;
+}
+
+/** The lowest package that includes this feature (for "part of TapIn Premium" prompts). */
+export function lowestPlanFor(feature: Feature, featurePlan: Record<Feature, Plan> = FEATURE_PLAN): Plan {
+  return featurePlan[feature];
+}
+
+/** Everything a school can use. Anything unexpected (or a database not yet updated) counts as Standard defaults. */
+export async function getSchoolAccess(db: SupabaseClient, schoolId: string | null): Promise<Access> {
+  if (!schoolId) return accessFor("basic");
+  const { data, error } = await db.rpc("school_access", { p_school: schoolId });
+  if (error || !data) {
+    // Database not updated yet: fall back to the plan column and the built-in catalogue.
+    return accessFor(await getSchoolPlan(db, schoolId));
+  }
+  const raw = data as { plan?: unknown; features?: Record<string, unknown> };
+  const plan = isPlan(raw.plan) ? raw.plan : "standard";
+  const overrides: Partial<Record<Feature, boolean>> = {};
+  for (const f of FEATURES) if (typeof raw.features?.[f] === "boolean") overrides[f] = raw.features[f] as boolean;
+  return accessFor(plan, overrides);
+}
+
+export async function schoolHas(db: SupabaseClient, schoolId: string | null, feature: Feature): Promise<boolean> {
+  return allows(await getSchoolAccess(db, schoolId), feature);
+}
+
+/** The school's package. Anything unexpected counts as Standard (the package every existing school is on). */
 export async function getSchoolPlan(db: SupabaseClient, schoolId: string | null): Promise<Plan> {
   if (!schoolId) return "basic";
   const { data, error } = await db.from("schools").select("plan").eq("id", schoolId).maybeSingle();
-  if (error || !data) return "basic";
-  return isPlan(data.plan) ? data.plan : "basic";
+  if (error || !data) return "standard";
+  return isPlan(data.plan) ? data.plan : "standard";
 }

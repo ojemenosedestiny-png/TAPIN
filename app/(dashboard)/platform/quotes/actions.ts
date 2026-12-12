@@ -7,7 +7,7 @@ import { requireArea } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
 import { fieldErrors, idSchema } from "@/lib/validation";
-import { addDays, computeQuote, quoteNumber, schoolMonthly } from "@/lib/subscriptions";
+import { addDays, computeQuote, quoteNumber, schoolMonthly, withPackage } from "@/lib/subscriptions";
 import type { ActionState } from "@/components/forms/field";
 
 const schema = z.object({
@@ -16,6 +16,7 @@ const schema = z.object({
   plan_id: idSchema,
   students: z.coerce.number().int().min(0).max(1_000_000).optional().default(0),
   billing: z.enum(["monthly", "annual"]),
+  package: z.enum(["basic", "standard", "premium"]).default("standard"),
   discount_kind: z.enum(["", "percent", "fixed"]).optional().transform((v) => (v ? v : null)),
   discount_value: z.union([z.literal(""), z.coerce.number().min(0, "Can't be negative.").max(100_000_000)]).optional().transform((v) => (v === "" || v === undefined ? null : v)),
   discount_note: z.string().trim().max(300).optional().transform((v) => v || null),
@@ -35,16 +36,19 @@ export async function saveQuote(_prev: ActionState, fd: FormData): Promise<Actio
   if (v.discount_kind && v.discount_value === null) return { errors: { discount_value: "Enter the discount, or choose No discount." } };
 
   const db = createAdminClient();
-  const [{ data: plan }, { data: items }, { data: settings }, school] = await Promise.all([
+  const [{ data: plan }, { data: items }, { data: settings }, school, { data: pkg }] = await Promise.all([
     db.from("subscription_plans").select("id, name, monthly_price, active, per_student, min_monthly").eq("id", v.plan_id).maybeSingle(),
     db.from("price_items").select("id, name, unit, unit_price").eq("active", true),
     db.from("platform_settings").select("annual_free_months").eq("id", true).maybeSingle(),
     v.school_id ? db.from("schools").select("id, name").eq("id", v.school_id).maybeSingle().then((r) => r.data) : Promise.resolve(null),
+    db.from("packages").select("name, price_percent").eq("key", v.package).maybeSingle(),
   ]);
   if (!plan || !plan.active) return { errors: { plan_id: "Choose an active plan." } };
   if (plan.per_student && !v.students) return { errors: { _form: "Enter the number of students: this plan is priced per student." } };
   // What the school pays a month: the plan price, or per student × students (with the plan's minimum).
-  const monthly = schoolMonthly(plan, v.students);
+  // ...then the package: Basic, Standard or Premium, a percentage of that.
+  const monthly = withPackage(schoolMonthly(plan, v.students), Number(pkg?.price_percent ?? 100));
+  const planName = pkg?.name ? `${plan.name} · ${pkg.name}` : plan.name;
   const schoolName = school?.name ?? v.school_name ?? "";
   if (schoolName.trim().length < 2) return { errors: { school_name: "Choose a school, or type the school's name." } };
 
@@ -63,7 +67,7 @@ export async function saveQuote(_prev: ActionState, fd: FormData): Promise<Actio
   for (let attempt = 0; attempt < 5 && !id; attempt++) {
     const { count } = await db.from("quotes").select("id", { count: "exact", head: true }).like("number", `Q-${year}-%`);
     const { data, error } = await db.from("quotes").insert({
-      number: quoteNumber(year, (count ?? 0) + 1 + attempt), school_id: school?.id ?? null, school_name: schoolName.trim(), plan_id: plan.id, plan_name: plan.name,
+      number: quoteNumber(year, (count ?? 0) + 1 + attempt), school_id: school?.id ?? null, school_name: schoolName.trim(), plan_id: plan.id, plan_name: planName, package: v.package,
       monthly_price: monthly, billing: v.billing, lines: totals.lines, setup_total: totals.setupTotal,
       discount_kind: v.discount_kind && v.discount_value !== null ? v.discount_kind : null, discount_value: v.discount_kind ? v.discount_value : null,
       discount_note: v.discount_note, discount_amount: totals.discountAmount, first_payment: totals.firstPayment,
@@ -73,7 +77,7 @@ export async function saveQuote(_prev: ActionState, fd: FormData): Promise<Actio
     else if (error?.code !== "23505") return { errors: { _form: "Could not save the quote. Please try again." } };
   }
   if (!id) return { errors: { _form: "Could not number the quote. Please try again." } };
-  await writeAudit({ schoolId: school?.id ?? null, actorId: user.id, action: "quote.create", entity: "quotes", entityId: id, details: { school: schoolName, plan: plan.name, first_payment: totals.firstPayment } });
+  await writeAudit({ schoolId: school?.id ?? null, actorId: user.id, action: "quote.create", entity: "quotes", entityId: id, details: { school: schoolName, plan: planName, first_payment: totals.firstPayment } });
   revalidatePath("/platform/quotes");
   redirect(`/platform/quotes/${id}`);
 }

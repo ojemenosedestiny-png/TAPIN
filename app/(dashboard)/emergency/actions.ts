@@ -6,7 +6,7 @@ import { requireSchoolArea, type SchoolUser } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
 import { idSchema } from "@/lib/validation";
-import { getSchoolPlan, planAllows } from "@/lib/plans";
+import { schoolHas } from "@/lib/plans";
 import { checkPin, hashPin, validPin } from "@/lib/emergency";
 import { activeEmergency, startEmergency } from "@/lib/emergency-server";
 import { processOutbox } from "@/lib/alerts";
@@ -16,7 +16,7 @@ import type { ActionState } from "@/components/forms/field";
 async function premiumUser(): Promise<{ user: SchoolUser; db: ReturnType<typeof createAdminClient> } | { error: string }> {
   const user = await requireSchoolArea("emergency");
   const db = createAdminClient();
-  if (!planAllows(await getSchoolPlan(db, user.schoolId), "emergency")) return { error: "Emergency roll call is part of TapIn Premium." };
+  if (!(await schoolHas(db, user.schoolId, "emergency"))) return { error: "Emergency roll call isn't switched on for your school." };
   return { user, db };
 }
 

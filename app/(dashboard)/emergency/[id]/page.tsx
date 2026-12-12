@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getSchoolPlan, planAllows } from "@/lib/plans";
+import { schoolHas } from "@/lib/plans";
 import { duration, rollCounts, type RollPerson } from "@/lib/emergency";
 import { friendlyTime } from "@/lib/time";
 import { Logo } from "@/components/brand/logo";
@@ -21,7 +21,7 @@ export default async function IncidentReportPage({ params }: { params: Promise<{
   const user = await requireSchoolArea("emergency");
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = createAdminClient();
-  if (!planAllows(await getSchoolPlan(db, user.schoolId), "emergency")) notFound();
+  if (!(await schoolHas(db, user.schoolId, "emergency"))) notFound();
   const [{ data: school }, { data: em }] = await Promise.all([
     db.from("schools").select("name, timezone").eq("id", user.schoolId).single(),
     db.from("emergencies").select("id, kind, reason, started_at, ended_at, broadcast_at, started_by_user, started_device, ended_by_user").eq("id", id).eq("school_id", user.schoolId).maybeSingle(),

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { authenticateKiosk } from "@/lib/kiosk-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkRateLimitShared } from "@/lib/rate-limit-shared";
-import { getSchoolPlan, planAllows } from "@/lib/plans";
+import { schoolHas } from "@/lib/plans";
 import { checkPin } from "@/lib/emergency";
 import { activeEmergency, emergencyCounts, startEmergency } from "@/lib/emergency-server";
 import { writeAudit } from "@/lib/audit";
@@ -11,7 +11,7 @@ import { writeAudit } from "@/lib/audit";
 const noStore = { "Cache-Control": "no-store" };
 
 async function status(db: ReturnType<typeof createAdminClient>, schoolId: string) {
-  const available = planAllows(await getSchoolPlan(db, schoolId), "emergency");
+  const available = await schoolHas(db, schoolId, "emergency");
   const active = available ? await activeEmergency(db, schoolId) : null;
   return { available, active: active ? { ...active, counts: await emergencyCounts(db, active.id) } : null };
 }
@@ -25,14 +25,14 @@ export async function GET(req: NextRequest) {
 
 const startSchema = z.object({ pin: z.string().max(12), kind: z.enum(["real", "drill"]).default("real") });
 
-/** POST /api/emergency { pin, kind } — the kiosk's Emergency button. Premium only, PIN required, few tries. */
+/** POST /api/emergency { pin, kind } — the kiosk's Emergency button. Needs the emergency feature, PIN required, few tries. */
 export async function POST(req: NextRequest) {
   const auth = await authenticateKiosk(req);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { device } = auth;
   const db = createAdminClient();
-  if (!planAllows(await getSchoolPlan(db, device.school.id), "emergency")) {
-    return NextResponse.json({ error: "Emergency roll call is part of TapIn Premium." }, { status: 403 });
+  if (!(await schoolHas(db, device.school.id, "emergency"))) {
+    return NextResponse.json({ error: "Emergency roll call isn't switched on for this school." }, { status: 403 });
   }
   if (!(await checkRateLimitShared(`emergency-pin:${device.id}`, { max: 5, windowMs: 10 * 60_000 })).ok) {
     return NextResponse.json({ error: "Too many wrong PINs. Start the roll call from the dashboard." }, { status: 429 });

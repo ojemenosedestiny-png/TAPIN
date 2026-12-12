@@ -6,7 +6,7 @@ import { requireArea } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
 import { fieldErrors, idSchema } from "@/lib/validation";
-import { nextRenewal, schoolMonthly, type Billing } from "@/lib/subscriptions";
+import { nextRenewal, schoolMonthly, withPackage, type Billing } from "@/lib/subscriptions";
 import type { ActionState } from "@/components/forms/field";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date.");
@@ -96,11 +96,12 @@ export async function moveToCurrentPrice(_prev: ActionState, fd: FormData): Prom
   const plan = sub?.subscription_plans as unknown as { monthly_price: number; per_student: boolean; min_monthly: number } | null;
   if (!sub || !plan) return { errors: { _form: "This school has no subscription." } };
   // A per-student plan: today's number of active students decides the price.
-  const { data: school } = await db.from("schools").select("kind").eq("id", parsed.data.school_id).maybeSingle();
+  const { data: school } = await db.from("schools").select("kind, plan").eq("id", parsed.data.school_id).maybeSingle();
+  const { data: pkg } = await db.from("packages").select("price_percent").eq("key", (school?.plan as string | undefined) ?? "standard").maybeSingle();
   const { count } = plan.per_student
     ? await db.from(school?.kind === "organisation" ? "staff" : "students").select("id", { count: "exact", head: true }).eq("school_id", parsed.data.school_id).eq("status", "active")
     : { count: 0 };
-  const current = schoolMonthly(plan, count ?? 0);
+  const current = withPackage(schoolMonthly(plan, count ?? 0), Number(pkg?.price_percent ?? 100));
   const { error } = await db.from("subscriptions").update({ agreed_monthly_price: current, updated_by: user.id, updated_at: new Date().toISOString() }).eq("school_id", parsed.data.school_id);
   if (error) return { errors: { _form: "Could not save." } };
   await writeAudit({ schoolId: parsed.data.school_id, actorId: user.id, action: "subscription.reprice", entity: "subscriptions", entityId: parsed.data.school_id, details: { from: Number(sub.agreed_monthly_price), to: Number(current) } });

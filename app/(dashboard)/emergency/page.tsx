@@ -3,7 +3,7 @@ import Link from "next/link";
 import { FileText, Siren } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getSchoolPlan, planAllows } from "@/lib/plans";
+import { schoolHas } from "@/lib/plans";
 import { defaultBroadcast, duration, rollCounts, type RollPerson } from "@/lib/emergency";
 import { friendlyTime } from "@/lib/time";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -21,8 +21,7 @@ export const metadata: Metadata = { title: "Emergency" };
 export default async function EmergencyPage() {
   const user = await requireSchoolArea("emergency");
   const db = createAdminClient(); // scoped to the signed-in user's school below
-  const plan = await getSchoolPlan(db, user.schoolId);
-  if (!planAllows(plan, "emergency")) {
+  if (!(await schoolHas(db, user.schoolId, "emergency"))) {
     return (
       <>
         <PageHeader title="Emergency roll call" description="Know who is safe in seconds, not minutes." />

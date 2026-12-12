@@ -3,7 +3,8 @@ import { Building2 } from "lucide-react";
 import { requireArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { EmptyState, PageHeader } from "@/components/dashboard/page-header";
-import { CreateSchoolForm, CreateUserForm, DeleteSchoolButton, DemoHandledButton, EditSchoolDialog } from "./forms";
+import { CreateSchoolForm, CreateUserForm, DeleteSchoolButton, DemoHandledButton, EditSchoolDialog, SchoolFeaturesDialog, type SchoolFeatureRow } from "./forms";
+import { FEATURE_LABEL, FEATURE_PLAN, PLAN_LABEL, accessFor, isFeature, isPlan, type Feature, type Plan } from "@/lib/plans";
 import { formatNgPhone } from "@/lib/phone";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BACKUP_BUCKET, backupIsStale } from "@/lib/backup";
@@ -25,9 +26,24 @@ export default async function PlatformPage() {
     supabase.from("schools").select("id, plan"), // separate, so a database without plans still lists schools
     supabase.from("subscriptions").select("school_id, renews_on, suspended"),
   ]);
+  // The feature catalogue and each school's exceptions (read with the service role: platform page only).
+  const admin = createAdminClient();
+  const [{ data: catalogue }, { data: overrides }] = await Promise.all([
+    admin.from("features").select("key, name, package, status").order("sort"),
+    admin.from("school_features").select("school_id, feature, enabled"),
+  ]);
+  const featureRows = ((catalogue ?? []) as { key: string; name: string; package: string; status: string }[])
+    .filter((f) => isFeature(f.key) && isPlan(f.package)) as { key: Feature; name: string; package: Plan; status: "live" | "coming_soon" }[];
+  const featurePlan = Object.fromEntries(featureRows.map((f) => [f.key, f.package])) as Record<Feature, Plan>;
+  const featuresFor = (schoolId: string, plan: Plan): SchoolFeatureRow[] => {
+    const mine = new Map(((overrides ?? []) as { school_id: string; feature: string; enabled: boolean }[]).filter((o) => o.school_id === schoolId).map((o) => [o.feature, o.enabled]));
+    const access = accessFor(plan, Object.fromEntries(mine) as Partial<Record<Feature, boolean>>, { ...FEATURE_PLAN, ...featurePlan });
+    return featureRows.map((f) => ({ key: f.key, name: f.name || FEATURE_LABEL[f.key], package: f.package, status: f.status, override: mine.has(f.key) ? mine.get(f.key)! : null, on: access.features[f.key] }));
+  };
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
   const subStatus = new Map(((subs ?? []) as { school_id: string; renews_on: string; suspended: boolean }[]).map((x) => [x.school_id, subscriptionStatus(x.renews_on, x.suspended, today)]));
   const planOf = new Map(((plans ?? []) as { id: string; plan: string }[]).map((p) => [p.id, p.plan]));
+  const planOfSchool = (id: string): Plan => { const p = planOf.get(id); return isPlan(p) ? p : "standard"; };
 
   const list = schools ?? [];
   const count = (schoolId: string, role: string) => (users ?? []).filter((u) => u.school_id === schoolId && u.role === role).length;
@@ -61,14 +77,14 @@ export default async function PlatformPage() {
             <tbody>
               {list.map((s) => (
                 <tr key={s.id} className={`border-t border-border ${subStatus.get(s.id) === "overdue" ? "bg-red-50/60" : ""}`}>
-                  <td className="px-4 py-3 font-medium text-ink">{s.name}{s.kind === "organisation" && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-900">Organisation</span>}{planOf.get(s.id) === "premium" && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-amber-900">Premium</span>}
+                  <td className="px-4 py-3 font-medium text-ink">{s.name}{s.kind === "organisation" && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-900">Organisation</span>}{(() => { const p = planOf.get(s.id); return isPlan(p) && <span className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${p === "premium" ? "bg-amber-100 text-amber-900" : p === "basic" ? "bg-muted text-muted-foreground" : "bg-emerald-100 text-emerald-900"}`}>{PLAN_LABEL[p]}</span>; })()}
                     {subStatus.get(s.id) === "overdue" && <Link href="/platform/subscriptions" className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-red-800 hover:underline">Overdue</Link>}
                     {subStatus.get(s.id) === "due" && <Link href="/platform/subscriptions" className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-900 hover:underline">Renews soon</Link>}</td>
                   <td className="px-4 py-3 text-muted-foreground">{s.resumption_time.slice(0, 5)}–{s.closing_time.slice(0, 5)}</td>
                   <td className="px-4 py-3">{count(s.id, "school_admin")}</td>
                   <td className="px-4 py-3">{count(s.id, "teacher")}</td>
                   <td className="px-4 py-3">{deviceCount(s.id)}</td>
-                  <td className="px-4 py-2 text-right"><div className="flex justify-end gap-1"><EditSchoolDialog school={{ ...s, plan: planOf.get(s.id) ?? "basic" }} /><DeleteSchoolButton school={s} /></div></td>
+                  <td className="px-4 py-2 text-right"><div className="flex justify-end gap-1"><SchoolFeaturesDialog school={s} plan={planOfSchool(s.id)} features={featuresFor(s.id, planOfSchool(s.id))} /><EditSchoolDialog school={{ ...s, plan: planOfSchool(s.id) }} /><DeleteSchoolButton school={s} /></div></td>
                 </tr>
               ))}
             </tbody>

@@ -3,7 +3,7 @@ import { requireArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { naira } from "@/lib/pricing";
-import { nextRenewal, renewalAmount, schoolMonthly, subscriptionStatus, type Billing, type SubStatus } from "@/lib/subscriptions";
+import { nextRenewal, renewalAmount, schoolMonthly, subscriptionStatus, withPackage, type Billing, type SubStatus } from "@/lib/subscriptions";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { StatusPill } from "@/components/dashboard/status-pill";
 import { RenewButton, RepriceButton, SubscriptionDialog, SuspendButton, type SubPlan, type SubRow } from "./forms";
@@ -20,12 +20,16 @@ const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en
 export default async function SubscriptionsPage() {
   await requireArea("platform");
   const supabase = await createClient(); // RLS: super admin only
-  const [{ data: schools }, { data: subs }, { data: plans }, { data: settings }] = await Promise.all([
-    supabase.from("schools").select("id, name, kind").order("name"),
+  const [{ data: schools }, { data: subs }, { data: plans }, { data: settings }, { data: packages }] = await Promise.all([
+    supabase.from("schools").select("id, name, kind, plan").order("name"),
     supabase.from("subscriptions").select("school_id, plan_id, agreed_monthly_price, billing, started_on, renews_on, suspended, notes"),
     supabase.from("subscription_plans").select("id, name, monthly_price, active, audience, per_student, min_monthly").order("sort"),
     supabase.from("platform_settings").select("annual_free_months").eq("id", true).maybeSingle(),
+    supabase.from("packages").select("key, price_percent"),
   ]);
+  // Each school's package (Basic, Standard, Premium) is a percentage of its size-band price.
+  const percentOf = new Map(((packages ?? []) as { key: string; price_percent: number | string }[]).map((p) => [p.key, Number(p.price_percent)]));
+  const pctFor = (plan: unknown) => percentOf.get(typeof plan === "string" ? plan : "standard") ?? 100;
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
   const freeMonths = (settings?.annual_free_months as number | undefined) ?? 0;
   const planList: SubPlan[] = (plans ?? []).map((p) => ({ ...p, monthly_price: Number(p.monthly_price), min_monthly: Number(p.min_monthly ?? 0) }));
@@ -76,7 +80,7 @@ export default async function SubscriptionsPage() {
           <tbody>
             {rows.map(({ school, sub, status, plan }) => {
               const size = sizes.get(school.id) ?? 0;
-              const current = plan ? schoolMonthly(plan, size) : 0;
+              const current = plan ? withPackage(schoolMonthly(plan, size), pctFor(school.plan)) : 0;
               const differs = !!sub && !!plan && current !== sub.agreed_monthly_price;
               return (
                 <tr key={school.id} className={`border-t border-border ${status === "overdue" ? "bg-red-50/60" : ""}`}>
@@ -94,7 +98,7 @@ export default async function SubscriptionsPage() {
                       {sub && <RenewButton schoolId={school.id} until={day(nextRenewal(sub.renews_on, sub.billing))} />}
                       {differs && <RepriceButton schoolId={school.id} price={naira(current)} />}
                       {sub && <SuspendButton schoolId={school.id} suspended={sub.suspended} />}
-                      <SubscriptionDialog schoolId={school.id} schoolName={school.name} plans={planList} sub={sub ?? undefined} today={today} size={size} />
+                      <SubscriptionDialog schoolId={school.id} schoolName={school.name} plans={planList} sub={sub ?? undefined} today={today} size={size} percent={pctFor(school.plan)} />
                     </div>
                   </td>
                 </tr>

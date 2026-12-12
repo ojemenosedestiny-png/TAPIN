@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarRange, Download, Presentation, Settings2 } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
+import { requireFeature } from "@/lib/feature-guard";
 import { createClient } from "@/lib/supabase/server";
 import { signPhotos } from "@/lib/photos";
 import { parseRange } from "@/lib/reports";
@@ -28,6 +29,7 @@ const uuid = /^[0-9a-f-]{36}$/i;
 export default async function LessonsPage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
   const user = await requireSchoolArea("lessons");
+  await requireFeature(user.schoolId, "lessons");
   const supabase = await createClient();
   const { data: school } = await supabase.from("schools").select("timezone").eq("id", user.schoolId).single();
   const tz = school?.timezone ?? "Africa/Lagos";

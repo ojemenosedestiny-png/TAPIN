@@ -5,9 +5,9 @@ import { planAllows } from "@/lib/plans";
 describe("plans", () => {
   it("locks Premium features on Basic", () => {
     expect(planAllows("basic", "emergency")).toBe(false);
+    expect(planAllows("standard", "emergency")).toBe(true);
     expect(planAllows("premium", "emergency")).toBe(true);
     expect(planAllows("basic", "pickup")).toBe(true);
-    expect(planAllows("basic", "lessons")).toBe(true);
   });
 });
 

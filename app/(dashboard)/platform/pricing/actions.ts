@@ -116,3 +116,45 @@ export async function saveAnnualDiscount(_prev: ActionState, fd: FormData): Prom
   updateTag(PRICING_TAG); // the public website shows the change straight away
   return { ok: parsed.data.annual_free_months ? `Paying yearly: ${parsed.data.annual_free_months} month${parsed.data.annual_free_months === 1 ? "" : "s"} free.` : "No yearly discount." };
 }
+
+const PACKAGE_KEYS = ["basic", "standard", "premium"] as const;
+const percentSchema = z.coerce.number({ message: "Enter a percentage." }).min(10, "10% to 500%.").max(500, "10% to 500%.");
+
+/**
+ * Packages: each package's price as a percentage of the size-band price, and which package each
+ * feature sits in (and whether it's live or coming soon). Schools follow the change at once.
+ */
+export async function savePackages(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireArea("platform");
+  const db = createAdminClient();
+  const now = new Date().toISOString();
+  const errors: Record<string, string> = {};
+  const percents: Record<string, number> = {};
+  for (const k of PACKAGE_KEYS) {
+    const p = percentSchema.safeParse(fd.get(`pct_${k}`));
+    if (!p.success) errors[`pct_${k}`] = p.error.issues[0]?.message ?? "Invalid.";
+    else percents[k] = p.data;
+  }
+  if (Object.keys(errors).length) return { errors };
+
+  const { data: features } = await db.from("features").select("key, package, status");
+  const changes: { key: string; package: string; status: string }[] = [];
+  for (const f of (features ?? []) as { key: string; package: string; status: string }[]) {
+    const pkg = fd.get(`pkg_${f.key}`);
+    const status = fd.get(`status_${f.key}`);
+    const nextPkg = typeof pkg === "string" && (PACKAGE_KEYS as readonly string[]).includes(pkg) ? pkg : f.package;
+    const nextStatus = status === "live" || status === "coming_soon" ? status : f.status;
+    if (nextPkg !== f.package || nextStatus !== f.status) changes.push({ key: f.key, package: nextPkg, status: nextStatus });
+  }
+
+  const results = await Promise.all([
+    ...PACKAGE_KEYS.map((k) => db.from("packages").update({ price_percent: percents[k], updated_by: user.id, updated_at: now }).eq("key", k)),
+    ...changes.map((c) => db.from("features").update({ package: c.package, status: c.status, updated_by: user.id, updated_at: now }).eq("key", c.key)),
+  ]);
+  if (results.some((r) => r.error)) return { errors: { _form: "Could not save. Please try again." } };
+  await writeAudit({ schoolId: null, actorId: user.id, action: "pricing.packages", entity: "packages", entityId: null, details: { percents, changes } });
+  revalidatePath("/platform/pricing");
+  revalidatePath("/platform");
+  updateTag(PRICING_TAG);
+  return { ok: "Packages saved." };
+}

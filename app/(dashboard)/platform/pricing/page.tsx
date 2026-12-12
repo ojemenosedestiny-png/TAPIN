@@ -5,7 +5,7 @@ import { naira } from "@/lib/pricing";
 import { studentRange } from "@/lib/subscriptions";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { StatusPill } from "@/components/dashboard/status-pill";
-import { AnnualForm, ItemDialog, MoveButtons, PlanDialog, type ItemRow, type PlanRow } from "./forms";
+import { AnnualForm, ItemDialog, MoveButtons, PackagesForm, PlanDialog, type FeatureRow, type ItemRow, type PackageRow, type PlanRow } from "./forms";
 
 export const metadata: Metadata = { title: "Pricing" };
 
@@ -27,11 +27,13 @@ function showValue(field: string, v: string | null): string {
 export default async function PricingPage() {
   await requireArea("platform");
   const supabase = await createClient(); // RLS: super admin only
-  const [{ data: items }, { data: plans }, { data: settings }, { data: history }] = await Promise.all([
+  const [{ data: items }, { data: plans }, { data: settings }, { data: history }, { data: packages }, { data: features }] = await Promise.all([
     supabase.from("price_items").select("id, name, description, unit, unit_price, active").order("sort").order("created_at"),
     supabase.from("subscription_plans").select("id, name, min_students, max_students, monthly_price, features, tier, active, audience, per_student, min_monthly").order("sort").order("created_at"),
     supabase.from("platform_settings").select("annual_free_months").eq("id", true).maybeSingle(),
     supabase.from("price_history").select("id, entity, name, field, old_value, new_value, changed_at, users(name)").order("changed_at", { ascending: false }).limit(40),
+    supabase.from("packages").select("key, name, description, price_percent").order("sort"),
+    supabase.from("features").select("key, name, description, package, status").order("sort"),
   ]);
   const itemList = (items ?? []) as ItemRow[];
   const planList = (plans ?? []) as PlanRow[];
@@ -86,6 +88,14 @@ export default async function PricingPage() {
           ))}
         </ul>
       </section>
+
+      {(packages ?? []).length > 0 && (
+        <section className="motion-rise mt-6 surface rounded-xl p-5" aria-labelledby="packages-h">
+          <h2 id="packages-h" className="text-base font-semibold text-ink">Packages</h2>
+          <p className="mb-4 mt-1 text-sm text-muted-foreground">Basic, Standard and Premium. A school&apos;s monthly price is its size band&apos;s price times its package&apos;s percentage.</p>
+          <PackagesForm packages={((packages ?? []) as PackageRow[]).map((p) => ({ ...p, price_percent: Number(p.price_percent) }))} features={(features ?? []) as FeatureRow[]} />
+        </section>
+      )}
 
       <section className="motion-rise mt-6 surface rounded-xl p-5" aria-labelledby="annual-h">
         <h2 id="annual-h" className="mb-3 text-base font-semibold text-ink">Paying yearly</h2>

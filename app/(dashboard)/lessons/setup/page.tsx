@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
+import { requireFeature } from "@/lib/feature-guard";
 import { createClient } from "@/lib/supabase/server";
 import { formatNgPhone } from "@/lib/phone";
 import { DEFAULT_RULES } from "@/lib/lessons";
@@ -16,7 +17,8 @@ export const metadata: Metadata = { title: "Lesson setup" };
 type Assignment = { id: string; staff_id: string; classes: { name: string } | null; subjects: { name: string } | null };
 
 export default async function LessonSetupPage() {
-  await requireSchoolArea("lessons");
+  const user = await requireSchoolArea("lessons");
+  await requireFeature(user.schoolId, "lessons");
   const supabase = await createClient();
   const [{ data: settings }, { data: subjects }, { data: classes }, { data: staff }, { data: assigned }] = await Promise.all([
     supabase.from("lesson_settings").select("*").maybeSingle(),

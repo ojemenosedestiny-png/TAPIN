@@ -11,8 +11,7 @@ import { logout } from "@/app/(auth)/login/actions";
 import type { OrgKind, Role } from "@/lib/auth/roles";
 import { initials } from "./person-avatar";
 import { navFor } from "./nav";
-import { PremiumBadge } from "./upgrade";
-import { planAllows, type Plan } from "@/lib/plans";
+import type { Feature } from "@/lib/plans";
 
 const ROLE_LABEL: Record<Role, string> = {
   super_admin: "Super admin",
@@ -20,16 +19,17 @@ const ROLE_LABEL: Record<Role, string> = {
   teacher: "Teacher",
 };
 
-export function Sidebar({ role, name, schoolName, kind = "school", plan = "basic" }: { role: Role; name: string; schoolName: string | null; kind?: OrgKind | null; plan?: Plan }) {
+export function Sidebar({ role, name, schoolName, kind = "school", features }: { role: Role; name: string; schoolName: string | null; kind?: OrgKind | null; features?: Record<Feature, boolean> }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const items = navFor(role, kind);
+  // A feature that's switched off for the school is hidden from the menu (TapIn staff see everything).
+  const items = navFor(role, kind).filter((i) => !i.feature || role === "super_admin" || !features || features[i.feature]);
   const roleLabel = role === "school_admin" && kind === "organisation" ? "Admin" : ROLE_LABEL[role];
 
   const nav = (
     <nav aria-label="Main" className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-2">
       <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/80">Menu</p>
-      {items.map(({ href, label, icon: Icon, feature }) => {
+      {items.map(({ href, label, icon: Icon }) => {
         const matches = (h: string) => pathname === h || pathname.startsWith(`${h}/`);
         const active = matches(href) && !items.some((o) => o.href.length > href.length && matches(o.href));
         return (
@@ -50,7 +50,6 @@ export function Sidebar({ role, name, schoolName, kind = "school", plan = "basic
               <Icon className="size-4" />
             </span>
             {label}
-            {feature && role !== "super_admin" && !planAllows(plan, feature) && <PremiumBadge />}
           </Link>
         );
       })}

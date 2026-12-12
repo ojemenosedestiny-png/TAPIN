@@ -3,7 +3,7 @@ import { normaliseNgPhone } from "@/lib/phone";
 import { friendlyTime, localDate } from "@/lib/time";
 import { naira } from "@/lib/pricing";
 import { checkRateLimitShared } from "@/lib/rate-limit-shared";
-import { getSchoolPlan, planAllows } from "@/lib/plans";
+import { schoolHas } from "@/lib/plans";
 import { hashPickupCode, joinNames, newPickupCode } from "@/lib/pickup";
 import { messagingApi, sendWhatsAppText } from "@/lib/termii";
 import {
@@ -266,7 +266,7 @@ export async function answer(db: Db, rawPhone: string, text: string, now = new D
   const [{ guardianIds, parentName, parentFull, kids }, allStaff] = await Promise.all([childrenFor(db, phone), staffFor(db, phone)]);
 
   // Staff (some are parents too): "PIN" gets a new kiosk check-in PIN. A staff member who isn't a parent gets the staff menu.
-  const staffAllowed = await Promise.all([...new Set(allStaff.map((s) => s.schoolId))].map(async (id) => [id, planAllows(await getSchoolPlan(db, id), "whatsapp_assistant")] as const));
+  const staffAllowed = await Promise.all([...new Set(allStaff.map((s) => s.schoolId))].map(async (id) => [id, await schoolHas(db, id, "whatsapp_assistant")] as const));
   const staff = allStaff.filter((s) => staffAllowed.find(([id]) => id === s.schoolId)?.[1]);
   if (staff.length && (isPinRequest(text) || !kids.length)) {
     const schoolId = staff[0]!.schoolId;
@@ -285,8 +285,8 @@ export async function answer(db: Db, rawPhone: string, text: string, now = new D
   if (!(await checkRateLimitShared(`wa-parent:${phone}`, { max: 20, windowMs: 60 * 60_000 })).ok) {
     return { reply: null, command: "limited", schoolId, guardianId };
   }
-  // The assistant follows each school's plan (Basic includes it today; the switch is ready if that changes).
-  const allowed = await Promise.all([...new Set(kids.map((k) => k.schoolId))].map(async (id) => [id, planAllows(await getSchoolPlan(db, id), "whatsapp_assistant")] as const));
+  // The assistant follows each school's feature switches.
+  const allowed = await Promise.all([...new Set(kids.map((k) => k.schoolId))].map(async (id) => [id, await schoolHas(db, id, "whatsapp_assistant")] as const));
   const mine = kids.filter((k) => allowed.find(([id]) => id === k.schoolId)?.[1]);
   if (!mine.length) return { reply: null, command: "unknown", schoolId, guardianId };
   const done = (reply: string, command: Command | "unknown") => ({ reply: reply.slice(0, 1500), command, schoolId, guardianId });

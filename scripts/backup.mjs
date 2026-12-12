@@ -21,10 +21,10 @@ const TABLES = ["schools", "users", "classes", "students", "guardians", "student
   "teacher_assignments", "lessons", "pickup_people", "pickup_people_students", "pickup_codes", "pickup_code_students", "pickup_events", "handovers",
   "emergency_settings", "emergencies", "emergency_people", "whatsapp_messages",
   "price_items", "subscription_plans", "subscriptions", "quotes", "price_history",
-  "wallets", "ledger_transactions", "ledger_entries"];
+  "packages", "features", "school_features", "wallets", "ledger_transactions", "ledger_entries"];
 // Columns the database calculates itself, and tables whose row may already exist in the target.
 const SKIP_COLUMNS = { lessons: ["duration_minutes"] };
-const UPSERT = { alert_settings: "school_id", lesson_settings: "school_id", emergency_settings: "school_id", platform_settings: "id" };
+const UPSERT = { alert_settings: "school_id", lesson_settings: "school_id", emergency_settings: "school_id", platform_settings: "id", packages: "key", features: "key" };
 // Identity columns that must be inserted with their original values.
 const IDENTITY = new Set(["tap_events", "notifications", "audit_logs", "price_history"]);
 // Wallet ledger tables: the server can't write them directly; they go through restore_ledger_rows.

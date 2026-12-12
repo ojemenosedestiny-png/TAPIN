@@ -53,6 +53,15 @@ export function schoolMonthly(p: PlanPrice, students: number): number {
   return round2(Math.max(price * n, Number(p.min_monthly ?? 0)));
 }
 
+/**
+ * A package's price: the size-band price times the package's percentage (Standard is 100%),
+ * rounded to the nearest ₦500 so quotes show clean figures.
+ */
+export function withPackage(monthly: number, percent: number): number {
+  if (!Number.isFinite(percent) || percent <= 0 || percent === 100) return round2(monthly);
+  return Math.round((monthly * percent) / 100 / 500) * 500;
+}
+
 export function planForStudents<P extends { min_students: number; max_students: number | null; active: boolean; sort: number }>(plans: P[], students: number): P | null {
   return [...plans].filter((p) => p.active).sort((a, b) => a.sort - b.sort)
     .find((p) => students >= p.min_students && (p.max_students === null || students <= p.max_students)) ?? null;

@@ -56,6 +56,9 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "subscriptions", order: "school_id" },
   { name: "quotes", order: "id" },
   { name: "price_history", order: "id" },
+  { name: "packages", order: "key" },
+  { name: "features", order: "key" },
+  { name: "school_features", order: "school_id" },
   // Money: kept in full, always. Restored through restore_ledger_rows (the server can't write them directly).
   { name: "wallets", order: "id" },
   { name: "ledger_transactions", order: "id" },
@@ -72,7 +75,7 @@ export function recentSince(t: BackupTable, now = new Date()): string | null {
 /** Columns the database calculates itself: left out when restoring. */
 export const RESTORE_SKIP_COLUMNS: Record<string, string[]> = { lessons: ["duration_minutes"] };
 /** Single-row-per-key tables that may already exist in the target (made by triggers or migrations): upserted. */
-export const RESTORE_UPSERT: Record<string, string> = { alert_settings: "school_id", lesson_settings: "school_id", emergency_settings: "school_id", platform_settings: "id" };
+export const RESTORE_UPSERT: Record<string, string> = { alert_settings: "school_id", lesson_settings: "school_id", emergency_settings: "school_id", platform_settings: "id", packages: "key", features: "key" };
 
 export const BACKUP_BUCKET = "backups";
 export const KEEP_BACKUPS = 14;

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
+import { requireFeature } from "@/lib/feature-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { localDate } from "@/lib/time";
 import { monthOf, parseMonth } from "@/lib/teacher-report";
@@ -18,6 +19,7 @@ export const metadata: Metadata = { title: "Monthly teacher report" };
 export default async function MonthlyTeacherReportPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const sp = await searchParams;
   const user = await requireSchoolArea("lessons");
+  await requireFeature(user.schoolId, "lessons");
   // Service role, scoped to the signed-in admin's own school.
   const db = createAdminClient();
   const [{ data: school }, { data: settings }] = await Promise.all([

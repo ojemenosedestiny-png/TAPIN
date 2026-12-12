@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ShieldCheck, ShieldX } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
+import { requireFeature } from "@/lib/feature-guard";
 import { createClient } from "@/lib/supabase/server";
 import { signPhotos } from "@/lib/photos";
 import { formatNgPhone } from "@/lib/phone";
@@ -27,6 +28,7 @@ type Event = { id: string; kind: string; student_id: string | null; picker_name:
 export default async function PickupPage({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
   const sp = await searchParams;
   const user = await requireSchoolArea("pickup");
+  await requireFeature(user.schoolId, "pickup");
   const supabase = await createClient();
   const { data: school } = await supabase.from("schools").select("timezone").eq("id", user.schoolId).single();
   const tz = school?.timezone ?? "Africa/Lagos";

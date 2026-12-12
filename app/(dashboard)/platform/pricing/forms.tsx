@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FormError, SelectField, useActionFeedback } from "@/components/forms/field";
 import { Label } from "@/components/ui/label";
-import { moveRow, saveAnnualDiscount, saveItem, savePlan } from "./actions";
+import { moveRow, saveAnnualDiscount, saveItem, savePackages, savePlan } from "./actions";
+import type { Plan } from "@/lib/plans";
 
 export type ItemRow = { id: string; name: string; description: string | null; unit: string; unit_price: number; active: boolean };
 export type PlanRow = { id: string; name: string; min_students: number; max_students: number | null; monthly_price: number; features: string[]; tier: "basic" | "premium"; active: boolean; audience?: "school" | "organisation"; per_student?: boolean; min_monthly?: number };
@@ -125,6 +126,58 @@ export function AnnualForm({ months }: { months: number }) {
       <Field name="annual_free_months" label="Free months when paying a year up front" type="number" min={0} max={6} defaultValue={months}
         error={state.errors?.annual_free_months} className="w-80" hint="0 = no yearly discount. 2 = pay 10 months for 12." />
       <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
+    </form>
+  );
+}
+
+export type PackageRow = { key: Plan; name: string; description: string | null; price_percent: number };
+export type FeatureRow = { key: string; name: string; description: string | null; package: Plan; status: "live" | "coming_soon" };
+
+/** Package prices (a percentage of the size-band price) and which package each feature sits in. */
+export function PackagesForm({ packages, features }: { packages: PackageRow[]; features: FeatureRow[] }) {
+  const [state, action, pending] = useActionState(savePackages, {});
+  useActionFeedback(state);
+  const e = state.errors ?? {};
+  return (
+    <form action={action} className="space-y-5" noValidate>
+      <FormError state={state} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {packages.map((p) => (
+          <div key={p.key} className="rounded-xl border border-border p-4">
+            <p className="font-semibold text-ink">{p.name}</p>
+            {p.description && <p className="mt-1 text-xs text-muted-foreground">{p.description}</p>}
+            <Field name={`pct_${p.key}`} label="Price, % of the size-band price" type="number" min={10} max={500} step="0.01"
+              defaultValue={p.price_percent} error={e[`pct_${p.key}`]} className="mt-3" />
+          </div>
+        ))}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-muted-foreground">
+            <tr><th className="py-2 pr-3 font-medium">Feature</th><th className="py-2 pr-3 font-medium">Package</th><th className="py-2 font-medium">Status</th></tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {features.map((f) => (
+              <tr key={f.key}>
+                <td className="py-2 pr-3"><span className="font-medium text-ink">{f.name}</span>{f.description && <span className="block text-xs text-muted-foreground">{f.description}</span>}</td>
+                <td className="py-2 pr-3">
+                  <select name={`pkg_${f.key}`} defaultValue={f.package} aria-label={`Package for ${f.name}`} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+                    {packages.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+                  </select>
+                </td>
+                <td className="py-2">
+                  <select name={`status_${f.key}`} defaultValue={f.status} aria-label={`Status of ${f.name}`} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+                    <option value="live">Live</option>
+                    <option value="coming_soon">Coming soon</option>
+                  </select>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted-foreground">A school gets every feature in its package and the packages below it. Moving a feature changes it for every school on that package straight away; existing schools keep the monthly price they agreed.</p>
+      <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save packages"}</Button>
     </form>
   );
 }

@@ -5,13 +5,13 @@ import { Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FormError, SelectField, useActionFeedback } from "@/components/forms/field";
-import { nextRenewal, schoolMonthly, type Billing } from "@/lib/subscriptions";
+import { nextRenewal, schoolMonthly, withPackage, type Billing } from "@/lib/subscriptions";
 import { moveToCurrentPrice, renewSubscription, saveSubscription, toggleSuspend } from "./actions";
 
 export type SubPlan = { id: string; name: string; monthly_price: number; active: boolean; audience?: string; per_student?: boolean; min_monthly?: number };
 export type SubRow = { school_id: string; plan_id: string; agreed_monthly_price: number; billing: Billing; started_on: string; renews_on: string; notes: string | null };
 
-export function SubscriptionDialog({ schoolId, schoolName, plans, sub, today, size = 0 }: { schoolId: string; schoolName: string; plans: SubPlan[]; sub?: SubRow; today: string; size?: number }) {
+export function SubscriptionDialog({ schoolId, schoolName, plans, sub, today, size = 0, percent = 100 }: { schoolId: string; schoolName: string; plans: SubPlan[]; sub?: SubRow; today: string; size?: number; percent?: number }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(saveSubscription, {});
   useActionFeedback(state, () => setOpen(false));
@@ -19,7 +19,7 @@ export function SubscriptionDialog({ schoolId, schoolName, plans, sub, today, si
   const choosable = plans.filter((p) => p.active || p.id === sub?.plan_id);
   const [planId, setPlanId] = useState(sub?.plan_id ?? choosable[0]?.id ?? "");
   /** What this school would pay on a plan: the plan price, or per student × its students (with the minimum). */
-  const priceOn = (p?: SubPlan) => (p ? String(schoolMonthly(p, size)) : "");
+  const priceOn = (p?: SubPlan) => (p ? String(withPackage(schoolMonthly(p, size), percent)) : "");
   const [price, setPrice] = useState<string>(sub ? String(sub.agreed_monthly_price) : priceOn(choosable[0]));
   const [billing, setBilling] = useState<Billing>(sub?.billing ?? "monthly");
   const [start, setStart] = useState(sub?.started_on ?? today);
