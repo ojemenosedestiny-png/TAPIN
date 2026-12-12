@@ -60,12 +60,13 @@ describe.skipIf(!enabled)("emergency roll call", () => {
   });
 
   it("is locked on Basic", async () => {
+    await db.from("schools").update({ plan: "basic" }).eq("id", ids.school);
     expect((await json(EM_GET(req("/api/emergency")))).body).toEqual({ available: false, active: null });
     expect((await json(EM_POST(req("/api/emergency", { pin: "4821" })))).status).toBe(403);
   });
 
-  it("on Premium, a wrong PIN is refused and the right one starts the roll call", async () => {
-    await db.from("schools").update({ plan: "premium" }).eq("id", ids.school);
+  it("on Standard, a wrong PIN is refused and the right one starts the roll call", async () => {
+    await db.from("schools").update({ plan: "standard" }).eq("id", ids.school);
     expect((await json(EM_POST(req("/api/emergency", { pin: "0000" })))).status).toBe(401);
     const r = await json(EM_POST(req("/api/emergency", { pin: "4821", kind: "drill" })));
     expect(r.status).toBe(200);
