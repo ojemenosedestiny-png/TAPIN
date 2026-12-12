@@ -56,6 +56,10 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "subscriptions", order: "school_id" },
   { name: "quotes", order: "id" },
   { name: "price_history", order: "id" },
+  // Money: kept in full, always. Restored through restore_ledger_rows (the server can't write them directly).
+  { name: "wallets", order: "id" },
+  { name: "ledger_transactions", order: "id" },
+  { name: "ledger_entries", order: "id" },
 ];
 
 /** The cut-off for a "recent only" table: a date (YYYY-MM-DD) for date columns, otherwise a timestamp. */

@@ -20,12 +20,15 @@ const TABLES = ["schools", "users", "classes", "students", "guardians", "student
   "platform_settings", "demo_requests", "orders", "invoices", "school_orders", "invoice_payments", "parent_payments", "early_releases", "early_pickup_requests", "subjects", "lesson_settings",
   "teacher_assignments", "lessons", "pickup_people", "pickup_people_students", "pickup_codes", "pickup_code_students", "pickup_events", "handovers",
   "emergency_settings", "emergencies", "emergency_people", "whatsapp_messages",
-  "price_items", "subscription_plans", "subscriptions", "quotes", "price_history"];
+  "price_items", "subscription_plans", "subscriptions", "quotes", "price_history",
+  "wallets", "ledger_transactions", "ledger_entries"];
 // Columns the database calculates itself, and tables whose row may already exist in the target.
 const SKIP_COLUMNS = { lessons: ["duration_minutes"] };
 const UPSERT = { alert_settings: "school_id", lesson_settings: "school_id", emergency_settings: "school_id", platform_settings: "id" };
 // Identity columns that must be inserted with their original values.
 const IDENTITY = new Set(["tap_events", "notifications", "audit_logs", "price_history"]);
+// Wallet ledger tables: the server can't write them directly; they go through restore_ledger_rows.
+const LEDGER = new Set(["wallets", "ledger_transactions", "ledger_entries"]);
 
 const [cmd, arg1, arg2] = process.argv.slice(2);
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -119,7 +122,8 @@ if (cmd === "list") {
       const chunk = rows.slice(i, i + 500);
       // New schools get default settings from triggers; the backup's own settings replace them.
       const q = UPSERT[name] ? db.from(name).upsert(chunk, { onConflict: UPSERT[name] }) : db.from(name).insert(chunk);
-      const { error } = IDENTITY.has(name) ? await db.rpc("restore_identity_rows", { p_table: name, p_rows: chunk }) : await q;
+      const { error } = LEDGER.has(name) ? await db.rpc("restore_ledger_rows", { p_table: name, p_rows: chunk })
+        : IDENTITY.has(name) ? await db.rpc("restore_identity_rows", { p_table: name, p_rows: chunk }) : await q;
       if (error) { console.error(`${name}: ${error.message}`); process.exit(1); }
     }
     console.log(`restored ${name.padEnd(18)} ${rows.length}`);
@@ -131,6 +135,11 @@ if (cmd === "list") {
       console.log(`relinked ${"logins to staff".padEnd(18)} ${staffLinks.length}`);
     }
   }
+  const { data: books, error: auditError } = await db.rpc("ledger_audit", { p_school: null });
+  if (auditError) console.error(`wallet check: ${auditError.message}`);
+  else if (Number(books.ledger_sum_kobo) || Number(books.unbalanced) || Number(books.wallet_mismatches)) {
+    console.error(`WALLET BOOKS DO NOT ADD UP after restore: ${JSON.stringify(books)}`); process.exit(1);
+  } else console.log(`wallet books check out (${books.wallets} wallets)`);
   console.log("The school portal key is not in backups: paste it again in Settings → School portal.");
   console.log("Done. Everyone must now use \"Forgot password?\" to set a password. Photos are not part of the backup.");
 } else {
