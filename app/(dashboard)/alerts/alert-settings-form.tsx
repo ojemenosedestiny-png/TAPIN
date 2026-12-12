@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Field, FormError, useActionFeedback } from "@/components/forms/field";
 import { renderTemplate, SAMPLE_VARS, smsPages, unknownFields, TEMPLATE_FIELDS, type AlertSettings } from "@/lib/alert-rules";
 import { cn } from "@/lib/utils";
+import { effectiveTermStart, PATTERN_FIELDS, patternPreview } from "@/lib/pattern-alerts";
 import { saveAlertSettings } from "./actions";
 
 const TYPES = [
@@ -35,7 +36,7 @@ const CHASE = {
   to: "All linked guardians · no reply by the call time goes to the office",
 } as const;
 
-export function AlertSettingsForm({ settings, schoolName, features }: { settings: AlertSettings; schoolName: string; features: { chase: boolean; wrapup: boolean; missing: boolean } }) {
+export function AlertSettingsForm({ settings, schoolName, features, today }: { settings: AlertSettings; schoolName: string; features: { chase: boolean; wrapup: boolean; missing: boolean; pattern: boolean }; today: string }) {
   const [state, action, pending] = useActionState(saveAlertSettings, {});
   useActionFeedback(state);
   const e = state.errors ?? {};
@@ -50,6 +51,8 @@ export function AlertSettingsForm({ settings, schoolName, features }: { settings
   const [summary, setSummary] = useState(settings.summary_mode);
   const [parentTemplate, setParentTemplate] = useState(settings.missing_parent_template);
   const [tellParents, setTellParents] = useState(settings.missing_parent_enabled);
+  const [patternTemplate, setPatternTemplate] = useState(settings.pattern_template);
+  const termFrom = effectiveTermStart(settings.term_start, today);
 
   return (
     <form action={action} className="space-y-6" noValidate>
@@ -178,9 +181,62 @@ export function AlertSettingsForm({ settings, schoolName, features }: { settings
         </fieldset>
       )}
 
+      {features.pattern && (
+        <fieldset className="surface rounded-xl p-5 shadow-sm">
+          <legend className="font-semibold text-ink">Pattern alerts</legend>
+          <p className="text-sm text-muted-foreground">
+            Every morning at 6:00 we look back over the school days so far. When a child matches a pattern, their parents get one calm message and the class teacher sees a note on Alerts. Each pattern is sent at most once a week per child (low attendance once a term).
+          </p>
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-xl">
+            <Field name="term_start" label="This term started on" type="date" defaultValue={termFrom} max={today} error={e.term_start}
+              hint={`Counting attendance from ${new Date(`${termFrom}T12:00:00Z`).toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}`} />
+          </div>
+          <div className="mt-4 divide-y divide-border rounded-lg border border-border">
+            <PatternRow name="pattern_late" on={settings.pattern_late_enabled} title="Late on the same weekday"
+              field={<Field name="pattern_late_count" label="Times in a row" type="number" min={2} max={6} inputMode="numeric" defaultValue={settings.pattern_late_count} error={e.pattern_late_count} />} />
+            <PatternRow name="pattern_subject" on={settings.pattern_subject_enabled} title="Missed the same subject in a week" note="In school but didn't tap the class reader for that lesson. Classes with a reader only."
+              field={<Field name="pattern_subject_count" label="Lessons missed" type="number" min={2} max={5} inputMode="numeric" defaultValue={settings.pattern_subject_count} error={e.pattern_subject_count} />} />
+            <PatternRow name="pattern_attendance" on={settings.pattern_attendance_enabled} title="Attendance this term below" note="Excused absences don't count against the child. Starts after 10 school days."
+              field={<Field name="pattern_attendance_percent" label="Percent" type="number" min={50} max={99} inputMode="numeric" defaultValue={settings.pattern_attendance_percent} error={e.pattern_attendance_percent} />} />
+            <PatternRow name="pattern_spend" on={settings.pattern_spend_enabled} title="Tuck-shop spending dropped" note="Last 5 school days against the 4 weeks before, or stopped buying meals. Wallet schools only."
+              field={<Field name="pattern_spend_drop" label="Drop of at least (%)" type="number" min={30} max={100} inputMode="numeric" defaultValue={settings.pattern_spend_drop} error={e.pattern_spend_drop} />} />
+          </div>
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="pattern_template">Message to parents</Label>
+              <textarea id="pattern_template" name="pattern_template" rows={3} value={patternTemplate} maxLength={480} onChange={(ev) => setPatternTemplate(ev.target.value)}
+                aria-invalid={!!e.pattern_template}
+                className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50" />
+              {e.pattern_template && <p className="text-sm text-red-700">{e.pattern_template}</p>}
+              <p className="text-xs text-muted-foreground">Fields: {PATTERN_FIELDS.map((f) => `{${f}}`).join(" ")}. {"{detail}"} is what we noticed.</p>
+            </div>
+            <div>
+              <p className="mb-1.5 text-sm font-medium text-ink">Preview</p>
+              <div className="rounded-2xl rounded-tl-sm bg-muted px-4 py-3 text-sm text-ink">{patternPreview(patternTemplate, schoolName)}</div>
+            </div>
+          </div>
+        </fieldset>
+      )}
+
       <div className="flex justify-end">
         <Button type="submit" disabled={pending} className="h-11 px-6">{pending ? "Saving…" : "Save alert settings"}</Button>
       </div>
     </form>
+  );
+}
+
+function PatternRow({ name, on, title, note, field }: { name: string; on: boolean; title: string; note?: string; field: ReactNode }) {
+  const [enabled, setEnabled] = useState(on);
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-4 p-4">
+      <div className="min-w-0 flex-1 basis-64">
+        <div className="flex items-center gap-3">
+          <Switch name={`${name}_enabled`} defaultChecked={on} label={title} onChange={setEnabled} />
+          <span className="font-medium text-ink">{title}</span>
+        </div>
+        {note && <p className="mt-1 text-sm text-muted-foreground">{note}</p>}
+      </div>
+      <div className={cn("w-44", !enabled && "opacity-60")}>{field}</div>
+    </div>
   );
 }

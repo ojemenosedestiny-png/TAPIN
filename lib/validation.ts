@@ -167,6 +167,21 @@ export const missingSettingsSchema = z.object({
   missing_parent_template: template,
 });
 
+/** Pattern alerts (only for schools whose package has them). An empty term start means "use the guess". */
+export const patternSettingsSchema = z.object({
+  term_start: z.preprocess((v) => (v === "" || v == null ? null : v),
+    z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date.").refine((d) => !Number.isNaN(Date.parse(d)), "Pick a date.").nullable()),
+  pattern_late_enabled: checkbox,
+  pattern_late_count: z.coerce.number().int().min(2, "At least 2.").max(6, "At most 6."),
+  pattern_subject_enabled: checkbox,
+  pattern_subject_count: z.coerce.number().int().min(2, "At least 2.").max(5, "At most 5."),
+  pattern_attendance_enabled: checkbox,
+  pattern_attendance_percent: z.coerce.number().int().min(50, "At least 50%.").max(99, "At most 99%."),
+  pattern_spend_enabled: checkbox,
+  pattern_spend_drop: z.coerce.number().int().min(30, "At least 30%.").max(100, "At most 100%."),
+  pattern_template: template,
+});
+
 export const schoolDaySchema = z
   .object({
     resumption_time: hm,

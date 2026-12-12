@@ -46,6 +46,16 @@ export type AlertSettings = {
   missing_parent_enabled: boolean;
   missing_parent_minutes: number;
   missing_parent_template: string;
+  term_start: string | null;
+  pattern_late_enabled: boolean;
+  pattern_late_count: number;
+  pattern_subject_enabled: boolean;
+  pattern_subject_count: number;
+  pattern_attendance_enabled: boolean;
+  pattern_attendance_percent: number;
+  pattern_spend_enabled: boolean;
+  pattern_spend_drop: number;
+  pattern_template: string;
 };
 
 /** Same rules as the SQL render_template(): unknown {fields} are left as typed. */

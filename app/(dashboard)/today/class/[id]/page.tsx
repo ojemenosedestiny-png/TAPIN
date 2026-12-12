@@ -47,7 +47,7 @@ export default async function ClassTodayPage({ params }: { params: Promise<{ id:
     return d.toISOString().slice(0, 10);
   });
 
-  const [{ data: days, error }, { data: students }, { data: teacher }, { data: releases }, { data: chase }, { data: classTaps }, { data: missing }] = await Promise.all([
+  const [{ data: days, error }, { data: students }, { data: teacher }, { data: releases }, { data: chase }, { data: classTaps }, { data: missing }, { data: patterns }] = await Promise.all([
     supabase.rpc("attendance_days", { p_from: week[0], p_to: today, p_class: id }),
     supabase.from("student_overview").select("id, full_name, admission_no, photo_url").eq("class_id", id).eq("status", "active").order("last_name").order("first_name"),
     cls.class_teacher_id ? supabase.from("users").select("name").eq("id", cls.class_teacher_id).maybeSingle() : Promise.resolve({ data: null }),
@@ -55,6 +55,9 @@ export default async function ClassTodayPage({ params }: { params: Promise<{ id:
     supabase.from("absence_replies").select("student_id, status, reason, note").eq("date", today),
     supabase.from("class_taps").select("student_id, tapped_at").eq("class_id", id).eq("date", today).order("tapped_at"),
     supabase.from("missing_alerts").select("id, student_id").eq("class_id", id).eq("date", today).eq("status", "open"),
+    // Pattern alerts from the last two weeks (the parents were told; this is the teacher's note).
+    supabase.from("pattern_alerts").select("id, student_id, detail, created_at").eq("class_id", id)
+      .gte("created_at", new Date(Date.parse(`${today}T00:00:00Z`) - 14 * 86_400_000).toISOString()).order("created_at", { ascending: false }).limit(20),
   ]);
   // The class reader: first tap in class today, and children in at the gate but not in class.
   const firstClassTap = new Map<string, string>();
@@ -70,6 +73,7 @@ export default async function ClassTodayPage({ params }: { params: Promise<{ id:
     if (!byStudent.has(d.student_id)) byStudent.set(d.student_id, new Map());
     byStudent.get(d.student_id)!.set(d.date, d);
   }
+  const nameOf = new Map((students ?? []).map((s) => [s.id, s.full_name]));
   const photos = await signPhotos(supabase, (students ?? []).map((s) => s.photo_url));
   const rows = (students ?? []).map((s) => ({ ...s, today: byStudent.get(s.id)?.get(today) ?? null, week: byStudent.get(s.id) ?? new Map<string, Day>() }));
   // Who needs attention first: absent, then not in yet, late, present, excused.
@@ -200,6 +204,23 @@ export default async function ClassTodayPage({ params }: { params: Promise<{ id:
         )}
       </section>
       <p className="mt-3 text-xs text-muted-foreground">Week attendance {formatRate(attendanceRate(weekTotals))}. Excused days don&apos;t count against a student.</p>
+
+      {(patterns ?? []).length > 0 && (
+        <section className="mt-6 surface rounded-xl px-5 py-4" aria-labelledby="patterns">
+          <h2 id="patterns" className="text-base font-semibold text-ink">Patterns noticed</h2>
+          <p className="text-sm text-muted-foreground">From the last two weeks. The parents were sent a message asking if everything is all right.</p>
+          <ul className="mt-3 divide-y divide-border text-sm">
+            {(patterns ?? []).map((p) => (
+              <li key={p.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2.5">
+                <span className="min-w-0 text-ink">
+                  <Link href={`/students?student=${p.student_id}`} className="font-medium hover:text-brand">{nameOf.get(p.student_id) ?? "A student"}</Link> {p.detail}
+                </span>
+                <span className="text-xs tabular-nums text-muted-foreground">{new Date(p.created_at).toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short", timeZone: tz })}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }

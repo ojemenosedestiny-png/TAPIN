@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlertTriangle, Bell, CreditCard, Eye, MessageSquare, PhoneCall, Smartphone, WifiOff } from "lucide-react";
+import { AlertTriangle, Bell, CreditCard, Eye, MessageSquare, PhoneCall, Smartphone, TrendingDown, WifiOff } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/dashboard/page-header";
 import { StatusPill, type PillTone } from "@/components/dashboard/status-pill";
 import { cn } from "@/lib/utils";
 import { AlertSettingsForm } from "./alert-settings-form";
+import { localDate } from "@/lib/time";
 import { MarkAllReadButton, RetryButton, SendNowButton } from "./action-buttons";
 import { TestPanel } from "./test-panel";
 import { WhatsAppAssistantSection } from "./whatsapp-assistant";
@@ -21,7 +22,7 @@ export const metadata: Metadata = { title: "Alerts" };
 const STATUS: Record<string, [PillTone, string]> = {
   queued: ["slate", "Queued"], sending: ["teal", "Sending"], sent: ["green", "Sent"], failed: ["red", "Failed"], skipped: ["amber", "Skipped"],
 };
-const KIND_ICON = { unknown_card: CreditCard, no_card: CreditCard, device_offline: WifiOff, late_arrival: Bell, sms_failed: MessageSquare, allowance: AlertTriangle, attendance_watch: Eye, absence_chase: PhoneCall, missing_child: AlertTriangle } as const;
+const KIND_ICON = { unknown_card: CreditCard, no_card: CreditCard, device_offline: WifiOff, late_arrival: Bell, sms_failed: MessageSquare, allowance: AlertTriangle, attendance_watch: Eye, absence_chase: PhoneCall, missing_child: AlertTriangle, pattern: TrendingDown } as const;
 const FILTERS = ["all", "failed", "queued", "sent", "skipped"] as const;
 
 export default async function AlertsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
@@ -56,9 +57,9 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
   const unread = (notes ?? []).filter((n) => !n.read_at).length;
   const tz = school.timezone;
   const org = user.schoolKind === "organisation"; // staff only: no parent messages
-  const [chaseOn, wrapupOn, missingOn] = await Promise.all(
-    (["absence_chase", "wrapup", "missing_child"] as const).map((f) => schoolHas(createAdminClient(), user.schoolId, f)));
-  const features = { chase: chaseOn!, wrapup: wrapupOn!, missing: missingOn! };
+  const [chaseOn, wrapupOn, missingOn, patternOn] = await Promise.all(
+    (["absence_chase", "wrapup", "missing_child", "pattern_alerts"] as const).map((f) => schoolHas(createAdminClient(), user.schoolId, f)));
+  const features = { chase: chaseOn!, wrapup: wrapupOn!, missing: missingOn!, pattern: patternOn! };
   const when =(iso: string) => new Date(iso).toLocaleString("en-NG", { timeZone: tz, dateStyle: "medium", timeStyle: "short" });
 
   return (
@@ -153,7 +154,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
 
       <section className="mb-10" aria-labelledby="settings">
         <h2 id="settings" className="mb-3 text-lg font-semibold text-ink">Alert settings</h2>
-        <AlertSettingsForm settings={settings as AlertSettings} schoolName={school.name} features={features} />
+        <AlertSettingsForm settings={settings as AlertSettings} schoolName={school.name} features={features} today={localDate(new Date(), tz)} />
       </section>
 
       {/* SMS log */}
