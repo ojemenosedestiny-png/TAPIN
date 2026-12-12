@@ -1,5 +1,5 @@
 import {
-  Banknote, Bell, BookOpen, History, ListChecks, LifeBuoy, Nfc, Wallet, CalendarCheck, CreditCard, FileBarChart, GraduationCap, Settings, Smartphone, Users, Building2, Presentation, UserRound, ShieldCheck, Siren, Tag, FileText, Repeat, ShoppingCart, Activity, Store,
+  Banknote, Bell, BookOpen, History, ListChecks, LifeBuoy, Nfc, Wallet, CalendarCheck, CreditCard, FileBarChart, GraduationCap, Settings, Smartphone, Users, Building2, Presentation, UserRound, ShieldCheck, Siren, Tag, FileText, Repeat, ShoppingCart, Activity, Store, MessageSquareQuote,
   type LucideIcon,
 } from "lucide-react";
 import { canAccessAs, type Area, type OrgKind, type Role } from "@/lib/auth/roles";
@@ -29,6 +29,7 @@ const ITEMS: NavItem[] = [
   { area: "devices", label: "Devices", href: "/devices", icon: Smartphone },
   { area: "orders", label: "Order cards and kiosks", href: "/orders", icon: ShoppingCart },
   { area: "alerts", label: "Alerts", href: "/alerts", icon: Bell },
+  { area: "notes", label: "Teacher notes", href: "/notes", icon: MessageSquareQuote, feature: "teacher_notes" },
   { area: "reports", label: "Reports", href: "/reports", icon: FileBarChart },
   { area: "my-report", label: "My report", href: "/my-report", icon: UserRound },
   { area: "settings", label: "Settings", href: "/settings", icon: Settings },

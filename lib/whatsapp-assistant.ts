@@ -168,7 +168,8 @@ export function inSession(lastInboundAt: Date | null, now = new Date()): boolean
   return !!lastInboundAt && now.getTime() - lastInboundAt.getTime() < SESSION_MS;
 }
 
-type Incoming = { phone: string; text: string; id: string | null };
+/** One incoming message. A voice note has empty text and the Meta media id of the recording. */
+export type Incoming = { phone: string; text: string; id: string | null; audio?: { id: string; mime: string } };
 
 /**
  * Pulls the sender, text and message id out of a webhook body. Understands Meta's WhatsApp Cloud API
@@ -180,11 +181,12 @@ export function parseInbound(body: unknown): Incoming[] {
   // Meta Cloud API: entry[].changes[].value.messages[]
   if (Array.isArray(b.entry)) {
     const out: Incoming[] = [];
-    for (const e of b.entry as { changes?: { value?: { messages?: { from?: string; id?: string; type?: string; text?: { body?: string }; button?: { text?: string }; interactive?: { list_reply?: { title?: string }; button_reply?: { title?: string } } }[] } }[] }[]) {
+    for (const e of b.entry as { changes?: { value?: { messages?: { from?: string; id?: string; type?: string; text?: { body?: string }; audio?: { id?: string; mime_type?: string }; button?: { text?: string }; interactive?: { list_reply?: { title?: string }; button_reply?: { title?: string } } }[] } }[] }[]) {
       for (const c of e.changes ?? []) {
         for (const m of c.value?.messages ?? []) {
           const text = m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title;
           if (m.from && text) out.push({ phone: m.from, text, id: m.id ?? null });
+          else if (m.from && m.type === "audio" && m.audio?.id) out.push({ phone: m.from, text: "", id: m.id ?? null, audio: { id: m.audio.id, mime: m.audio.mime_type ?? "audio/ogg" } });
         }
       }
     }

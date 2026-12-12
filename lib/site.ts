@@ -17,7 +17,7 @@ export const PRIVATE_PATHS = [
   "/api/", "/kiosk", "/till", "/reader", "/parent", "/r/", "/auth/", "/login", "/forgot",
   "/today", "/students", "/classes", "/staff", "/cards", "/devices", "/reports", "/alerts", "/settings",
   "/pickup", "/lessons", "/emergency", "/orders", "/invoices", "/platform", "/enroll", "/my-report", "/account", "/activity",
-  "/help", "/setup", "/wallet",
+  "/help", "/setup", "/wallet", "/notes",
 ];
 
 export type SocialNetwork = "facebook" | "instagram" | "x" | "linkedin" | "tiktok" | "youtube";

@@ -6,6 +6,9 @@ import { parseInbound } from "@/lib/whatsapp-assistant";
 import { handleInbound } from "@/lib/whatsapp-assistant-server";
 import { validMetaSignature } from "@/lib/meta-whatsapp";
 
+// Voice notes from teachers are transcribed and drafted after the reply to Meta: allow time for both.
+export const maxDuration = 120;
+
 /** The webhook address carries a secret: /api/whatsapp/inbound?key=<WHATSAPP_INBOUND_SECRET>. */
 function keyOk(req: NextRequest, given: string | null): boolean {
   const secret = process.env.WHATSAPP_INBOUND_SECRET?.trim();

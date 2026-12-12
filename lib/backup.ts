@@ -79,6 +79,7 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "class_taps", order: "id" },
   { name: "missing_alerts", order: "id" },
   { name: "pattern_alerts", order: "id" },
+  { name: "teacher_notes", order: "id" },
 ];
 
 /** The cut-off for a "recent only" table: a date (YYYY-MM-DD) for date columns, otherwise a timestamp. */

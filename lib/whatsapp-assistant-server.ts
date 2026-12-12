@@ -17,6 +17,8 @@ import { startTopup, topupLimits, walletBalances, type TopupDeps } from "@/lib/t
 import { isAll, isYes, payoutProblem, withdrawAmountQuestion, withdrawConfirmText, withdrawRequestedText } from "@/lib/payouts";
 import { requestWithdrawal } from "@/lib/payouts-server";
 import { freezeWallets, unfreezeWallets } from "@/lib/pos-server";
+import { PARENT_VOICE, NOTE_HELP, typedNote } from "@/lib/teacher-notes";
+import { handleTeacherNote, type NoteAi } from "@/lib/teacher-notes-server";
 import { chaseExcusalReason, chaseNeedsNote, chaseReason, chaseReplyText, wrapupPreference, wrapupPreferenceReply, type ChaseReason, type WrapupPreference } from "@/lib/absence-chase";
 
 type Db = SupabaseClient;
@@ -368,7 +370,7 @@ async function setWrapup(db: Db, guardianIds: string[], p: WrapupPreference): Pr
 
 // ------------------------------------------------------------------ the conversation
 
-type Pending = { intent: "code" | "absent" | "early" | "early_time" | "topup" | "topup_amount" | "lost" | "found" | "withdraw" | "withdraw_amount" | "withdraw_confirm" | "chase_note"; data: { text?: string; time?: string; kids?: string[]; amount?: number } };
+type Pending = { intent: "code" | "absent" | "early" | "early_time" | "topup" | "topup_amount" | "lost" | "found" | "withdraw" | "withdraw_amount" | "withdraw_confirm" | "chase_note" | "teacher_note"; data: { text?: string; time?: string; kids?: string[]; amount?: number; source?: "voice" | "text" } };
 
 async function getPending(db: Db, phone: string, now: Date): Promise<Pending | null> {
   const { data } = await db.from("whatsapp_pending").select("intent, data, expires_at").eq("phone", phone).maybeSingle();
@@ -422,10 +424,13 @@ async function withdrawConfirmed(db: Db, phone: string, parentFull: string | nul
   return withdrawRequestedText({ first: kid.first, netKobo: Number(r.net_kobo), bank: String(r.bank_name), last4: String(r.account_last4) });
 }
 
-export type HandleResult = { reply: string | null; command: Command | "chase" | "wrapup" | "staff_pin" | "staff_menu" | "unknown" | "unregistered" | "limited"; schoolId: string | null; guardianId: string | null };
+export type HandleResult = { reply: string | null; command: Command | "chase" | "wrapup" | "staff_pin" | "staff_menu" | "teacher_note" | "voice" | "unknown" | "unregistered" | "limited"; schoolId: string | null; guardianId: string | null };
 
 /** Works out the reply to one message, and records what the parent asked for (codes, absences, early pickups). */
-export async function answer(db: Db, rawPhone: string, text: string, now = new Date(), deps: TopupDeps = {}): Promise<HandleResult> {
+/** A voice note (from Meta), and the AI services for teacher notes (swapped in tests). */
+export type AnswerExtra = { audio?: { id: string; mime: string }; notes?: NoteAi };
+
+export async function answer(db: Db, rawPhone: string, text: string, now = new Date(), deps: TopupDeps = {}, extra: AnswerExtra = {}): Promise<HandleResult> {
   const phone = normaliseNgPhone(rawPhone.startsWith("+") ? rawPhone : `+${rawPhone}`) ?? normaliseNgPhone(rawPhone);
   if (!phone) return { reply: null, command: "unregistered", schoolId: null, guardianId: null };
   const [{ guardianIds, parentName, parentFull, kids, former }, allStaff] = await Promise.all([childrenFor(db, phone), staffFor(db, phone)]);
@@ -433,11 +438,29 @@ export async function answer(db: Db, rawPhone: string, text: string, now = new D
   // Staff (some are parents too): "PIN" gets a new kiosk check-in PIN. A staff member who isn't a parent gets the staff menu.
   const staffAllowed = await Promise.all([...new Set(allStaff.map((s) => s.schoolId))].map(async (id) => [id, await schoolHas(db, id, "whatsapp_assistant")] as const));
   const staff = allStaff.filter((s) => staffAllowed.find(([id]) => id === s.schoolId)?.[1]);
+  // Teacher notes: any voice note from staff, a message starting "Note", or the answer to our "Which child?" question.
+  if (staff.length && !isPinRequest(text)) {
+    const pend = await getPending(db, phone, now);
+    const notePending = pend?.intent === "teacher_note" ? pend : null;
+    const typed = typedNote(text);
+    if (extra.audio || typed || notePending) {
+      const withNotes = (await Promise.all(staff.map(async (s) => [s, await schoolHas(db, s.schoolId, "teacher_notes")] as const))).find(([, on]) => on)?.[0] ?? staff[0]!;
+      if (!(await checkRateLimitShared(`wa-parent:${phone}`, { max: 20, windowMs: 60 * 60_000 })).ok) return { reply: null, command: "limited", schoolId: withNotes.schoolId, guardianId: null };
+      const reply = await handleTeacherNote(db, phone, withNotes, {
+        audio: extra.audio, text: typed ?? text,
+        earlier: notePending?.data.text ? { transcript: notePending.data.text, source: notePending.data.source ?? "text" } : undefined,
+      }, now, extra.notes);
+      return { reply: reply.slice(0, 1500), command: "teacher_note", schoolId: withNotes.schoolId, guardianId: null };
+    }
+  }
   if (staff.length && (isPinRequest(text) || !kids.length)) {
     const schoolId = staff[0]!.schoolId;
     if (!(await checkRateLimitShared(`wa-parent:${phone}`, { max: 20, windowMs: 60 * 60_000 })).ok) return { reply: null, command: "limited", schoolId, guardianId: null };
     if (isPinRequest(text)) return { reply: (await issueStaffPin(db, phone, staff, now)).slice(0, 1500), command: "staff_pin", schoolId, guardianId: guardianIds[0] ?? null };
-    return { reply: staffMenuText(staff[0]!.first), command: "staff_menu", schoolId, guardianId: null };
+    const notesOn = (await Promise.all(staff.map((s) => schoolHas(db, s.schoolId, "teacher_notes")))).some(Boolean);
+    return { reply: notesOn ? `${staffMenuText(staff[0]!.first)}
+
+${NOTE_HELP}` : staffMenuText(staff[0]!.first), command: "staff_menu", schoolId, guardianId: null };
   }
 
   if (!kids.length) {
@@ -454,7 +477,7 @@ export async function answer(db: Db, rawPhone: string, text: string, now = new D
   const allowed = await Promise.all([...new Set(kids.map((k) => k.schoolId))].map(async (id) => [id, await schoolHas(db, id, "whatsapp_assistant")] as const));
   const mine = kids.filter((k) => allowed.find(([id]) => id === k.schoolId)?.[1]);
   if (!mine.length) return { reply: null, command: "unknown", schoolId, guardianId };
-  const done = (reply: string, command: Command | "chase" | "wrapup" | "unknown") => ({ reply: reply.slice(0, 1500), command, schoolId, guardianId });
+  const done = (reply: string, command: Command | "chase" | "wrapup" | "voice" | "unknown") => ({ reply: reply.slice(0, 1500), command, schoolId, guardianId });
   // Children whose school has the cashless wallet switched on.
   const walletOn = await Promise.all([...new Set(mine.map((k) => k.schoolId))].map(async (id) => [id, await schoolHas(db, id, "wallet")] as const));
   const walletKids = mine.filter((k) => walletOn.find(([id]) => id === k.schoolId)?.[1]);
@@ -467,6 +490,7 @@ export async function answer(db: Db, rawPhone: string, text: string, now = new D
   };
 
   // Wrap-up choices: WEEKLY, DAILY, STOP (only where a school sends the wrap-up).
+  if (extra.audio) return done(PARENT_VOICE, "voice"); // the assistant reads text only
   const pref = wrapupPreference(text);
   if (pref) {
     const wrapOn = await Promise.all([...new Set(mine.map((k) => k.schoolId))].map((id) => schoolHas(db, id, "wrapup")));
@@ -619,15 +643,15 @@ export async function answer(db: Db, rawPhone: string, text: string, now = new D
 }
 
 /** Handles one incoming WhatsApp message: logs it, answers, logs the answer. Duplicate deliveries are ignored. */
-export async function handleInbound(db: Db, msg: { phone: string; text: string; id: string | null }): Promise<void> {
+export async function handleInbound(db: Db, msg: { phone: string; text: string; id: string | null; audio?: { id: string; mime: string } }): Promise<void> {
   const text = msg.text.slice(0, 1000);
   const phone = normaliseNgPhone(msg.phone.startsWith("+") ? msg.phone : `+${msg.phone}`) ?? msg.phone.slice(0, 20);
   // Log first: a repeated delivery of the same message stops here, before anything is changed twice.
   const { data: logged, error: dup } = await db.from("whatsapp_messages").insert({
-    school_id: null, guardian_id: null, phone, direction: "in", body: text, command: null, provider_id: msg.id, status: "ok",
+    school_id: null, guardian_id: null, phone, direction: "in", body: msg.audio ? "[voice note]" : text, command: null, provider_id: msg.id, status: "ok",
   }).select("id").maybeSingle();
   if (dup?.code === "23505") return; // already answered this message
-  const r = await answer(db, msg.phone, text);
+  const r = await answer(db, msg.phone, text, new Date(), {}, { audio: msg.audio });
   if (logged) await db.from("whatsapp_messages").update({ school_id: r.schoolId, guardian_id: r.guardianId, command: r.command, status: r.reply ? "ok" : "ignored" }).eq("id", logged.id);
   if (!r.reply) return;
 
