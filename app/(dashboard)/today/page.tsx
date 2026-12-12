@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, BellRing, CheckCircle2, FileBarChart, PhoneCall } from "lucide-react";
+import { AlertTriangle, ArrowRight, BellRing, CheckCircle2, FileBarChart, PhoneCall } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { signPhotos } from "@/lib/photos";
@@ -16,7 +16,7 @@ import { PersonAvatar } from "@/components/dashboard/person-avatar";
 import { AttendancePill } from "@/components/dashboard/status-pill";
 import { HandoverBoard, NeedsAction, loadHandoverData } from "./handover";
 import { OrgToday } from "./org-today";
-import { CalledButton } from "./chase-buttons";
+import { CalledButton, MissingButtons } from "./chase-buttons";
 import { chaseStatusText, type ChaseReason, type ChaseStatus } from "@/lib/absence-chase";
 import { formatNgPhone } from "@/lib/phone";
 import {
@@ -152,6 +152,12 @@ export default async function TodayPage() {
     : { data: [] };
   const callById = new Map(((callData ?? []) as unknown as CallPerson[]).map((p) => [p.id, p]));
 
+  // --- Missing from class: in at the gate, not tapped on their class reader --
+  type MissingRow = { id: string; gate_in_at: string; parent_told_at: string | null; students: { first_name: string; last_name: string } | null; classes: { name: string } | null };
+  const { data: missingData } = await supabase.from("missing_alerts")
+    .select("id, gate_in_at, parent_told_at, students(first_name, last_name), classes(name)").eq("date", today).eq("status", "open").order("raised_at");
+  const missingClass = (missingData ?? []) as unknown as MissingRow[];
+
   // --- Absence watch: absent 3+ days or late 5+ times in the last 30 days ----
   const { data: watchRows } = await supabase.rpc("attendance_watch").limit(5);
   const watch = (watchRows ?? []) as { student_id: string; absent: number; late: number; school_days: number }[];
@@ -215,6 +221,23 @@ export default async function TodayPage() {
 
         {/* Rail */}
         <div className="space-y-6">
+          {missingClass.length > 0 && (
+            <section aria-labelledby="missing-class" className="motion-rise" style={{ "--d": "60ms" } as React.CSSProperties}>
+              <BlockHeading title={`Not in class (${missingClass.length})`} />
+              <ul className="divide-y divide-red-200 overflow-hidden rounded-xl border border-red-200 bg-red-50">
+                {missingClass.map((m) => (
+                  <li key={m.id} className="flex flex-wrap items-start gap-3 px-4 py-3">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0 text-red-700" aria-hidden />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-ink">{m.students ? `${m.students.first_name} ${m.students.last_name}` : "A student"}<span className="font-normal text-muted-foreground"> · {m.classes?.name ?? "No class"}</span></p>
+                      <p className="text-xs text-red-900">In at the gate at {friendlyTime(m.gate_in_at, tz)}, no class tap.{m.parent_told_at ? " Parents have been told." : ""}</p>
+                    </div>
+                    <MissingButtons id={m.id} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {handover && <NeedsAction data={handover} tz={tz} />}
           {toCall.length > 0 && (
             <section aria-labelledby="to-call" className="motion-rise" style={{ "--d": "100ms" } as React.CSSProperties}>

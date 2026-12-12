@@ -1,0 +1,28 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
+import { authenticateKiosk } from "@/lib/kiosk-auth";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { endReaderLesson, startReaderLesson, verifyStaffTap } from "@/lib/class-reader-server";
+
+const body = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("start"), token: z.string().max(200), subject_id: z.uuid() }),
+  z.object({ action: z.literal("end"), token: z.string().max(200) }),
+]);
+
+/** POST /api/reader/lesson — after a teacher's tap on this reader (proved by the signed token, valid two minutes). */
+export async function POST(req: NextRequest) {
+  const auth = await authenticateKiosk(req, { reader: true });
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const parsed = body.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  const staffId = verifyStaffTap(parsed.data.token, auth.device.id);
+  if (!staffId) return NextResponse.json({ error: "That took too long. Please tap your card again." }, { status: 409 });
+  const db = createAdminClient();
+  if (parsed.data.action === "end") {
+    const ended = await endReaderLesson(db, auth.device, staffId);
+    return NextResponse.json({ ok: ended }, { headers: { "Cache-Control": "no-store" } });
+  }
+  const r = await startReaderLesson(db, auth.device, staffId, parsed.data.subject_id);
+  if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });
+  return NextResponse.json(r, { headers: { "Cache-Control": "no-store" } });
+}

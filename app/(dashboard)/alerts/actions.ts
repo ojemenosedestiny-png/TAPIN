@@ -10,7 +10,7 @@ import { ALERT_TYPES, processOutbox, SAMPLE_VARS, testAlertMessage, whatsappData
 import { messagingApi, sendSms, sendWhatsAppTemplate, termiiConfig, whatsappTemplateFor } from "@/lib/termii";
 import { formatNgPhone, normaliseNgPhone } from "@/lib/phone";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { alertSettingsSchema, chaseSettingsSchema, fieldErrors, idSchema, wrapupSettingsSchema } from "@/lib/validation";
+import { alertSettingsSchema, chaseSettingsSchema, fieldErrors, idSchema, missingSettingsSchema, wrapupSettingsSchema } from "@/lib/validation";
 import { schoolHas } from "@/lib/plans";
 import type { ActionState } from "@/components/forms/field";
 
@@ -20,13 +20,15 @@ export async function saveAlertSettings(_prev: ActionState, formData: FormData):
   const parsed = alertSettingsSchema.safeParse(fields);
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const admin = createAdminClient();
-  const [chaseOn, wrapupOn] = await Promise.all([schoolHas(admin, user.schoolId, "absence_chase"), schoolHas(admin, user.schoolId, "wrapup")]);
+  const [chaseOn, wrapupOn, missingOn] = await Promise.all([schoolHas(admin, user.schoolId, "absence_chase"), schoolHas(admin, user.schoolId, "wrapup"), schoolHas(admin, user.schoolId, "missing_child")]);
   const chase = chaseOn ? chaseSettingsSchema.safeParse(fields) : null;
   const wrapup = wrapupOn ? wrapupSettingsSchema.safeParse(fields) : null;
   if (chase && !chase.success) return { errors: fieldErrors(chase.error) };
   if (wrapup && !wrapup.success) return { errors: fieldErrors(wrapup.error) };
+  const missing = missingOn ? missingSettingsSchema.safeParse(fields) : null;
+  if (missing && !missing.success) return { errors: fieldErrors(missing.error) };
   const values = {
-    ...parsed.data, ...(chase?.data ?? {}), ...(wrapup?.data ?? {}),
+    ...parsed.data, ...(chase?.data ?? {}), ...(wrapup?.data ?? {}), ...(missing?.data ?? {}),
     // The wrap-up replaces the evening summary: arrival and departure alerts go out as they happen again.
     ...(wrapup?.data?.wrapup_enabled ? { summary_mode: false } : {}),
   };

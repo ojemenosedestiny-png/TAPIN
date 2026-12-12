@@ -110,7 +110,9 @@ export const deviceSchema = z.object({
   name: z.string().trim().min(2, "Give the kiosk a name, e.g. Main Gate.").max(60),
   /** Set to make the device a tuck-shop till for this shop instead of a gate kiosk. */
   vendor_id: z.string().uuid().nullish(),
-});
+  /** Set to make the device a class reader for this class. */
+  class_id: z.string().uuid().nullish(),
+}).refine((v) => !(v.vendor_id && v.class_id), { message: "A device is either a till or a class reader, not both." });
 
 export const holderTypeSchema = z.enum(["student", "staff"]);
 
@@ -157,6 +159,13 @@ export const chaseSettingsSchema = z.object({
   chase_template: template,
 }).refine((v) => v.chase_flag_time > v.chase_time, { path: ["chase_flag_time"], message: "Must be after the time parents are asked." });
 export const wrapupSettingsSchema = z.object({ wrapup_enabled: checkbox, wrapup_time: hm });
+export const missingSettingsSchema = z.object({
+  first_lesson_time: hm,
+  missing_after_minutes: z.coerce.number().int().min(5, "At least 5 minutes.").max(120, "At most 120 minutes."),
+  missing_parent_enabled: checkbox,
+  missing_parent_minutes: z.coerce.number().int().min(0, "Can't be negative.").max(120, "At most 120 minutes."),
+  missing_parent_template: template,
+});
 
 export const schoolDaySchema = z
   .object({

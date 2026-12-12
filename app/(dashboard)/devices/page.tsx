@@ -29,20 +29,23 @@ export default async function DevicesPage() {
   const walletOn = await schoolHas(createAdminClient(), user.schoolId, "wallet");
   const { data: vendors } = walletOn ? await supabase.from("vendors").select("id, name").order("name") : { data: [] as { id: string; name: string }[] };
   const shop = new Map((vendors ?? []).map((v) => [v.id, v.name]));
-  const { data: devices } = await supabase.from("devices").select("id, name, last_seen, revoked_at, created_at, code_locked_until, vendor_id").order("revoked_at", { nullsFirst: true }).order("name");
+  const readersOn = await schoolHas(createAdminClient(), user.schoolId, "class_mode");
+  const { data: classes } = readersOn ? await supabase.from("classes").select("id, name").order("name") : { data: [] as { id: string; name: string }[] };
+  const room = new Map((classes ?? []).map((c) => [c.id, c.name]));
+  const { data: devices } = await supabase.from("devices").select("id, name, last_seen, revoked_at, created_at, code_locked_until, vendor_id, class_id").order("revoked_at", { nullsFirst: true }).order("name");
 
   return (
     <>
-      <PageHeader title="Devices" description={walletOn ? "Gate kiosks and tuck-shop tills. A device counts as offline after 10 minutes without checking in." : "Gate kiosks. A kiosk counts as offline after 10 minutes without checking in."}>
+      <PageHeader title="Devices" description={walletOn || readersOn ? `Gate kiosks${walletOn ? ", tuck-shop tills" : ""}${readersOn ? ", class readers" : ""}. A device counts as offline after 10 minutes without checking in.` : "Gate kiosks. A kiosk counts as offline after 10 minutes without checking in."}>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline"><Link href="/orders"><ShoppingCart className="size-4" /> Order another kiosk</Link></Button>
-          <RegisterDevice vendors={vendors ?? []} />
+          <RegisterDevice vendors={vendors ?? []} classes={classes ?? []} />
         </div>
       </PageHeader>
 
       {(devices ?? []).length === 0 ? (
         <EmptyState icon={<Smartphone className="size-7" aria-hidden />} title="No kiosks yet"
-          body="Register the Android phone or tablet at your gate to get its device token." action={<RegisterDevice vendors={vendors ?? []} />} />
+          body="Register the Android phone or tablet at your gate to get its device token." action={<RegisterDevice vendors={vendors ?? []} classes={classes ?? []} />} />
       ) : (
         <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {(devices ?? []).map((d) => {
@@ -54,7 +57,7 @@ export default async function DevicesPage() {
                   <div className="flex items-center gap-3">
                     <span className="flex size-10 items-center justify-center rounded-full bg-brand-light text-brand"><Smartphone className="size-5" aria-hidden /></span>
                     <div>
-                      <p className="font-semibold text-ink">{d.name}{d.vendor_id && <span className="font-normal text-muted-foreground"> · Till for {shop.get(d.vendor_id) ?? "a shop"}</span>}</p>
+                      <p className="font-semibold text-ink">{d.name}{d.vendor_id && <span className="font-normal text-muted-foreground"> · Till for {shop.get(d.vendor_id) ?? "a shop"}</span>}{d.class_id && <span className="font-normal text-muted-foreground"> · Class reader for {room.get(d.class_id) ?? "a class"}</span>}</p>
                       <p className="text-xs text-muted-foreground">
                         {d.last_seen ? `Last seen ${new Date(d.last_seen).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" })}` : `Registered ${new Date(d.created_at).toLocaleDateString("en-NG", { dateStyle: "medium" })}`}
                       </p>

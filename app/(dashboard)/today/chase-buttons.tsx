@@ -5,7 +5,7 @@ import { PhoneCall } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FormError, withSuccessToast, type ActionState } from "@/components/forms/field";
-import { markChaseCalled } from "./actions";
+import { clearMissingAlert, markChaseCalled } from "./actions";
 
 const NOTES = ["Sick", "On the way", "Travelling", "No answer"];
 
@@ -46,5 +46,18 @@ export function CalledButton({ id, child }: { id: string; child: string }) {
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** "With me" / "Sick bay" for a child who is in school but hasn't tapped in class. */
+export function MissingButtons({ id }: { id: string }) {
+  const [state, action, pending] = useActionState(withSuccessToast(clearMissingAlert), {});
+  return (
+    <form action={action} className="flex shrink-0 flex-wrap gap-2">
+      <input type="hidden" name="id" value={id} />
+      <FormError state={state} />
+      <Button type="submit" name="reason" value="with_me" variant="outline" size="sm" disabled={pending}>With me</Button>
+      <Button type="submit" name="reason" value="sick_bay" variant="outline" size="sm" disabled={pending}>Sick bay</Button>
+    </form>
   );
 }

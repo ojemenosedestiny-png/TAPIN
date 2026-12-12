@@ -41,6 +41,11 @@ export type AlertSettings = {
   chase_template: string;
   wrapup_enabled: boolean;
   wrapup_time: string;
+  first_lesson_time: string;
+  missing_after_minutes: number;
+  missing_parent_enabled: boolean;
+  missing_parent_minutes: number;
+  missing_parent_template: string;
 };
 
 /** Same rules as the SQL render_template(): unknown {fields} are left as typed. */

@@ -8,13 +8,17 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, SelectField } from "@/components/forms/field";
 
-/** Registers a kiosk and shows its secret token exactly once. */
-export function RegisterDevice({ vendors = [] }: { vendors?: { id: string; name: string }[] }) {
+/** Registers a kiosk, till or class reader and shows its secret token exactly once. */
+export function RegisterDevice({ vendors = [], classes = [] }: { vendors?: { id: string; name: string }[]; classes?: { id: string; name: string }[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
-  const [vendorId, setVendorId] = useState("");
-  const [till, setTill] = useState(false);
+  // "" a gate kiosk, "v:<id>" a till for that shop, "c:<id>" a class reader for that class.
+  const [role, setRole] = useState("");
+  const [kind, setKind] = useState<"gate" | "till" | "reader">("gate");
+  const vendorId = role.startsWith("v:") ? role.slice(2) : "";
+  const classId = role.startsWith("c:") ? role.slice(2) : "";
+  const many = vendors.length > 0 || classes.length > 0;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [token, setToken] = useState<string | null>(null);
@@ -23,7 +27,7 @@ export function RegisterDevice({ vendors = [] }: { vendors?: { id: string; name:
   const close = (o: boolean) => {
     if (!o && token && !copied && !confirm("Close without copying? The token can't be shown again.")) return;
     setOpen(o);
-    if (!o) { setName(""); setVendorId(""); setToken(null); setError(null); setCopied(false); }
+    if (!o) { setName(""); setRole(""); setToken(null); setError(null); setCopied(false); }
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -31,11 +35,11 @@ export function RegisterDevice({ vendors = [] }: { vendors?: { id: string; name:
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, vendor_id: vendorId || null }) });
+      const res = await fetch("/api/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, vendor_id: vendorId || null, class_id: classId || null }) });
       const json = await res.json();
       if (!res.ok) throw new Error(json.issues?.[0] ?? json.error ?? "Could not register the device.");
       setToken(json.token);
-      setTill(!!json.till);
+      setKind(json.till ? "till" : json.reader ? "reader" : "gate");
       router.refresh();
     } catch (err) {
       setError((err as Error).message);
@@ -46,29 +50,32 @@ export function RegisterDevice({ vendors = [] }: { vendors?: { id: string; name:
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogTrigger asChild><Button><Plus className="size-4" /> {vendors.length ? "Register device" : "Register kiosk"}</Button></DialogTrigger>
+      <DialogTrigger asChild><Button><Plus className="size-4" /> {many ? "Register device" : "Register kiosk"}</Button></DialogTrigger>
       <DialogContent>
         {!token ? (
           <form onSubmit={submit} className="space-y-4" noValidate>
             <DialogHeader>
-              <DialogTitle>{vendors.length ? "Register a device" : "Register a kiosk"}</DialogTitle>
+              <DialogTitle>{many ? "Register a device" : "Register a kiosk"}</DialogTitle>
               <DialogDescription>Each device gets its own secret token. You&apos;ll enter it once on the device.</DialogDescription>
             </DialogHeader>
-            {vendors.length > 0 && (
-              <SelectField name="vendor_id" label="What is it for?" value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
+            {many && (
+              <SelectField name="role" label="What is it for?" value={role} onChange={(e) => setRole(e.target.value)}>
                 <option value="">Gate kiosk (attendance)</option>
-                {vendors.map((v) => <option key={v.id} value={v.id}>Till for {v.name}</option>)}
+                {vendors.map((v) => <option key={v.id} value={`v:${v.id}`}>Till for {v.name}</option>)}
+                {classes.map((c) => <option key={c.id} value={`c:${c.id}`}>Class reader for {c.name}</option>)}
               </SelectField>
             )}
-            <Field name="name" label="Device name" placeholder={vendorId ? "Tuck shop till" : "Main Gate"} value={name} onChange={(e) => setName(e.target.value)} error={error ?? undefined} required autoFocus />
+            <Field name="name" label="Device name" placeholder={vendorId ? "Tuck shop till" : classId ? `${classes.find((c) => c.id === classId)?.name ?? "Class"} reader` : "Main Gate"} value={name} onChange={(e) => setName(e.target.value)} error={error ?? undefined} required autoFocus />
             <DialogFooter><Button type="submit" disabled={busy || name.trim().length < 2}>{busy ? "Registering…" : "Register"}</Button></DialogFooter>
           </form>
         ) : (
           <div className="space-y-4">
             <DialogHeader>
               <DialogTitle>Copy the device token now</DialogTitle>
-              <DialogDescription>{till
+              <DialogDescription>{kind === "till"
                   ? <>Open <span className="font-mono">/till</span> on the shop&apos;s Android phone and paste it there.</>
+                  : kind === "reader"
+                  ? <>Open <span className="font-mono">/reader</span> on the classroom phone or tablet and paste it there.</>
                   : <>Paste it into the kiosk at <span className="font-mono">/kiosk</span> on the gate device.</>}</DialogDescription>
             </DialogHeader>
             <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">
@@ -81,7 +88,7 @@ export function RegisterDevice({ vendors = [] }: { vendors?: { id: string; name:
               }}>
                 {copied ? <Check className="size-4" /> : <Copy className="size-4" />} {copied ? "Copied" : "Copy token"}
               </Button>
-              <Button onClick={() => { setCopied(true); setOpen(false); setToken(null); setName(""); setVendorId(""); }}>Done</Button>
+              <Button onClick={() => { setCopied(true); setOpen(false); setToken(null); setName(""); setRole(""); }}>Done</Button>
             </DialogFooter>
           </div>
         )}

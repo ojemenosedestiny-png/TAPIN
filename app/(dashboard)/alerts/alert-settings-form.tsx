@@ -35,7 +35,7 @@ const CHASE = {
   to: "All linked guardians · no reply by the call time goes to the office",
 } as const;
 
-export function AlertSettingsForm({ settings, schoolName, features }: { settings: AlertSettings; schoolName: string; features: { chase: boolean; wrapup: boolean } }) {
+export function AlertSettingsForm({ settings, schoolName, features }: { settings: AlertSettings; schoolName: string; features: { chase: boolean; wrapup: boolean; missing: boolean } }) {
   const [state, action, pending] = useActionState(saveAlertSettings, {});
   useActionFeedback(state);
   const e = state.errors ?? {};
@@ -48,6 +48,8 @@ export function AlertSettingsForm({ settings, schoolName, features }: { settings
     early: true,
   });
   const [summary, setSummary] = useState(settings.summary_mode);
+  const [parentTemplate, setParentTemplate] = useState(settings.missing_parent_template);
+  const [tellParents, setTellParents] = useState(settings.missing_parent_enabled);
 
   return (
     <form action={action} className="space-y-6" noValidate>
@@ -143,6 +145,38 @@ export function AlertSettingsForm({ settings, schoolName, features }: { settings
           <Field name="monthly_allowance" label="SMS per month" type="number" min={0} inputMode="numeric" defaultValue={settings.monthly_allowance} error={e.monthly_allowance} />
         </fieldset>
       </div>
+
+      {features.missing && (
+        <fieldset className="surface rounded-xl p-5 shadow-sm">
+          <legend className="font-semibold text-ink">Missing from class</legend>
+          <p className="text-sm text-muted-foreground">
+            A child who tapped in at the gate but hasn&apos;t tapped on their class reader: the admins and class teacher see it on Today, and the director gets a WhatsApp (the number on the Lessons page). Only classes whose reader has been used that day are checked.
+          </p>
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Field name="first_lesson_time" label="First lesson starts" type="time" defaultValue={settings.first_lesson_time.slice(0, 5)} error={e.first_lesson_time} />
+            <Field name="missing_after_minutes" label="Alert after (minutes)" type="number" min={5} max={120} inputMode="numeric" defaultValue={settings.missing_after_minutes} error={e.missing_after_minutes}
+              hint="After the first lesson, or after a late gate tap" />
+            <Field name="missing_parent_minutes" label="Tell parents if not cleared in (minutes)" type="number" min={0} max={120} inputMode="numeric" defaultValue={settings.missing_parent_minutes} error={e.missing_parent_minutes} />
+          </div>
+          <div className="mt-4 flex items-center gap-3">
+            <Switch name="missing_parent_enabled" defaultChecked={settings.missing_parent_enabled} label="Tell parents" onChange={setTellParents} />
+            <span className="text-sm text-ink">Tell parents if nobody marks &quot;With me&quot; or &quot;Sick bay&quot; in time (they get an all-clear when the child is found)</span>
+          </div>
+          <div className={cn("mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2", !tellParents && "opacity-60")}>
+            <div className="space-y-1.5">
+              <Label htmlFor="missing_parent_template">Message to parents</Label>
+              <textarea id="missing_parent_template" name="missing_parent_template" rows={3} value={parentTemplate} maxLength={480} onChange={(ev) => setParentTemplate(ev.target.value)}
+                aria-invalid={!!e.missing_parent_template}
+                className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50" />
+              {e.missing_parent_template && <p className="text-sm text-red-700">{e.missing_parent_template}</p>}
+            </div>
+            <div>
+              <p className="mb-1.5 text-sm font-medium text-ink">Preview</p>
+              <div className="rounded-2xl rounded-tl-sm bg-muted px-4 py-3 text-sm text-ink">{renderTemplate(parentTemplate, { ...SAMPLE_VARS, school: schoolName })}</div>
+            </div>
+          </div>
+        </fieldset>
+      )}
 
       <div className="flex justify-end">
         <Button type="submit" disabled={pending} className="h-11 px-6">{pending ? "Saving…" : "Save alert settings"}</Button>

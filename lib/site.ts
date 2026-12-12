@@ -14,7 +14,7 @@ export const PUBLIC_PAGES = [
 
 /** Areas with no value to search engines: dashboards, logins, kiosks and the API. */
 export const PRIVATE_PATHS = [
-  "/api/", "/kiosk", "/till", "/parent", "/r/", "/auth/", "/login", "/forgot",
+  "/api/", "/kiosk", "/till", "/reader", "/parent", "/r/", "/auth/", "/login", "/forgot",
   "/today", "/students", "/classes", "/staff", "/cards", "/devices", "/reports", "/alerts", "/settings",
   "/pickup", "/lessons", "/emergency", "/orders", "/invoices", "/platform", "/enroll", "/my-report", "/account", "/activity",
   "/help", "/setup", "/wallet",

@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+import { resolveMissing } from "@/lib/class-reader-server";
 import { writeAudit } from "@/lib/audit";
 import { idSchema } from "@/lib/validation";
 import { friendlyTime } from "@/lib/time";
@@ -85,4 +87,26 @@ export async function markChaseCalled(_prev: ActionState, fd: FormData): Promise
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "absence.called", entity: "absence_replies", entityId: id, details: { student: data.student_id, note: note || null } });
   revalidatePath("/today");
   return { ok: "Saved." };
+}
+
+const clearForm = z.object({ id: idSchema, reason: z.enum(["with_me", "sick_bay"]) });
+
+/** A teacher or the office found a child who tapped in at the gate but not in class. Parents who were told get the all-clear. */
+export async function clearMissingAlert(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireSchoolArea("today");
+  const parsed = clearForm.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { errors: { _form: "Invalid request." } };
+  // Through RLS first: a teacher can only clear their own class's children.
+  const supabase = await createClient();
+  const { data: alert } = await supabase.from("missing_alerts").select("id, student_id, date, status").eq("id", parsed.data.id).maybeSingle();
+  if (!alert) return { errors: { _form: "This alert isn't one you can see." } };
+  if (alert.status !== "open") return { ok: "Already cleared." };
+  const ok = await resolveMissing(createAdminClient(), {
+    schoolId: user.schoolId, studentId: alert.student_id as string, date: alert.date as string, alertId: alert.id as string,
+    reason: parsed.data.reason, deviceId: null, userId: user.id,
+  });
+  if (!ok) return { ok: "Already cleared." };
+  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "missing.clear", entity: "missing_alerts", entityId: alert.id as string, details: { student: alert.student_id, reason: parsed.data.reason } });
+  revalidatePath("/today");
+  return { ok: parsed.data.reason === "with_me" ? "Marked as with you." : "Marked as in the sick bay." };
 }

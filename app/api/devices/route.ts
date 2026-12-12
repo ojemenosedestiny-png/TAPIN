@@ -6,7 +6,7 @@ import { generateDeviceToken, hashDeviceToken } from "@/lib/devices";
 import { writeAudit } from "@/lib/audit";
 import { schoolHas } from "@/lib/plans";
 
-/** POST /api/devices — register a gate kiosk, or a tuck-shop till when vendor_id is given. The token is returned once and only its hash is stored. */
+/** POST /api/devices — register a gate kiosk, a tuck-shop till (vendor_id) or a class reader (class_id). The token is returned once and only its hash is stored. */
 export const POST = schoolAdminPost(deviceSchema, async ({ user, input }) => {
   const db = createAdminClient();
   const vendorId = input.vendor_id ?? null;
@@ -15,10 +15,16 @@ export const POST = schoolAdminPost(deviceSchema, async ({ user, input }) => {
     const { data: v } = await db.from("vendors").select("id").eq("id", vendorId).eq("school_id", user.schoolId).maybeSingle();
     if (!v) return jsonError(400, "Choose one of your shops.");
   }
+  const classId = input.class_id ?? null;
+  if (classId) {
+    if (!(await schoolHas(db, user.schoolId, "class_mode"))) return jsonError(403, "Class readers aren't part of your package.");
+    const { data: c } = await db.from("classes").select("id").eq("id", classId).eq("school_id", user.schoolId).maybeSingle();
+    if (!c) return jsonError(400, "Choose one of your classes.");
+  }
   const token = generateDeviceToken();
   const { data, error } = await db
     .from("devices")
-    .insert({ school_id: user.schoolId, name: input.name, token_hash: hashDeviceToken(token), vendor_id: vendorId })
+    .insert({ school_id: user.schoolId, name: input.name, token_hash: hashDeviceToken(token), vendor_id: vendorId, class_id: classId })
     .select("id, name, created_at")
     .single();
   if (error) {
@@ -27,7 +33,7 @@ export const POST = schoolAdminPost(deviceSchema, async ({ user, input }) => {
   }
   await writeAudit({
     schoolId: user.schoolId, actorId: user.id, action: "device.create", entity: "devices", entityId: data.id,
-    details: { name: data.name, till: !!vendorId },
+    details: { name: data.name, till: !!vendorId, reader: !!classId },
   });
-  return NextResponse.json({ id: data.id, name: data.name, token, till: !!vendorId }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ id: data.id, name: data.name, token, till: !!vendorId, reader: !!classId }, { headers: { "Cache-Control": "no-store" } });
 });

@@ -13,6 +13,7 @@ import { PersonAvatar } from "@/components/dashboard/person-avatar";
 import { AttendancePill } from "@/components/dashboard/status-pill";
 import { KpiStrip, LiveDot, type Kpi } from "@/components/dashboard/today-blocks";
 import { ExcuseButton } from "./excuse-button";
+import { MissingButtons } from "../../chase-buttons";
 import { chaseStatusText, type ChaseReason, type ChaseStatus } from "@/lib/absence-chase";
 import { NoCardButton } from "./nocard-button";
 import { ReleaseButton } from "@/components/enroll/release-button";
@@ -46,13 +47,19 @@ export default async function ClassTodayPage({ params }: { params: Promise<{ id:
     return d.toISOString().slice(0, 10);
   });
 
-  const [{ data: days, error }, { data: students }, { data: teacher }, { data: releases }, { data: chase }] = await Promise.all([
+  const [{ data: days, error }, { data: students }, { data: teacher }, { data: releases }, { data: chase }, { data: classTaps }, { data: missing }] = await Promise.all([
     supabase.rpc("attendance_days", { p_from: week[0], p_to: today, p_class: id }),
     supabase.from("student_overview").select("id, full_name, admission_no, photo_url").eq("class_id", id).eq("status", "active").order("last_name").order("first_name"),
     cls.class_teacher_id ? supabase.from("users").select("name").eq("id", cls.class_teacher_id).maybeSingle() : Promise.resolve({ data: null }),
     supabase.from("early_releases").select("holder_id, reason, used_at").eq("holder_type", "student").eq("date", today),
     supabase.from("absence_replies").select("student_id, status, reason, note").eq("date", today),
+    supabase.from("class_taps").select("student_id, tapped_at").eq("class_id", id).eq("date", today).order("tapped_at"),
+    supabase.from("missing_alerts").select("id, student_id").eq("class_id", id).eq("date", today).eq("status", "open"),
   ]);
+  // The class reader: first tap in class today, and children in at the gate but not in class.
+  const firstClassTap = new Map<string, string>();
+  for (const t of classTaps ?? []) if (!firstClassTap.has(t.student_id)) firstClassTap.set(t.student_id, t.tapped_at);
+  const missingFor = new Map((missing ?? []).map((m) => [m.student_id, m.id]));
   // Parents' answers to this morning's absence check.
   const chaseFor = new Map(((chase ?? []) as { student_id: string; status: ChaseStatus; reason: ChaseReason | null; note: string | null }[]).map((c) => [c.student_id, c]));
   const releaseFor = new Map((releases ?? []).map((r) => [r.holder_id, r]));
@@ -148,6 +155,9 @@ export default async function ClassTodayPage({ params }: { params: Promise<{ id:
                             <span className="md:hidden">{r.today?.sign_in_at ? ` · in ${friendlyTime(r.today.sign_in_at, tz)}` : ""}{r.today?.sign_out_at ? ` · out ${friendlyTime(r.today.sign_out_at, tz)}` : ""}</span>
                           </span>
                           {chaseFor.get(r.id) && chaseFor.get(r.id)!.status !== "arrived" && <span className="block text-xs text-ink">{chaseStatusText(chaseFor.get(r.id)!)}</span>}
+                          {missingFor.get(r.id)
+                            ? <span className="block text-xs font-medium text-red-800">In at the gate, not tapped in class</span>
+                            : firstClassTap.get(r.id) && <span className="block text-xs text-muted-foreground">In class at {friendlyTime(firstClassTap.get(r.id)!, tz)}</span>}
                         </span>
                       </Link>
                     </td>
@@ -168,6 +178,7 @@ export default async function ClassTodayPage({ params }: { params: Promise<{ id:
                       </span>
                     </td>
                     <td className="col-span-2 mt-2 md:mt-0 md:px-5 md:py-2.5 md:text-right">
+                      {missingFor.get(r.id) && <span className="mb-2 inline-flex md:justify-end"><MissingButtons id={missingFor.get(r.id)!} /></span>}
                       {(st === "absent" || st === "pending") && (
                         <span className="inline-flex flex-wrap gap-2 md:justify-end">
                           <NoCardButton studentId={r.id} name={r.full_name} />

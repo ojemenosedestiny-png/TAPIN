@@ -21,7 +21,7 @@ export const metadata: Metadata = { title: "Alerts" };
 const STATUS: Record<string, [PillTone, string]> = {
   queued: ["slate", "Queued"], sending: ["teal", "Sending"], sent: ["green", "Sent"], failed: ["red", "Failed"], skipped: ["amber", "Skipped"],
 };
-const KIND_ICON = { unknown_card: CreditCard, no_card: CreditCard, device_offline: WifiOff, late_arrival: Bell, sms_failed: MessageSquare, allowance: AlertTriangle, attendance_watch: Eye, absence_chase: PhoneCall } as const;
+const KIND_ICON = { unknown_card: CreditCard, no_card: CreditCard, device_offline: WifiOff, late_arrival: Bell, sms_failed: MessageSquare, allowance: AlertTriangle, attendance_watch: Eye, absence_chase: PhoneCall, missing_child: AlertTriangle } as const;
 const FILTERS = ["all", "failed", "queued", "sent", "skipped"] as const;
 
 export default async function AlertsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
@@ -56,8 +56,9 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
   const unread = (notes ?? []).filter((n) => !n.read_at).length;
   const tz = school.timezone;
   const org = user.schoolKind === "organisation"; // staff only: no parent messages
-  const [chaseOn, wrapupOn] = await Promise.all([schoolHas(createAdminClient(), user.schoolId, "absence_chase"), schoolHas(createAdminClient(), user.schoolId, "wrapup")]);
-  const features = { chase: chaseOn, wrapup: wrapupOn };
+  const [chaseOn, wrapupOn, missingOn] = await Promise.all(
+    (["absence_chase", "wrapup", "missing_child"] as const).map((f) => schoolHas(createAdminClient(), user.schoolId, f)));
+  const features = { chase: chaseOn!, wrapup: wrapupOn!, missing: missingOn! };
   const when =(iso: string) => new Date(iso).toLocaleString("en-NG", { timeZone: tz, dateStyle: "medium", timeStyle: "short" });
 
   return (
