@@ -22,12 +22,13 @@ export type Area =
   | "my-report"
   | "pickup"
   | "emergency"
-  | "orders"; // a school buying more cards, wristbands or kiosks
+  | "orders" // a school buying more cards, wristbands or kiosks
+  | "wallet"; // cashless wallet: tuck shops, products and sales
 
 const ACCESS: Record<Role, readonly Area[]> = {
   // No routine access to student records.
   super_admin: ["platform", "help", "account", "invoices", "activity"],
-  school_admin: ["today", "setup", "students", "staff", "lessons", "pickup", "emergency", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "orders"],
+  school_admin: ["today", "setup", "students", "staff", "lessons", "pickup", "emergency", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "orders", "wallet"],
   teacher: ["today", "students", "reports", "my-report", "emergency", "help", "account"],
 };
 
@@ -39,7 +40,7 @@ export function canAccess(role: Role, area: Area): boolean {
 export type OrgKind = "school" | "organisation";
 
 /** What an organisation never uses: everything about pupils, classes, lessons and parents' pickup. */
-export const ORG_HIDDEN: readonly Area[] = ["students", "classes", "lessons", "pickup", "my-report", "enroll"];
+export const ORG_HIDDEN: readonly Area[] = ["students", "classes", "lessons", "pickup", "my-report", "enroll", "wallet"];
 
 /** canAccess, also hiding pupil areas from organisations. */
 export function canAccessAs(role: Role, area: Area, kind: OrgKind | null | undefined): boolean {
@@ -59,7 +60,7 @@ export function homePath(role: Role): string {
 export function areaForPath(pathname: string): Area | null {
   const first = pathname.split("/").filter(Boolean)[0] ?? "";
   const areas: readonly string[] = [
-    "platform", "today", "setup", "students", "staff", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "lessons", "my-report", "pickup", "emergency", "orders",
+    "platform", "today", "setup", "students", "staff", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "lessons", "my-report", "pickup", "emergency", "orders", "wallet",
   ];
   return areas.includes(first) ? (first as Area) : null;
 }

@@ -18,6 +18,10 @@ import { loadAssistantNumber } from "@/lib/assistant-number";
 import { ParentPickup, type ParentPickupPerson } from "./pickup";
 import { parentSignOut } from "./login/actions";
 import { PoweredBy } from "@/components/brand/powered-by";
+import { WalletCard, type ParentWallet } from "@/components/parent/wallet-card";
+import { schoolHas } from "@/lib/plans";
+import { spendingDefaults, walletBalances } from "@/lib/topups-server";
+import { itemsText } from "@/lib/pos";
 
 export const metadata: Metadata = { title: "My children" };
 
@@ -71,6 +75,8 @@ async function Portal() {
     row.children.push(kidName.get(l.student_id as string) ?? "");
     pickupPeople.set(p.id, row);
   }
+
+  const wallets = await walletData(unique.map((c) => ({ id: c.student_id, first: c.first_name })));
 
   return (
     <div className="space-y-6">
@@ -130,6 +136,7 @@ async function Portal() {
                 </li>
               ))}
             </ul>
+            {wallets.get(child.student_id) && <WalletCard w={wallets.get(child.student_id)!} />}
           </section>
         );
       })}
@@ -150,6 +157,60 @@ async function Portal() {
       )}
     </div>
   );
+}
+
+/**
+ * The tuck-shop wallet for each child whose school has the wallet switched on. The children come from parent_children
+ * (the database proved they are this parent's), so the server reads their wallets, rules and purchases directly.
+ */
+async function walletData(kids: { id: string; first: string }[]): Promise<Map<string, ParentWallet>> {
+  const out = new Map<string, ParentWallet>();
+  if (!kids.length) return out;
+  const db = createAdminClient();
+  const { data: rows } = await db.from("students").select("id, school_id").in("id", kids.map((k) => k.id));
+  const schools = [...new Set((rows ?? []).map((r) => r.school_id as string))];
+  const on = new Set<string>();
+  for (const sc of schools) if (await schoolHas(db, sc, "wallet")) on.add(sc);
+  const schoolOf = new Map((rows ?? []).map((r) => [r.id as string, r.school_id as string]));
+  const ids = kids.filter((k) => on.has(schoolOf.get(k.id) ?? "")).map((k) => k.id);
+  if (!ids.length) return out;
+  const tz = "Africa/Lagos";
+  const [balances, { data: rules }, { data: sales }, { data: products }, defaults] = await Promise.all([
+    walletBalances(db, ids),
+    db.from("spending_rules").select("student_id, daily_limit_kobo, low_balance_kobo, blocked_categories, blocked_products, purchase_alerts").in("student_id", ids),
+    // Each child's own last five purchases (one query per child, so a busy sibling can't crowd out the other).
+    Promise.all(ids.map((id) => db.from("sales").select("id, student_id, total_kobo, status, sold_at, vendors(name), sale_items(name, qty)")
+      .eq("student_id", id).in("status", ["approved", "unpaid"]).order("sold_at", { ascending: false }).limit(5)))
+      .then((rs) => ({ data: rs.flatMap((r) => r.data ?? []) })),
+    db.from("products").select("id, school_id, name, price_kobo, vendors(name, status)").in("school_id", [...on]).eq("active", true).order("name").limit(300),
+    Promise.all([...on].map(async (sc) => [sc, await spendingDefaults(db, sc)] as const)).then((a) => new Map(a)),
+  ]);
+  const ruleOf = new Map((rules ?? []).map((r) => [r.student_id as string, r]));
+  for (const k of kids) {
+    if (!ids.includes(k.id)) continue;
+    const sc = schoolOf.get(k.id)!;
+    const r = ruleOf.get(k.id);
+    const b = balances.get(k.id);
+    out.set(k.id, {
+      studentId: k.id, first: k.first, balanceKobo: b?.balanceKobo ?? 0, frozen: b?.frozen ?? false,
+      schoolDailyKobo: defaults.get(sc)?.dailyKobo ?? 200_000,
+      rules: {
+        dailyKobo: r?.daily_limit_kobo == null ? null : Number(r.daily_limit_kobo), lowKobo: r?.low_balance_kobo == null ? null : Number(r.low_balance_kobo),
+        categories: (r?.blocked_categories as string[] | null) ?? [], products: (r?.blocked_products as string[] | null) ?? [],
+        alerts: (r?.purchase_alerts as "each" | "daily" | "off" | undefined) ?? "each",
+      },
+      products: (products ?? []).filter((p) => p.school_id === sc).map((p) => ({
+        id: p.id as string, name: p.name as string, price_kobo: Number(p.price_kobo), vendor: (p.vendors as unknown as { name: string } | null)?.name ?? "",
+      })),
+      purchases: (sales ?? []).filter((s) => s.student_id === k.id).map((s) => ({
+        id: s.id as string, totalKobo: Number(s.total_kobo), status: s.status as "approved" | "unpaid",
+        vendor: (s.vendors as unknown as { name: string } | null)?.name ?? "Tuck shop",
+        items: itemsText((s.sale_items ?? []) as { name: string; qty: number }[]),
+        when: new Date(s.sold_at as string).toLocaleString("en-NG", { timeZone: tz, weekday: "short", hour: "numeric", minute: "2-digit" }),
+      })),
+    });
+  }
+  return out;
 }
 
 export default function ParentPage() {

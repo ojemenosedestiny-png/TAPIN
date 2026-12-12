@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
 import { idSchema } from "@/lib/validation";
@@ -11,27 +10,9 @@ import { QR_CODE_PREFIX, QR_PASS_PREFIX, hashPickupCode, hashQrToken, newPickupC
 import { localDate } from "@/lib/time";
 import { processOutbox } from "@/lib/alerts";
 import { checkRateLimitShared } from "@/lib/rate-limit-shared";
+import { myChildren } from "@/lib/parent-children";
 
 export type ParentPickupState = { ok?: string; error?: string; code?: { code: string; qr: string; person: string; date: string }; pass?: { qr: string; name: string } };
-
-type Mine = { guardianIds: string[]; students: { id: string; school_id: string; guardian_id: string }[]; userId: string };
-
-/** The signed-in parent's own children, as proven by the database (parent_children uses their verified phone). */
-async function myChildren(): Promise<Mine | null> {
-  const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return null;
-  const { data } = await supabase.rpc("parent_children");
-  const kids = (data ?? []) as { student_id: string; guardian_id: string }[];
-  if (!kids.length) return null;
-  const { data: rows } = await createAdminClient().from("students").select("id, school_id").in("id", kids.map((k) => k.student_id));
-  const schoolOf = new Map((rows ?? []).map((r) => [r.id as string, r.school_id as string]));
-  return {
-    userId: auth.user.id,
-    guardianIds: [...new Set(kids.map((k) => k.guardian_id))],
-    students: kids.filter((k) => schoolOf.has(k.student_id)).map((k) => ({ id: k.student_id, guardian_id: k.guardian_id, school_id: schoolOf.get(k.student_id)! })),
-  };
-}
 
 const addSchema = z.object({
   name: z.string().trim().min(2, "Enter their full name.").max(120),

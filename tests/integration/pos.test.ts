@@ -133,6 +133,34 @@ describe.skipIf(!enabled)("tuck-shop till", () => {
     expect((await anon.rpc("pos_sale", { p_device: ids.till, p_card_uid: ADA_UID, p_items: [], p_client_id: clientId(), p_sold_at: new Date().toISOString() })).error).not.toBeNull();
   });
 
+  it("the till's start-up list has first names and the parent's blocks, never balances", async () => {
+    const { GET } = await import("@/app/api/pos/route");
+    const get = (token: string, etag?: string) => GET(new NextRequest("http://localhost/api/pos", { headers: { authorization: `Bearer ${token}`, ...(etag ? { "if-none-match": etag } : {}) } }));
+    const res = await get(tokens.till);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.vendor).toEqual({ name: "Tuck shop", open: true });
+    expect(body.products.map((p: { name: string }) => p.name).sort()).toEqual(["Coke", "Meat pie"]);
+    const ada = body.cards.find((c: { uid: string }) => c.uid === ADA_UID);
+    expect(ada).toEqual({ uid: ADA_UID, first: "Ada", frozen: false, blockedCategories: ["fizzy_drinks"], blockedProducts: [] });
+    expect(JSON.stringify(body)).not.toMatch(/balance|Obi|phone/i);
+    expect((await get(tokens.till, res.headers.get("etag")!)).status).toBe(304);
+    expect((await get(tokens.gate)).status).toBe(403);
+  });
+
+  it("offline sales may go below zero only as far as the offline limit; past it they're recorded unpaid", async () => {
+    await db.from("wallet_settings").upsert({ school_id: ids.school, offline_limit_kobo: 50_000 }, { onConflict: "school_id" });
+    const bolaUid = `04${Math.random().toString(16).slice(2, 14).toUpperCase().padEnd(12, "1")}`;
+    ids.bola = await ins("students", { school_id: ids.school, admission_no: "P-2", first_name: "Bola", last_name: "Ade" });
+    await ins("cards", { school_id: ids.school, uid: bolaUid, holder_type: "student", holder_id: ids.bola });
+    const first = await sale([{ product_id: ids.pie!, qty: 1 }], { uid: bolaUid, offline: true });
+    expect(first).toMatchObject({ ok: true, status: "approved", balance_kobo: -30_000 });
+    const second = await sale([{ product_id: ids.pie!, qty: 1 }], { uid: bolaUid, offline: true });
+    expect(second).toMatchObject({ ok: false, status: "unpaid" });
+    const { data: w } = await db.from("wallets").select("balance_kobo").eq("kind", "student").eq("student_id", ids.bola).single();
+    expect(Number(w?.balance_kobo)).toBe(-30_000);
+  });
+
   it("the books still balance", async () => {
     expect(await wallet.audit(ids.school, db)).toMatchObject({ ledger_sum_kobo: 0, unbalanced: 0, wallet_mismatches: 0 });
   });

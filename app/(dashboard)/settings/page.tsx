@@ -13,7 +13,7 @@ import { HandoverForm, HolidayForm, PhotoSnapForm, RetentionForm, SchoolDayForm,
 import { createAdminClient } from "@/lib/supabase/admin";
 import { schoolHas } from "@/lib/plans";
 import { photoSettings } from "@/lib/tap-photos-server";
-import { topupLimits } from "@/lib/topups-server";
+import { topupLimits, spendingDefaults } from "@/lib/topups-server";
 import { LogoUpload } from "./logo";
 import { PortalSection } from "./portal-section";
 import { signPhotos } from "@/lib/photos";
@@ -42,6 +42,7 @@ export default async function SettingsPage() {
   const photosOn = await schoolHas(createAdminClient(), user.schoolId, "photo_snap");
   const photos = photosOn ? await photoSettings(createAdminClient(), user.schoolId) : null;
   const walletLimits = (await schoolHas(createAdminClient(), user.schoolId, "wallet")) ? await topupLimits(createAdminClient(), user.schoolId) : null;
+  const spending = walletLimits ? await spendingDefaults(createAdminClient(), user.schoolId) : null;
   const withPin = new Set(((pins ?? []) as { staff_id: string }[]).map((p) => p.staff_id));
   const staffWithoutPin = (staffList ?? []).filter((s) => !withPin.has(s.id)).length;
   const plan = ((mySub ?? []) as { plan_name: string; renews_on: string; status: string }[])[0] ?? null;
@@ -111,9 +112,12 @@ export default async function SettingsPage() {
             <h2 id="wallet" className="text-lg font-semibold text-ink">Cashless wallet</h2>
             <p className="mb-4 mt-1 text-sm text-muted-foreground">
               Parents top up their child&apos;s wallet on WhatsApp (reply 9) and pay through OPay by card, transfer or USSD. The money is
-              added once OPay confirms it, and the parent gets a receipt with the new balance.
+              added once OPay confirms it, and the parent gets a receipt with the new balance. The daily spend applies unless a
+              parent sets their own. When a till loses the internet it can still sell, up to the offline limit per child; the
+              money is taken when the till is back online.
             </p>
-            <WalletSettingsForm minNaira={walletLimits.minKobo / 100} maxNaira={walletLimits.maxKobo / 100} />
+            <WalletSettingsForm minNaira={walletLimits.minKobo / 100} maxNaira={walletLimits.maxKobo / 100}
+              dailyNaira={(spending?.dailyKobo ?? 200_000) / 100} offlineNaira={(spending?.offlineKobo ?? 50_000) / 100} />
           </section>
         )}
 

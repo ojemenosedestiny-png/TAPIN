@@ -3,6 +3,7 @@
  * database function pos_sale (one locked call: card, freeze, blocked items, daily limit, balance).
  */
 import { formatKobo } from "@/lib/money";
+import { cardKey } from "@/lib/nfc";
 
 export const CATEGORIES = ["meals", "snacks", "drinks", "fizzy_drinks", "sweets", "stationery", "other"] as const;
 export type Category = (typeof CATEGORIES)[number];
@@ -84,4 +85,57 @@ export function parseBasket(v: unknown): { product_id: string; qty: number }[] |
     out.push({ product_id: id, qty });
   }
   return out;
+}
+
+/**
+ * What a till keeps about one card so it can sell while offline. No balance and no surname: offline the till only
+ * lets a child spend up to the school's offline limit, and the server takes it from the wallet when the sale syncs
+ * (recording it as unpaid if the wallet can't go that far).
+ */
+export type TillCard = { uid: string; first: string; frozen: boolean; blockedCategories: string[]; blockedProducts: string[] };
+export type TillProduct = { id: string; name: string; price_kobo: number; category: string };
+
+/** The offline decision, made on the till: same order as pos_sale, but against the offline limit instead of the balance. */
+export function offlineDecision(
+  card: TillCard | undefined,
+  basket: { product: TillProduct; qty: number }[],
+  spentOfflineKobo: number,
+  offlineLimitKobo: number,
+): { ok: true; totalKobo: number } | { ok: false; reason: DeclineReason | "offline_limit"; blockedItem?: string; leftKobo?: number } {
+  if (!card) return { ok: false, reason: "unknown_card" };
+  if (card.frozen) return { ok: false, reason: "card_frozen" };
+  const blocked = basket.find((l) => card.blockedCategories.includes(l.product.category) || card.blockedProducts.includes(l.product.id));
+  if (blocked) return { ok: false, reason: "item_blocked", blockedItem: blocked.product.name };
+  const total = basket.reduce((n, l) => n + l.product.price_kobo * l.qty, 0);
+  const left = Math.max(offlineLimitKobo - spentOfflineKobo, 0);
+  if (total > left) return { ok: false, reason: "offline_limit", leftKobo: left };
+  return { ok: true, totalKobo: total };
+}
+
+/** The till's message for an offline decline. */
+export function offlineDeclineText(r: { reason: DeclineReason | "offline_limit"; blockedItem?: string; leftKobo?: number }, first?: string | null): string {
+  if (r.reason === "offline_limit") {
+    const who = first ?? "This child";
+    return r.leftKobo ? `The till is offline: ${who} can spend ${formatKobo(r.leftKobo)} more until it's back online.` : `The till is offline and ${who} has reached the offline limit. Try again when it's back online.`;
+  }
+  return declineText({ reason: r.reason, blocked_item: r.blockedItem ?? null }, first);
+}
+
+/** A sale waiting on the till to be sent (made offline, or the answer never arrived). */
+export type QueuedSale = { client_id: string; uid: string; items: { product_id: string; qty: number }[]; total_kobo: number; sold_at: string; attempts: number };
+
+/** The card the till just read, from its offline list: the exact number, or the one card a misread could be. */
+export function matchTillCard(cards: TillCard[], uid: string): TillCard | undefined {
+  const exact = cards.find((c) => c.uid === uid);
+  if (exact) return exact;
+  const key = cardKey(uid);
+  if (key === uid) return undefined;
+  const same = cards.filter((c) => c.uid.length === uid.length && cardKey(c.uid) === key);
+  return same.length === 1 ? same[0] : undefined;
+}
+
+/** What this card has already spent in sales still waiting on the till. */
+export function offlineSpent(queue: QueuedSale[], uid: string): number {
+  const key = cardKey(uid);
+  return queue.filter((q) => cardKey(q.uid) === key).reduce((n, q) => n + q.total_kobo, 0);
 }

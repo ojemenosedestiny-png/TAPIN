@@ -79,6 +79,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Skip static files, images, the kiosk and its API (device-token auth, no staff session).
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|opengraph-image|manifest.webmanifest|sw.js|pwa-icon|apple-icon|icon.svg|kiosk|api/tap|api/lesson|api/pickup|api/emergency|api/whatsapp|api/kiosk|api/voice|api/flutterwave|api/opay|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  // Skip static files, images, the kiosk, the till and their APIs (device-token auth, no staff session).
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|opengraph-image|manifest.webmanifest|sw.js|pwa-icon|apple-icon|icon.svg|kiosk|till|api/pos|api/tap|api/lesson|api/pickup|api/emergency|api/whatsapp|api/kiosk|api/voice|api/flutterwave|api/opay|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };

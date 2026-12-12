@@ -156,9 +156,11 @@ export async function savePhotoSnap(_prev: ActionState, formData: FormData): Pro
 const walletSettingsSchema = z.object({
   min_topup: z.coerce.number({ message: "Enter an amount in naira." }).int("Whole naira.").min(100, "At least ₦100.").max(100_000, "At most ₦100,000."),
   max_topup: z.coerce.number({ message: "Enter an amount in naira." }).int("Whole naira.").min(100, "At least ₦100.").max(1_000_000, "At most ₦1,000,000."),
+  daily_limit: z.coerce.number({ message: "Enter an amount in naira." }).int("Whole naira.").min(0).max(100_000, "At most ₦100,000."),
+  offline_limit: z.coerce.number({ message: "Enter an amount in naira." }).int("Whole naira.").min(0).max(10_000, "At most ₦10,000."),
 }).refine((v) => v.max_topup >= v.min_topup, { path: ["max_topup"], message: "Must be at least the smallest top-up." });
 
-/** Cashless wallet: the smallest and largest top-up a parent can make (naira on the form, kobo in the database). */
+/** Cashless wallet: top-up limits, a child's default daily spend and the till's offline limit (naira on the form, kobo in the database). */
 export async function saveWalletSettings(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireSchoolArea("settings");
   if (!(await schoolHas(createAdminClient(), user.schoolId, "wallet"))) return { errors: { _form: "The wallet isn't part of your package." } };
@@ -166,12 +168,13 @@ export async function saveWalletSettings(_prev: ActionState, formData: FormData)
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const row = {
     school_id: user.schoolId, min_topup_kobo: parsed.data.min_topup * 100, max_topup_kobo: parsed.data.max_topup * 100,
+    default_daily_limit_kobo: parsed.data.daily_limit * 100, offline_limit_kobo: parsed.data.offline_limit * 100,
     updated_by: user.id, updated_at: new Date().toISOString(),
   };
   // Written by the server only (the table is read-only to signed-in users); scoped to the user's own school.
   const { error } = await createAdminClient().from("wallet_settings").upsert(row, { onConflict: "school_id" });
   if (error) return { errors: { _form: "Could not save. Please try again." } };
-  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "wallet_settings.update", entity: "wallet_settings", entityId: user.schoolId, details: { min_topup_kobo: row.min_topup_kobo, max_topup_kobo: row.max_topup_kobo } });
+  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "wallet_settings.update", entity: "wallet_settings", entityId: user.schoolId, details: { min_topup_kobo: row.min_topup_kobo, max_topup_kobo: row.max_topup_kobo, default_daily_limit_kobo: row.default_daily_limit_kobo, offline_limit_kobo: row.offline_limit_kobo } });
   revalidatePath("/settings");
-  return { ok: "Top-up limits saved." };
+  return { ok: "Wallet settings saved." };
 }

@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { RegisterDevice } from "./register-device";
 import { revokeDevice, unlockCodeEntry } from "./actions";
 import { codeLockedNow } from "@/lib/handover";
+import { schoolHas } from "@/lib/plans";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const metadata: Metadata = { title: "Devices" };
 
@@ -22,22 +24,25 @@ const STATUS: Record<DeviceStatus, [PillTone, string]> = {
 };
 
 export default async function DevicesPage() {
-  await requireSchoolArea("devices");
+  const user = await requireSchoolArea("devices");
   const supabase = await createClient();
-  const { data: devices } = await supabase.from("devices").select("id, name, last_seen, revoked_at, created_at, code_locked_until").order("revoked_at", { nullsFirst: true }).order("name");
+  const walletOn = await schoolHas(createAdminClient(), user.schoolId, "wallet");
+  const { data: vendors } = walletOn ? await supabase.from("vendors").select("id, name").order("name") : { data: [] as { id: string; name: string }[] };
+  const shop = new Map((vendors ?? []).map((v) => [v.id, v.name]));
+  const { data: devices } = await supabase.from("devices").select("id, name, last_seen, revoked_at, created_at, code_locked_until, vendor_id").order("revoked_at", { nullsFirst: true }).order("name");
 
   return (
     <>
-      <PageHeader title="Devices" description="Gate kiosks. A kiosk counts as offline after 10 minutes without checking in.">
+      <PageHeader title="Devices" description={walletOn ? "Gate kiosks and tuck-shop tills. A device counts as offline after 10 minutes without checking in." : "Gate kiosks. A kiosk counts as offline after 10 minutes without checking in."}>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline"><Link href="/orders"><ShoppingCart className="size-4" /> Order another kiosk</Link></Button>
-          <RegisterDevice />
+          <RegisterDevice vendors={vendors ?? []} />
         </div>
       </PageHeader>
 
       {(devices ?? []).length === 0 ? (
         <EmptyState icon={<Smartphone className="size-7" aria-hidden />} title="No kiosks yet"
-          body="Register the Android phone or tablet at your gate to get its device token." action={<RegisterDevice />} />
+          body="Register the Android phone or tablet at your gate to get its device token." action={<RegisterDevice vendors={vendors ?? []} />} />
       ) : (
         <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {(devices ?? []).map((d) => {
@@ -49,7 +54,7 @@ export default async function DevicesPage() {
                   <div className="flex items-center gap-3">
                     <span className="flex size-10 items-center justify-center rounded-full bg-brand-light text-brand"><Smartphone className="size-5" aria-hidden /></span>
                     <div>
-                      <p className="font-semibold text-ink">{d.name}</p>
+                      <p className="font-semibold text-ink">{d.name}{d.vendor_id && <span className="font-normal text-muted-foreground"> · Till for {shop.get(d.vendor_id) ?? "a shop"}</span>}</p>
                       <p className="text-xs text-muted-foreground">
                         {d.last_seen ? `Last seen ${new Date(d.last_seen).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" })}` : `Registered ${new Date(d.created_at).toLocaleDateString("en-NG", { dateStyle: "medium" })}`}
                       </p>

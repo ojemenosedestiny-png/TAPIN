@@ -139,7 +139,7 @@ export function PhotoSnapForm({ days, adults }: { days: number; adults: boolean 
   );
 }
 
-export function WalletSettingsForm({ minNaira, maxNaira }: { minNaira: number; maxNaira: number }) {
+export function WalletSettingsForm({ minNaira, maxNaira, dailyNaira, offlineNaira }: { minNaira: number; maxNaira: number; dailyNaira: number; offlineNaira: number }) {
   const [state, action, pending] = useActionState(saveWalletSettings, {});
   useActionFeedback(state);
   return (
@@ -150,6 +150,10 @@ export function WalletSettingsForm({ minNaira, maxNaira }: { minNaira: number; m
           defaultValue={minNaira} error={state.errors?.min_topup} className="w-48" />
         <Field name="max_topup" label="Largest single top-up (₦)" type="number" min={100} inputMode="numeric"
           defaultValue={maxNaira} error={state.errors?.max_topup} className="w-48" />
+        <Field name="daily_limit" label="Daily spend per child (₦)" type="number" min={0} inputMode="numeric"
+          defaultValue={dailyNaira} error={state.errors?.daily_limit} className="w-48" />
+        <Field name="offline_limit" label="Offline limit per child (₦)" type="number" min={0} inputMode="numeric"
+          defaultValue={offlineNaira} error={state.errors?.offline_limit} className="w-48" />
         <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
       </div>
     </form>

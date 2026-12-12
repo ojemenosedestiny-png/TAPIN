@@ -6,13 +6,15 @@ import { toast } from "sonner";
 import { Check, Copy, Plus, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Field } from "@/components/forms/field";
+import { Field, SelectField } from "@/components/forms/field";
 
 /** Registers a kiosk and shows its secret token exactly once. */
-export function RegisterDevice() {
+export function RegisterDevice({ vendors = [] }: { vendors?: { id: string; name: string }[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
+  const [vendorId, setVendorId] = useState("");
+  const [till, setTill] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [token, setToken] = useState<string | null>(null);
@@ -21,7 +23,7 @@ export function RegisterDevice() {
   const close = (o: boolean) => {
     if (!o && token && !copied && !confirm("Close without copying? The token can't be shown again.")) return;
     setOpen(o);
-    if (!o) { setName(""); setToken(null); setError(null); setCopied(false); }
+    if (!o) { setName(""); setVendorId(""); setToken(null); setError(null); setCopied(false); }
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -29,10 +31,11 @@ export function RegisterDevice() {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+      const res = await fetch("/api/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, vendor_id: vendorId || null }) });
       const json = await res.json();
       if (!res.ok) throw new Error(json.issues?.[0] ?? json.error ?? "Could not register the device.");
       setToken(json.token);
+      setTill(!!json.till);
       router.refresh();
     } catch (err) {
       setError((err as Error).message);
@@ -43,22 +46,30 @@ export function RegisterDevice() {
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogTrigger asChild><Button><Plus className="size-4" /> Register kiosk</Button></DialogTrigger>
+      <DialogTrigger asChild><Button><Plus className="size-4" /> {vendors.length ? "Register device" : "Register kiosk"}</Button></DialogTrigger>
       <DialogContent>
         {!token ? (
           <form onSubmit={submit} className="space-y-4" noValidate>
             <DialogHeader>
-              <DialogTitle>Register a kiosk</DialogTitle>
-              <DialogDescription>Each gate device gets its own secret token. You&apos;ll enter it once on the kiosk.</DialogDescription>
+              <DialogTitle>{vendors.length ? "Register a device" : "Register a kiosk"}</DialogTitle>
+              <DialogDescription>Each device gets its own secret token. You&apos;ll enter it once on the device.</DialogDescription>
             </DialogHeader>
-            <Field name="name" label="Device name" placeholder="Main Gate" value={name} onChange={(e) => setName(e.target.value)} error={error ?? undefined} required autoFocus />
+            {vendors.length > 0 && (
+              <SelectField name="vendor_id" label="What is it for?" value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
+                <option value="">Gate kiosk (attendance)</option>
+                {vendors.map((v) => <option key={v.id} value={v.id}>Till for {v.name}</option>)}
+              </SelectField>
+            )}
+            <Field name="name" label="Device name" placeholder={vendorId ? "Tuck shop till" : "Main Gate"} value={name} onChange={(e) => setName(e.target.value)} error={error ?? undefined} required autoFocus />
             <DialogFooter><Button type="submit" disabled={busy || name.trim().length < 2}>{busy ? "Registering…" : "Register"}</Button></DialogFooter>
           </form>
         ) : (
           <div className="space-y-4">
             <DialogHeader>
               <DialogTitle>Copy the device token now</DialogTitle>
-              <DialogDescription>Paste it into the kiosk at <span className="font-mono">/kiosk</span> on the gate device.</DialogDescription>
+              <DialogDescription>{till
+                  ? <>Open <span className="font-mono">/till</span> on the shop&apos;s Android phone and paste it there.</>
+                  : <>Paste it into the kiosk at <span className="font-mono">/kiosk</span> on the gate device.</>}</DialogDescription>
             </DialogHeader>
             <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">
               <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> This is the only time the token is shown. TapIn stores only a scrambled copy.
@@ -70,7 +81,7 @@ export function RegisterDevice() {
               }}>
                 {copied ? <Check className="size-4" /> : <Copy className="size-4" />} {copied ? "Copied" : "Copy token"}
               </Button>
-              <Button onClick={() => { setCopied(true); setOpen(false); setToken(null); setName(""); }}>Done</Button>
+              <Button onClick={() => { setCopied(true); setOpen(false); setToken(null); setName(""); setVendorId(""); }}>Done</Button>
             </DialogFooter>
           </div>
         )}

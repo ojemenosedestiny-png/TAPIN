@@ -108,6 +108,8 @@ export const staffSchema = z.object({
 
 export const deviceSchema = z.object({
   name: z.string().trim().min(2, "Give the kiosk a name, e.g. Main Gate.").max(60),
+  /** Set to make the device a tuck-shop till for this shop instead of a gate kiosk. */
+  vendor_id: z.string().uuid().nullish(),
 });
 
 export const holderTypeSchema = z.enum(["student", "staff"]);
