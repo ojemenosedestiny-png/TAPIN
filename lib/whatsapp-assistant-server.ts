@@ -17,6 +17,7 @@ import { startTopup, topupLimits, walletBalances, type TopupDeps } from "@/lib/t
 import { isAll, isYes, payoutProblem, withdrawAmountQuestion, withdrawConfirmText, withdrawRequestedText } from "@/lib/payouts";
 import { requestWithdrawal } from "@/lib/payouts-server";
 import { freezeWallets, unfreezeWallets } from "@/lib/pos-server";
+import { chaseExcusalReason, chaseNeedsNote, chaseReason, chaseReplyText, wrapupPreference, wrapupPreferenceReply, type ChaseReason, type WrapupPreference } from "@/lib/absence-chase";
 
 type Db = SupabaseClient;
 type Child = { id: string; first: string; added: string; full: string; schoolId: string; school: string; tz: string; fee: number | null; className: string | null; guardianId: string };
@@ -220,6 +221,10 @@ async function reportAbsent(db: Db, kids: Child[], text: string, now: Date): Pro
     }
     const reason = `${label} (parent, by WhatsApp): ${text.replace(/\s+/g, " ").trim()}`.slice(0, 200);
     const { error } = await db.from("excusals").insert({ school_id: k.schoolId, student_id: k.id, date, reason, guardian_id: k.guardianId, source: "whatsapp" });
+    if (!offset && (!error || error.code === "23505")) {
+      const why: ChaseReason = label === "Sick" ? "sick" : label === "Travelling" ? "travelling" : "other";
+      await closeChase(db, k, date, why, text.replace(/\s+/g, " ").trim().slice(0, 300), now);
+    }
     if (error?.code === "23505") lines.push(`${k.first} is already marked absent ${when}.`);
     else if (error) { console.error("whatsapp absence", error); lines.push(`Sorry, I couldn't record ${k.first}'s absence. Please call the school.`); }
     else lines.push(`${k.first} is marked absent ${when}${label === "Absent" ? "" : ` (${label.toLowerCase()})`}. The school won't send an absence alert.`);
@@ -297,9 +302,73 @@ async function foundCards(db: Db, kids: Child[]): Promise<string> {
   return back.length ? `${joinNames(back)}'s card works at the tuck shop again.` : "Sorry, I couldn't unfreeze the card. Please call the school.";
 }
 
+// ------------------------------------------------------------------ absence chase and wrap-up
+
+/** Children whose parent was asked "Is Ada coming to school today?" this morning and hasn't answered yet. */
+async function openChases(db: Db, kids: Child[], now: Date): Promise<Child[]> {
+  if (!kids.length) return [];
+  const { data } = await db.from("absence_replies").select("student_id, date").in("student_id", kids.map((k) => k.id)).in("status", ["asked", "no_reply"]);
+  return kids.filter((k) => (data ?? []).some((r) => r.student_id === k.id && r.date === dateIn(now, k.tz)));
+}
+
+async function closeChase(db: Db, k: Child, date: string, reason: ChaseReason, note: string | null, now: Date) {
+  const { error } = await db.from("absence_replies")
+    .update({ status: "answered", reason, note, guardian_id: k.guardianId, answered_at: now.toISOString() })
+    .eq("student_id", k.id).eq("date", date).in("status", ["asked", "no_reply"]);
+  if (error) console.error("absence chase reply", error);
+  return !error;
+}
+
+/** A reply to the absence check: logged for the class teacher, and an excused day unless the child is just late. */
+async function answerChase(db: Db, phone: string, kids: Child[], reason: ChaseReason, text: string, now: Date): Promise<string> {
+  const note = chaseNeedsNote(text) ? null : text.replace(/\s+/g, " ").trim().slice(0, 300);
+  const lines: string[] = [];
+  const answered: Child[] = [];
+  for (const k of kids) {
+    const date = dateIn(now, k.tz);
+    const { data: a } = await db.from("attendance").select("sign_in_at").eq("holder_type", "student").eq("holder_id", k.id).eq("date", date).maybeSingle();
+    if (a?.sign_in_at) {
+      await db.from("absence_replies").update({ status: "arrived" }).eq("student_id", k.id).eq("date", date).in("status", ["asked", "no_reply"]);
+      lines.push(`${k.first} signed in at ${friendlyTime(a.sign_in_at, k.tz)}, so all is well.`);
+      continue;
+    }
+    if (!(await closeChase(db, k, date, reason, note, now))) { lines.push(`Sorry, I couldn't pass on ${k.first}'s reply. Please call the school.`); continue; }
+    const excuse = chaseExcusalReason(reason, note);
+    if (excuse) {
+      const { error } = await db.from("excusals").insert({ school_id: k.schoolId, student_id: k.id, date, reason: excuse, guardian_id: k.guardianId, source: "whatsapp" });
+      if (error && error.code !== "23505") console.error("absence chase excusal", error);
+    }
+    answered.push(k);
+  }
+  if (answered.length) {
+    const askWhy = reason === "other" && !note;
+    if (askWhy) await setPending(db, phone, { intent: "chase_note", data: { kids: answered.map((k) => k.id) } }, now);
+    lines.unshift(chaseReplyText(answered.map((k) => k.first), reason, askWhy));
+  }
+  return lines.join("\n");
+}
+
+/** "4 Other", then the reason in the next message. */
+async function chaseNote(db: Db, phone: string, kids: Child[], text: string, now: Date): Promise<string> {
+  await clearPending(db, phone);
+  const note = text.replace(/\s+/g, " ").trim().slice(0, 300);
+  for (const k of kids) {
+    const date = dateIn(now, k.tz);
+    await db.from("absence_replies").update({ note }).eq("student_id", k.id).eq("date", date).eq("status", "answered").eq("reason", "other");
+    await db.from("excusals").update({ reason: chaseExcusalReason("other", note) }).eq("student_id", k.id).eq("date", date).like("reason", "Other (parent replied%");
+  }
+  return "Thank you. I've passed that on to the school.";
+}
+
+async function setWrapup(db: Db, guardianIds: string[], p: WrapupPreference): Promise<string> {
+  const { error } = await db.from("guardians").update({ wrapup: p }).in("id", guardianIds);
+  if (error) { console.error("wrap-up preference", error); return "Sorry, I couldn't change that just now. Please try again in a minute."; }
+  return wrapupPreferenceReply(p);
+}
+
 // ------------------------------------------------------------------ the conversation
 
-type Pending = { intent: "code" | "absent" | "early" | "early_time" | "topup" | "topup_amount" | "lost" | "found" | "withdraw" | "withdraw_amount" | "withdraw_confirm"; data: { text?: string; time?: string; kids?: string[]; amount?: number } };
+type Pending = { intent: "code" | "absent" | "early" | "early_time" | "topup" | "topup_amount" | "lost" | "found" | "withdraw" | "withdraw_amount" | "withdraw_confirm" | "chase_note"; data: { text?: string; time?: string; kids?: string[]; amount?: number } };
 
 async function getPending(db: Db, phone: string, now: Date): Promise<Pending | null> {
   const { data } = await db.from("whatsapp_pending").select("intent, data, expires_at").eq("phone", phone).maybeSingle();
@@ -353,7 +422,7 @@ async function withdrawConfirmed(db: Db, phone: string, parentFull: string | nul
   return withdrawRequestedText({ first: kid.first, netKobo: Number(r.net_kobo), bank: String(r.bank_name), last4: String(r.account_last4) });
 }
 
-export type HandleResult = { reply: string | null; command: Command | "staff_pin" | "staff_menu" | "unknown" | "unregistered" | "limited"; schoolId: string | null; guardianId: string | null };
+export type HandleResult = { reply: string | null; command: Command | "chase" | "wrapup" | "staff_pin" | "staff_menu" | "unknown" | "unregistered" | "limited"; schoolId: string | null; guardianId: string | null };
 
 /** Works out the reply to one message, and records what the parent asked for (codes, absences, early pickups). */
 export async function answer(db: Db, rawPhone: string, text: string, now = new Date(), deps: TopupDeps = {}): Promise<HandleResult> {
@@ -385,7 +454,7 @@ export async function answer(db: Db, rawPhone: string, text: string, now = new D
   const allowed = await Promise.all([...new Set(kids.map((k) => k.schoolId))].map(async (id) => [id, await schoolHas(db, id, "whatsapp_assistant")] as const));
   const mine = kids.filter((k) => allowed.find(([id]) => id === k.schoolId)?.[1]);
   if (!mine.length) return { reply: null, command: "unknown", schoolId, guardianId };
-  const done = (reply: string, command: Command | "unknown") => ({ reply: reply.slice(0, 1500), command, schoolId, guardianId });
+  const done = (reply: string, command: Command | "chase" | "wrapup" | "unknown") => ({ reply: reply.slice(0, 1500), command, schoolId, guardianId });
   // Children whose school has the cashless wallet switched on.
   const walletOn = await Promise.all([...new Set(mine.map((k) => k.schoolId))].map(async (id) => [id, await schoolHas(db, id, "wallet")] as const));
   const walletKids = mine.filter((k) => walletOn.find(([id]) => id === k.schoolId)?.[1]);
@@ -397,13 +466,29 @@ export async function answer(db: Db, rawPhone: string, text: string, now = new D
     return done(howMuchQuestion(kid.first, await topupLimits(db, kid.schoolId)), "topup");
   };
 
+  // Wrap-up choices: WEEKLY, DAILY, STOP (only where a school sends the wrap-up).
+  const pref = wrapupPreference(text);
+  if (pref) {
+    const wrapOn = await Promise.all([...new Set(mine.map((k) => k.schoolId))].map((id) => schoolHas(db, id, "wrapup")));
+    if (wrapOn.some(Boolean)) return done(await setWrapup(db, guardianIds, pref), "wrapup");
+  }
+  // A reply to this morning's absence check: "1", "2 running late", "Ada is sick".
+  const reason = chaseReason(text);
+  if (reason) {
+    const open = await openChases(db, mine, now);
+    if (open.length) return done(await answerChase(db, phone, pickChildren(text, open) ?? open, reason, text, now), "chase");
+  }
+
   let command = parseCommand(text);
   const isNumber = /^\d+$/.test(clean(text));
 
   // Finishing an earlier question: "Which child?" (a number or a name) or "What time?".
   const pending = await getPending(db, phone, now);
-  if (pending && (isNumber || command === null || pickChildren(text, mine) !== null || pending.intent === "early_time" || pending.intent === "topup_amount" || pending.intent === "withdraw_amount" || pending.intent === "withdraw_confirm")) {
-    if (pending.intent === "withdraw_confirm") {
+  if (pending && (isNumber || command === null || pickChildren(text, mine) !== null || pending.intent === "chase_note" || pending.intent === "early_time" || pending.intent === "topup_amount" || pending.intent === "withdraw_amount" || pending.intent === "withdraw_confirm")) {
+    if (pending.intent === "chase_note") {
+      const kids = mine.filter((k) => pending.data.kids?.includes(k.id));
+      if (!isNumber && kids.length) return done(await chaseNote(db, phone, kids, text, now), "chase");
+    } else if (pending.intent === "withdraw_confirm") {
       const kid = withdrawKids.find((k) => pending.data.kids?.includes(k.id));
       if (kid && isYes(text)) return done(await withdrawConfirmed(db, phone, parentFull, kid, pending.data.amount ? pending.data.amount : null), "withdraw");
       await clearPending(db, phone);

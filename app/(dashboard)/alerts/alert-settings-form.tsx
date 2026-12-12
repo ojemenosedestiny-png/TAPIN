@@ -30,13 +30,18 @@ function Switch({ name, defaultChecked, label, onChange }: { name: string; defau
   );
 }
 
-export function AlertSettingsForm({ settings, schoolName }: { settings: AlertSettings; schoolName: string }) {
+const CHASE = {
+  key: "absence", title: "Absence check", when: "No gate tap by the check time: parents are asked if the child is coming (reply 1 Sick, 2 Running late, 3 Travelling, 4 Other)",
+  to: "All linked guardians · no reply by the call time goes to the office",
+} as const;
+
+export function AlertSettingsForm({ settings, schoolName, features }: { settings: AlertSettings; schoolName: string; features: { chase: boolean; wrapup: boolean } }) {
   const [state, action, pending] = useActionState(saveAlertSettings, {});
   useActionFeedback(state);
   const e = state.errors ?? {};
   const [templates, setTemplates] = useState({
     arrival: settings.arrival_template, late: settings.late_template, departure: settings.departure_template, absence: settings.absence_template,
-    early: settings.early_template,
+    early: settings.early_template, chase: settings.chase_template,
   });
   const [enabled, setEnabled] = useState({
     arrival: settings.arrival_enabled, late: settings.late_enabled, departure: settings.departure_enabled, absence: settings.absence_enabled,
@@ -49,11 +54,14 @@ export function AlertSettingsForm({ settings, schoolName }: { settings: AlertSet
       <FormError state={state} />
 
       <div className="space-y-4">
-        {TYPES.map((t) => {
-          const preview = renderTemplate(templates[t.key], { ...SAMPLE_VARS, school: schoolName });
-          const unknown = unknownFields(templates[t.key]);
+        {TYPES.map((base) => {
+          const chase = features.chase && base.key === "absence";
+          const t = chase ? CHASE : base;
+          const tKey = chase ? "chase" : t.key;
+          const preview = renderTemplate(templates[tKey], { ...SAMPLE_VARS, school: schoolName });
+          const unknown = unknownFields(templates[tKey]);
           const pages = smsPages(preview);
-          const heldBySummary = summary && (t.key === "arrival" || t.key === "departure");
+          const heldBySummary = summary && !features.wrapup && (t.key === "arrival" || t.key === "departure");
           return (
             <fieldset key={t.key} className="surface rounded-xl p-5 shadow-sm">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -70,16 +78,23 @@ export function AlertSettingsForm({ settings, schoolName }: { settings: AlertSet
               {heldBySummary && enabled[t.key] && (
                 <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">Daily summary is on, so this is included in the evening summary instead of sent straight away.</p>
               )}
+              {chase && (
+                <div className={cn("mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-md", !enabled[t.key] && "opacity-60")}>
+                  <input type="hidden" name="absence_template" value={settings.absence_template} />
+                  <Field name="chase_time" label="Ask parents at" type="time" defaultValue={settings.chase_time.slice(0, 5)} error={e.chase_time} />
+                  <Field name="chase_flag_time" label="No reply: office calls from" type="time" defaultValue={settings.chase_flag_time.slice(0, 5)} error={e.chase_flag_time} />
+                </div>
+              )}
               <div className={cn("mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2", !enabled[t.key] && "opacity-60")}>
                 <div className="space-y-1.5">
-                  <Label htmlFor={`${t.key}_template`}>Message</Label>
+                  <Label htmlFor={`${tKey}_template`}>Message</Label>
                   <textarea
-                    id={`${t.key}_template`} name={`${t.key}_template`} rows={3} value={templates[t.key]} maxLength={480}
-                    onChange={(ev) => setTemplates((s) => ({ ...s, [t.key]: ev.target.value }))}
-                    aria-invalid={!!e[`${t.key}_template`]}
+                    id={`${tKey}_template`} name={`${tKey}_template`} rows={3} value={templates[tKey]} maxLength={480}
+                    onChange={(ev) => setTemplates((s) => ({ ...s, [tKey]: ev.target.value }))}
+                    aria-invalid={!!e[`${tKey}_template`]}
                     className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                   />
-                  {e[`${t.key}_template`] && <p className="text-sm text-red-700">{e[`${t.key}_template`]}</p>}
+                  {e[`${tKey}_template`] && <p className="text-sm text-red-700">{e[`${tKey}_template`]}</p>}
                   {unknown.length > 0 && <p className="text-xs text-amber-800">Unknown field{unknown.length > 1 ? "s" : ""}: {unknown.map((u) => `{${u}}`).join(", ")} — sent as typed.</p>}
                 </div>
                 <div>
@@ -97,12 +112,23 @@ export function AlertSettingsForm({ settings, schoolName }: { settings: AlertSet
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <fieldset className="surface rounded-xl p-5 shadow-sm">
-          <legend className="font-semibold text-ink">Daily summary</legend>
-          <p className="mb-3 text-sm text-muted-foreground">Save cost: one evening SMS with arrival and departure times instead of two.</p>
-          <Switch name="summary_mode" defaultChecked={settings.summary_mode} label="Daily summary" onChange={setSummary} />
-          <Field name="summary_time" label="Send at" type="time" defaultValue={settings.summary_time.slice(0, 5)} error={e.summary_time} className="mt-3" />
-        </fieldset>
+        {features.wrapup ? (
+          <fieldset className="surface rounded-xl p-5 shadow-sm">
+            <legend className="font-semibold text-ink">Daily wrap-up</legend>
+            <p className="mb-3 text-sm text-muted-foreground">One message per child at the end of the day: arrival, who picked them up, tuck-shop spend and balance. Parents can reply WEEKLY or STOP.</p>
+            <input type="hidden" name="summary_mode" value={settings.summary_mode ? "true" : ""} />
+            <input type="hidden" name="summary_time" value={settings.summary_time.slice(0, 5)} />
+            <Switch name="wrapup_enabled" defaultChecked={settings.wrapup_enabled} label="Daily wrap-up" />
+            <Field name="wrapup_time" label="Send at" type="time" defaultValue={settings.wrapup_time.slice(0, 5)} error={e.wrapup_time} className="mt-3" />
+          </fieldset>
+        ) : (
+          <fieldset className="surface rounded-xl p-5 shadow-sm">
+            <legend className="font-semibold text-ink">Daily summary</legend>
+            <p className="mb-3 text-sm text-muted-foreground">Save cost: one evening SMS with arrival and departure times instead of two.</p>
+            <Switch name="summary_mode" defaultChecked={settings.summary_mode} label="Daily summary" onChange={setSummary} />
+            <Field name="summary_time" label="Send at" type="time" defaultValue={settings.summary_time.slice(0, 5)} error={e.summary_time} className="mt-3" />
+          </fieldset>
+        )}
         <fieldset className="surface rounded-xl p-5 shadow-sm">
           <legend className="font-semibold text-ink">Quiet hours</legend>
           <p className="mb-3 text-sm text-muted-foreground">Messages created during quiet hours wait until they end.</p>

@@ -13,6 +13,7 @@ import { PersonAvatar } from "@/components/dashboard/person-avatar";
 import { AttendancePill } from "@/components/dashboard/status-pill";
 import { KpiStrip, LiveDot, type Kpi } from "@/components/dashboard/today-blocks";
 import { ExcuseButton } from "./excuse-button";
+import { chaseStatusText, type ChaseReason, type ChaseStatus } from "@/lib/absence-chase";
 import { NoCardButton } from "./nocard-button";
 import { ReleaseButton } from "@/components/enroll/release-button";
 
@@ -45,12 +46,15 @@ export default async function ClassTodayPage({ params }: { params: Promise<{ id:
     return d.toISOString().slice(0, 10);
   });
 
-  const [{ data: days, error }, { data: students }, { data: teacher }, { data: releases }] = await Promise.all([
+  const [{ data: days, error }, { data: students }, { data: teacher }, { data: releases }, { data: chase }] = await Promise.all([
     supabase.rpc("attendance_days", { p_from: week[0], p_to: today, p_class: id }),
     supabase.from("student_overview").select("id, full_name, admission_no, photo_url").eq("class_id", id).eq("status", "active").order("last_name").order("first_name"),
     cls.class_teacher_id ? supabase.from("users").select("name").eq("id", cls.class_teacher_id).maybeSingle() : Promise.resolve({ data: null }),
     supabase.from("early_releases").select("holder_id, reason, used_at").eq("holder_type", "student").eq("date", today),
+    supabase.from("absence_replies").select("student_id, status, reason, note").eq("date", today),
   ]);
+  // Parents' answers to this morning's absence check.
+  const chaseFor = new Map(((chase ?? []) as { student_id: string; status: ChaseStatus; reason: ChaseReason | null; note: string | null }[]).map((c) => [c.student_id, c]));
   const releaseFor = new Map((releases ?? []).map((r) => [r.holder_id, r]));
   if (error) throw new Error("Could not load attendance.");
 
@@ -143,6 +147,7 @@ export default async function ClassTodayPage({ params }: { params: Promise<{ id:
                             {r.admission_no}
                             <span className="md:hidden">{r.today?.sign_in_at ? ` · in ${friendlyTime(r.today.sign_in_at, tz)}` : ""}{r.today?.sign_out_at ? ` · out ${friendlyTime(r.today.sign_out_at, tz)}` : ""}</span>
                           </span>
+                          {chaseFor.get(r.id) && chaseFor.get(r.id)!.status !== "arrived" && <span className="block text-xs text-ink">{chaseStatusText(chaseFor.get(r.id)!)}</span>}
                         </span>
                       </Link>
                     </td>

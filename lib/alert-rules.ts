@@ -36,6 +36,11 @@ export type AlertSettings = {
   quiet_start: string;
   quiet_end: string;
   monthly_allowance: number;
+  chase_time: string;
+  chase_flag_time: string;
+  chase_template: string;
+  wrapup_enabled: boolean;
+  wrapup_time: string;
 };
 
 /** Same rules as the SQL render_template(): unknown {fields} are left as typed. */

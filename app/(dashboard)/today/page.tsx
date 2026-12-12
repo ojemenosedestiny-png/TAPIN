@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, BellRing, CheckCircle2, FileBarChart } from "lucide-react";
+import { ArrowRight, BellRing, CheckCircle2, FileBarChart, PhoneCall } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { signPhotos } from "@/lib/photos";
@@ -16,6 +16,9 @@ import { PersonAvatar } from "@/components/dashboard/person-avatar";
 import { AttendancePill } from "@/components/dashboard/status-pill";
 import { HandoverBoard, NeedsAction, loadHandoverData } from "./handover";
 import { OrgToday } from "./org-today";
+import { CalledButton } from "./chase-buttons";
+import { chaseStatusText, type ChaseReason, type ChaseStatus } from "@/lib/absence-chase";
+import { formatNgPhone } from "@/lib/phone";
 import {
   ArrivalsChart, BlockHeading, ClassBars, GateFeed, KpiStrip, LiveDot, type ClassRow, type FeedItem, type Kpi,
 } from "@/components/dashboard/today-blocks";
@@ -137,6 +140,18 @@ export default async function TodayPage() {
   const missingPhotos = await signPhotos(supabase, ((missingPeople ?? []) as { photo_url: string | null }[]).map((p) => p.photo_url));
   const missingById = new Map(((missingPeople ?? []) as { id: string; full_name: string; class_name: string | null; photo_url: string | null }[]).map((p) => [p.id, p]));
 
+  // --- Absence check: parents' replies, and who the office should call ------
+  type ChaseRow = { id: string; student_id: string; status: ChaseStatus; reason: ChaseReason | null; note: string | null };
+  const { data: chaseData } = await supabase.from("absence_replies").select("id, student_id, status, reason, note").eq("date", today);
+  const chaseRows = (chaseData ?? []) as ChaseRow[];
+  const chaseBy = new Map(chaseRows.map((r) => [r.student_id, r]));
+  const toCall = isAdmin ? chaseRows.filter((r) => r.status === "no_reply") : [];
+  type CallPerson = { id: string; first_name: string; last_name: string; classes: { name: string } | null; student_guardians: { guardians: { name: string; phone: string; relationship: string | null } | null }[] };
+  const { data: callData } = toCall.length
+    ? await supabase.from("students").select("id, first_name, last_name, classes(name), student_guardians(guardians(name, phone, relationship))").in("id", toCall.map((r) => r.student_id))
+    : { data: [] };
+  const callById = new Map(((callData ?? []) as unknown as CallPerson[]).map((p) => [p.id, p]));
+
   // --- Absence watch: absent 3+ days or late 5+ times in the last 30 days ----
   const { data: watchRows } = await supabase.rpc("attendance_watch").limit(5);
   const watch = (watchRows ?? []) as { student_id: string; absent: number; late: number; school_days: number }[];
@@ -201,6 +216,33 @@ export default async function TodayPage() {
         {/* Rail */}
         <div className="space-y-6">
           {handover && <NeedsAction data={handover} tz={tz} />}
+          {toCall.length > 0 && (
+            <section aria-labelledby="to-call" className="motion-rise" style={{ "--d": "100ms" } as React.CSSProperties}>
+              <BlockHeading title={`Parents to call (${toCall.length})`} />
+              <ul className="divide-y divide-border overflow-hidden surface rounded-xl">
+                {toCall.map((r) => {
+                  const p = callById.get(r.student_id);
+                  if (!p) return null;
+                  const guardians = p.student_guardians.flatMap((sg) => (sg.guardians ? [sg.guardians] : []));
+                  return (
+                    <li key={r.id} className="flex items-start gap-3 px-4 py-3">
+                      <PhoneCall className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-ink">{p.first_name} {p.last_name}<span className="font-normal text-muted-foreground"> · {p.classes?.name ?? "No class"}</span></p>
+                        <p className="text-xs text-muted-foreground">No reply to the absence check, not in school</p>
+                        {guardians.map((g) => (
+                          <a key={g.phone} href={`tel:${g.phone}`} className="block truncate text-xs font-medium text-brand hover:underline">
+                            {g.name}{g.relationship ? ` (${g.relationship})` : ""} · {formatNgPhone(g.phone)}
+                          </a>
+                        ))}
+                      </div>
+                      <CalledButton id={r.id} child={p.first_name} />
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
           <section aria-labelledby="feed" className="motion-rise" style={{ "--d": "120ms" } as React.CSSProperties}>
             <BlockHeading title="At the gate" right={<LiveDot />} />
             <div className="overflow-hidden surface rounded-xl">
@@ -227,6 +269,7 @@ export default async function TodayPage() {
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-medium text-ink">{p.full_name}</p>
                             <p className="truncate text-xs text-muted-foreground">{p.class_name ?? "No class"}</p>
+                            {chaseBy.get(m.student_id) && <p className="truncate text-xs text-ink">{chaseStatusText(chaseBy.get(m.student_id)!)}</p>}
                           </div>
                           <AttendancePill status={m.status} />
                           <Link href={`/students?student=${m.student_id}`} className="text-xs font-medium text-brand hover:underline">Excuse</Link>

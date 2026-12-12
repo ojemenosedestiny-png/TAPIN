@@ -150,6 +150,14 @@ export const alertSettingsSchema = z.object({
   monthly_allowance: z.coerce.number().int().min(0, "Can't be negative.").max(1_000_000),
 });
 
+/** The absence chase and wrap-up settings (only for schools whose package has them). */
+export const chaseSettingsSchema = z.object({
+  chase_time: hm,
+  chase_flag_time: hm,
+  chase_template: template,
+}).refine((v) => v.chase_flag_time > v.chase_time, { path: ["chase_flag_time"], message: "Must be after the time parents are asked." });
+export const wrapupSettingsSchema = z.object({ wrapup_enabled: checkbox, wrapup_time: hm });
+
 export const schoolDaySchema = z
   .object({
     resumption_time: hm,

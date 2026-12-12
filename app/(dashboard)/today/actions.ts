@@ -65,3 +65,24 @@ export async function answerEarlyPickup(_prev: ActionState, fd: FormData): Promi
   const name = child ? child.first_name : "The child";
   return { ok: decision === "approve" ? `${name} may leave early${at ? ` at ${at}` : ""} today.` : "Request declined." };
 }
+
+const calledForm = z.object({ id: idSchema, note: z.string().trim().max(300, "Keep it under 300 characters.").optional().default("") });
+
+/** The office followed up a parent who didn't answer the absence check. */
+export async function markChaseCalled(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireSchoolArea("today");
+  if (user.role !== "school_admin") return { errors: { _form: "Only the school office can do this." } };
+  const parsed = calledForm.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { errors: { _form: "Invalid request." } };
+  const { id, note } = parsed.data;
+  const db = createAdminClient();
+  const { data, error } = await db.from("absence_replies")
+    .update({ status: "called", note: note || null, resolved_by: user.id, resolved_at: new Date().toISOString() })
+    .eq("id", id).eq("school_id", user.schoolId).in("status", ["asked", "no_reply"])
+    .select("id, student_id").maybeSingle();
+  if (error) return { errors: { _form: "Could not save. Please try again." } };
+  if (!data) return { ok: "Already done." };
+  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "absence.called", entity: "absence_replies", entityId: id, details: { student: data.student_id, note: note || null } });
+  revalidatePath("/today");
+  return { ok: "Saved." };
+}

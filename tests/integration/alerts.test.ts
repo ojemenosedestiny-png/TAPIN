@@ -42,6 +42,8 @@ describe.skipIf(!enabled)("alerts pipeline", () => {
       return data.id as string;
     };
     ids.school = await ins("schools", { name: `Alert Test ${Date.now()}`, resumption_time: "07:45", absence_cutoff_time: "09:00", closing_time: "14:00" });
+    // This file tests the plain absence alert; schools with the absence check get a question instead (absence-chase.test.ts).
+    await db.from("school_features").insert({ school_id: ids.school, feature: "absence_chase", enabled: false });
     // No quiet hours, so these tests pass at any time of day (the default 20:00–06:00 would hold every message).
     await db.from("alert_settings").update({ quiet_start: "00:00", quiet_end: "00:00" }).eq("school_id", ids.school);
     ids.class = await ins("classes", { school_id: ids.school, name: "JSS2A" });

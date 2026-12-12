@@ -75,6 +75,7 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "bank_accounts", order: "id" },
   { name: "payouts", order: "id" },
   { name: "reconciliations", order: "id" },
+  { name: "absence_replies", order: "id" },
 ];
 
 /** The cut-off for a "recent only" table: a date (YYYY-MM-DD) for date columns, otherwise a timestamp. */

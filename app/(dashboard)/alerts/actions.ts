@@ -10,22 +10,35 @@ import { ALERT_TYPES, processOutbox, SAMPLE_VARS, testAlertMessage, whatsappData
 import { messagingApi, sendSms, sendWhatsAppTemplate, termiiConfig, whatsappTemplateFor } from "@/lib/termii";
 import { formatNgPhone, normaliseNgPhone } from "@/lib/phone";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { alertSettingsSchema, fieldErrors, idSchema } from "@/lib/validation";
+import { alertSettingsSchema, chaseSettingsSchema, fieldErrors, idSchema, wrapupSettingsSchema } from "@/lib/validation";
+import { schoolHas } from "@/lib/plans";
 import type { ActionState } from "@/components/forms/field";
 
 export async function saveAlertSettings(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireSchoolArea("alerts");
-  const parsed = alertSettingsSchema.safeParse(Object.fromEntries(formData));
+  const fields = Object.fromEntries(formData);
+  const parsed = alertSettingsSchema.safeParse(fields);
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const admin = createAdminClient();
+  const [chaseOn, wrapupOn] = await Promise.all([schoolHas(admin, user.schoolId, "absence_chase"), schoolHas(admin, user.schoolId, "wrapup")]);
+  const chase = chaseOn ? chaseSettingsSchema.safeParse(fields) : null;
+  const wrapup = wrapupOn ? wrapupSettingsSchema.safeParse(fields) : null;
+  if (chase && !chase.success) return { errors: fieldErrors(chase.error) };
+  if (wrapup && !wrapup.success) return { errors: fieldErrors(wrapup.error) };
+  const values = {
+    ...parsed.data, ...(chase?.data ?? {}), ...(wrapup?.data ?? {}),
+    // The wrap-up replaces the evening summary: arrival and departure alerts go out as they happen again.
+    ...(wrapup?.data?.wrapup_enabled ? { summary_mode: false } : {}),
+  };
 
   const supabase = await createClient();
   const { error } = await supabase
     .from("alert_settings")
-    .update({ ...parsed.data, updated_at: new Date().toISOString() })
+    .update({ ...values, updated_at: new Date().toISOString() })
     .eq("school_id", user.schoolId);
   if (error) return { errors: { _form: "Could not save alert settings. Please try again." } };
 
-  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "alerts.update", entity: "alert_settings", entityId: user.schoolId, details: parsed.data });
+  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "alerts.update", entity: "alert_settings", entityId: user.schoolId, details: values });
   revalidatePath("/alerts");
   return { ok: "Alert settings saved." };
 }
