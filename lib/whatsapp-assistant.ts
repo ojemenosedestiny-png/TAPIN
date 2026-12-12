@@ -4,7 +4,7 @@
  * Understands numbers, keywords and plain sentences in English and common Nigerian Pidgin.
  */
 
-export type Command = "menu" | "attendance" | "absences" | "pickup" | "fees" | "guardians" | "code" | "absent" | "early" | "topup" | "balance";
+export type Command = "menu" | "attendance" | "absences" | "pickup" | "fees" | "guardians" | "code" | "absent" | "early" | "topup" | "balance" | "lost" | "found";
 
 /** A parent's message, cleaned: lower case, punctuation as spaces (":" and "." kept for times). */
 export function clean(text: string): string {
@@ -15,6 +15,9 @@ const NUMBERS: Record<string, Command> = { "0": "menu", "1": "attendance", "2": 
 
 // In priority order: the first that matches wins.
 const INTENTS: [Command, RegExp][] = [
+  // A lost card: freeze it for spending at once ("LOST", "Ada lost her card", "block his card"). "FOUND" undoes it.
+  ["found", /^(?!.*\bfees?\b).*\b(found|unfreeze|unblock)\b/],
+  ["lost", /^(?!.*\bfees?\b).*\b(lost|stolen|freeze|missing card|card (is )?missing|block (his |her |the |my |their )?(card|wallet))\b/],
   // Wallet (where the school has it): "top up Ada 2000", "fund his card", "Ada's balance". Anything about fees stays fees.
   ["topup", /^(?!.*\bfees?\b).*\b(top ?up|recharge|add money|(fund|load) (\S+ )?(wallet|card)|put money)\b/],
   ["balance", /^(?!.*\bfees?\b).*\b(wallet|pocket money|balance|how much (is |does \S+ have )?(left|remaining))\b/],

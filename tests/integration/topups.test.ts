@@ -137,14 +137,17 @@ describe.skipIf(!enabled)("wallet top-ups", () => {
   });
 
   it("money for a closed wallet is flagged for a refund, not lost", async () => {
-    const ref = await topupFor(ids.kola, 100_000);
-    await db.from("wallets").update({ status: "closed" }).eq("kind", "student").eq("student_id", ids.kola);
+    // A child who has left: their empty wallet is closed, then a late payment arrives.
+    const tolu = await ins("students", { school_id: ids.school, admission_no: "T-3", first_name: "Tolu", last_name: "Obi" });
+    const ref = await topupFor(tolu, 100_000);
+    const { ensureWallet } = await import("@/lib/wallet");
+    const { data: closed } = await db.rpc("wallet_set_status", { p_wallet: await ensureWallet(ids.school, "student", { studentId: tolu }, db), p_status: "closed" });
+    expect(closed).toMatchObject({ ok: true });
     opay.set(ref, paid(ref, 1000));
     expect((await mod.settleTopup(db, ref, deps)).status).toBe("unapplied");
-    expect(await balance(ids.kola)).toBe(100_000);
+    expect(await balance(tolu)).toBe(0);
     const { data: n } = await db.from("notifications").select("kind, message").eq("school_id", ids.school).eq("kind", "wallet");
     expect(n?.[0]?.message).toContain(ref);
-    await db.from("wallets").update({ status: "active" }).eq("kind", "student").eq("student_id", ids.kola);
   });
 
   it("the browser can't read or write top-ups without signing in", async () => {

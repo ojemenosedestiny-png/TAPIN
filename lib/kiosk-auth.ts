@@ -7,6 +7,8 @@ import { checkRateLimitShared } from "@/lib/rate-limit-shared";
 export type KioskDevice = {
   id: string;
   name: string;
+  /** Set for a tuck-shop till (a device paired to a vendor); null for a gate kiosk. */
+  vendorId: string | null;
   school: { id: string; name: string; logo_url: string | null; timezone: string; resumption_time: string; closing_time: string; handover_enabled?: boolean; staff_pin_required?: boolean; staff_photo?: boolean; staff_alerts?: boolean; staff_from?: string | null; staff_until?: string | null; kind?: string };
 };
 
@@ -19,8 +21,9 @@ function clientIp(req: NextRequest) {
 /**
  * Verifies "Authorization: Bearer <device token>". Only the SHA-256 hash is stored, and revoked
  * devices are refused immediately. Also marks the device as seen.
+ * A till (paired to a vendor) can only use the till's API, and a gate kiosk can't sell: pass { till: true } on till routes.
  */
-export async function authenticateKiosk(req: NextRequest): Promise<KioskAuth> {
+export async function authenticateKiosk(req: NextRequest, opts: { till?: boolean } = {}): Promise<KioskAuth> {
   const header = req.headers.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!/^tapin_dev_[A-Za-z0-9_-]{20,100}$/.test(token)) {
@@ -32,7 +35,7 @@ export async function authenticateKiosk(req: NextRequest): Promise<KioskAuth> {
   const db = createAdminClient();
   const { data, error } = await db
     .from("devices")
-    .select("id, name, revoked_at, schools(id, name, logo_url, timezone, resumption_time, closing_time, handover_enabled, staff_pin_required, staff_photo, staff_alerts, staff_from, staff_until, kind)")
+    .select("id, name, revoked_at, vendor_id, schools(id, name, logo_url, timezone, resumption_time, closing_time, handover_enabled, staff_pin_required, staff_photo, staff_alerts, staff_from, staff_until, kind)")
     .eq("token_hash", hashDeviceToken(token))
     .maybeSingle();
   if (error) return { ok: false, status: 503, error: "Server unavailable. Taps are being saved." };
@@ -41,6 +44,8 @@ export async function authenticateKiosk(req: NextRequest): Promise<KioskAuth> {
     return { ok: false, status: limit.ok ? 401 : 429, error: "This device token isn't valid." };
   }
   if (data.revoked_at) return { ok: false, status: 403, error: "This kiosk has been revoked. Ask the school admin." };
+  if (opts.till && !data.vendor_id) return { ok: false, status: 403, error: "This device is a gate kiosk, not a till." };
+  if (!opts.till && data.vendor_id) return { ok: false, status: 403, error: "This device is a tuck-shop till. Open the till screen instead." };
 
   const perDevice = checkRateLimit(`kiosk:${data.id}`, { max: 240, windowMs: 60_000 });
   if (!perDevice.ok) return { ok: false, status: 429, error: "Too many taps. Wait a moment." };
@@ -48,5 +53,5 @@ export async function authenticateKiosk(req: NextRequest): Promise<KioskAuth> {
   // Fire-and-forget heartbeat.
   void db.from("devices").update({ last_seen: new Date().toISOString() }).eq("id", data.id).then(() => {});
 
-  return { ok: true, device: { id: data.id, name: data.name, school: data.schools as unknown as KioskDevice["school"] } };
+  return { ok: true, device: { id: data.id, name: data.name, vendorId: (data.vendor_id as string | null) ?? null, school: data.schools as unknown as KioskDevice["school"] } };
 }

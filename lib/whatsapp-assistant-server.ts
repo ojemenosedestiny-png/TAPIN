@@ -14,6 +14,7 @@ import { hashPin } from "@/lib/emergency";
 import { newStaffPin } from "@/lib/staff-security";
 import { balanceLine, howMuchQuestion, parseTopupAmount, topupAmountProblem, topupLinkText, whichOneChildQuestion } from "@/lib/topups";
 import { startTopup, topupLimits, walletBalances, type TopupDeps } from "@/lib/topups-server";
+import { freezeWallets, unfreezeWallets } from "@/lib/pos-server";
 
 type Db = SupabaseClient;
 type Child = { id: string; first: string; added: string; full: string; schoolId: string; school: string; tz: string; fee: number | null; className: string | null; guardianId: string };
@@ -266,9 +267,32 @@ async function topupLink(db: Db, phone: string, parentFull: string | null, kid: 
   return r.ok ? topupLinkText({ first: kid.first, amountKobo, url: r.url }) : r.error;
 }
 
+/** LOST: the cards can't buy anything until FOUND (or the school unfreezes them). The school is told. */
+async function lostCards(db: Db, parentFull: string | null, kids: Child[], now: Date): Promise<string> {
+  const done = await freezeWallets(db, kids);
+  const frozen = done.filter((d) => d.ok).map((d) => d.first);
+  for (const k of kids.filter((k) => frozen.includes(k.first))) {
+    await db.from("notifications").insert({
+      school_id: k.schoolId, kind: "wallet", dedupe_key: `lost:${k.id}:${now.toISOString().slice(0, 13)}`,
+      message: `${parentFull ?? "A parent"} reported ${k.full}'s card lost (by WhatsApp). It can't buy anything until they reply FOUND or you unfreeze it.`,
+    }).then(({ error }) => error && error.code !== "23505" && console.error("lost notice", error));
+  }
+  if (!frozen.length) return "Sorry, I couldn't freeze the card just now. Please call the school.";
+  return [
+    `Done. ${joinNames(frozen)}'s card is frozen: it can't buy anything at the tuck shop. The school gate still works.`,
+    "If you find it, reply FOUND. If it's really lost, ask the school office for a new card.",
+  ].join("\n");
+}
+
+async function foundCards(db: Db, kids: Child[]): Promise<string> {
+  const done = await unfreezeWallets(db, kids);
+  const back = done.filter((d) => d.ok).map((d) => d.first);
+  return back.length ? `${joinNames(back)}'s card works at the tuck shop again.` : "Sorry, I couldn't unfreeze the card. Please call the school.";
+}
+
 // ------------------------------------------------------------------ the conversation
 
-type Pending = { intent: "code" | "absent" | "early" | "early_time" | "topup" | "topup_amount"; data: { text?: string; time?: string; kids?: string[]; amount?: number } };
+type Pending = { intent: "code" | "absent" | "early" | "early_time" | "topup" | "topup_amount" | "lost" | "found"; data: { text?: string; time?: string; kids?: string[]; amount?: number } };
 
 async function getPending(db: Db, phone: string, now: Date): Promise<Pending | null> {
   const { data } = await db.from("whatsapp_pending").select("intent, data, expires_at").eq("phone", phone).maybeSingle();
@@ -282,7 +306,7 @@ async function clearPending(db: Db, phone: string) {
   await db.from("whatsapp_pending").delete().eq("phone", phone);
 }
 
-const WHAT: Record<"code" | "absent" | "early" | "topup", string> = { topup: "is the top-up for", code: "is the pickup code for", absent: "will be absent", early: "are you collecting early" };
+const WHAT: Record<"code" | "absent" | "early" | "topup" | "lost" | "found", string> = { topup: "is the top-up for", lost: "lost their card", found: "found their card", code: "is the pickup code for", absent: "will be absent", early: "are you collecting early" };
 
 export type HandleResult = { reply: string | null; command: Command | "staff_pin" | "staff_menu" | "unknown" | "unregistered" | "limited"; schoolId: string | null; guardianId: string | null };
 
@@ -347,6 +371,13 @@ export async function answer(db: Db, rawPhone: string, text: string, now = new D
         return askAmount(chosen[0]!);
       }
       if (isNumber || command === null) return done(whichOneChildQuestion(walletKids, WHAT.topup), "topup");
+    } else if (pending.intent === "lost" || pending.intent === "found") {
+      const chosen = pickChildren(text, walletKids, true);
+      if (chosen) {
+        await clearPending(db, phone);
+        return done(pending.intent === "lost" ? await lostCards(db, parentFull, chosen, now) : await foundCards(db, chosen), pending.intent);
+      }
+      if (isNumber || command === null) return done(whichChildQuestion(walletKids, WHAT[pending.intent]), pending.intent);
     } else if (pending.intent === "early_time") {
       // A bare number here is more likely a menu choice ("1" = attendance) than a time: a time needs ":" or am/pm.
       const time = parseTimeOfDay(text) ?? (isNumber ? null : parseTimeOfDay(`at ${clean(text)}`));
@@ -392,6 +423,16 @@ export async function answer(db: Db, rawPhone: string, text: string, now = new D
         return done(whichOneChildQuestion(walletKids, WHAT.topup), "topup");
       }
       return amount ? done(await topupLink(db, phone, parentFull, chosen[0]!, amount, deps, now), "topup") : askAmount(chosen[0]!);
+    }
+    case "lost":
+    case "found": {
+      if (!walletKids.length) return done(command === "lost" ? "Please tell the school office about the lost card so they can block it and give a new one." : "Thanks for letting us know.", command);
+      const chosen = pickChildren(text, walletKids);
+      if (!chosen) {
+        await setPending(db, phone, { intent: command, data: {} }, now);
+        return done(whichChildQuestion(walletKids, WHAT[command]), command);
+      }
+      return done(command === "lost" ? await lostCards(db, parentFull, chosen, now) : await foundCards(db, chosen), command);
     }
     case "fees": return done(feesOn ? await fees(db, mine) : "TapIn is free for parents. For school fees, please contact the school office.", "fees");
     case "menu": return done(`${menuText(parentName, feesOn, walletKids.length > 0)}${staff.length ? "\nPIN New check-in PIN (staff)" : ""}`, "menu");
