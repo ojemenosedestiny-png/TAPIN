@@ -26,15 +26,16 @@ export type Area =
   | "wallet" // cashless wallet: tuck shops, products and sales
   | "notes" // teacher notes waiting for approval
   | "fees" // school fees: terms, bills and payments
-  | "sick-bay"; // the sick bay list (school admins and the nurse)
+  | "sick-bay" // the sick bay list (school admins and the nurse)
+  | "safety"; // help requests and incidents: only the school's safety leads and principal (checked on each page)
 
 const ACCESS: Record<Role, readonly Area[]> = {
   // No routine access to student records.
   super_admin: ["platform", "help", "account", "invoices", "activity"],
-  school_admin: ["today", "setup", "students", "staff", "lessons", "pickup", "emergency", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "orders", "wallet", "notes", "fees", "sick-bay"],
-  teacher: ["today", "students", "reports", "my-report", "emergency", "help", "account"],
+  school_admin: ["today", "setup", "students", "staff", "lessons", "pickup", "emergency", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "orders", "wallet", "notes", "fees", "sick-bay", "safety"],
+  teacher: ["today", "students", "reports", "my-report", "emergency", "help", "account", "safety"],
   // The nurse sees the sick bay list and nothing else about the children.
-  nurse: ["sick-bay", "help", "account"],
+  nurse: ["sick-bay", "help", "account", "safety"],
 };
 
 export function canAccess(role: Role, area: Area): boolean {
@@ -45,7 +46,7 @@ export function canAccess(role: Role, area: Area): boolean {
 export type OrgKind = "school" | "organisation";
 
 /** What an organisation never uses: everything about pupils, classes, lessons and parents' pickup. */
-export const ORG_HIDDEN: readonly Area[] = ["students", "classes", "lessons", "pickup", "my-report", "enroll", "wallet", "notes", "fees", "sick-bay"];
+export const ORG_HIDDEN: readonly Area[] = ["students", "classes", "lessons", "pickup", "my-report", "enroll", "wallet", "notes", "fees", "sick-bay", "safety"];
 
 /** canAccess, also hiding pupil areas from organisations. */
 export function canAccessAs(role: Role, area: Area, kind: OrgKind | null | undefined): boolean {
@@ -65,7 +66,7 @@ export function homePath(role: Role): string {
 export function areaForPath(pathname: string): Area | null {
   const first = pathname.split("/").filter(Boolean)[0] ?? "";
   const areas: readonly string[] = [
-    "platform", "today", "setup", "students", "staff", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "lessons", "my-report", "pickup", "emergency", "orders", "wallet", "notes", "fees", "sick-bay",
+    "platform", "today", "setup", "students", "staff", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "lessons", "my-report", "pickup", "emergency", "orders", "wallet", "notes", "fees", "sick-bay", "safety",
   ];
   return areas.includes(first) ? (first as Area) : null;
 }

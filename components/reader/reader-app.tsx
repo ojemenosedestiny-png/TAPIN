@@ -14,10 +14,13 @@ import {
 } from "@/lib/class-reader";
 import type { ReaderBoot, ReaderTapResult } from "@/lib/class-reader-server";
 import { cn } from "@/lib/utils";
+import { HelpButton } from "@/components/safety/help-button";
+import { HELP_BUTTON_MS, type HelpWord } from "@/lib/safety";
 
 const TOKEN_KEY = "tapin.reader.token";
 const DATA_KEY = "tapin.reader.data.v1";
 const QUEUE_KEY = "tapin.reader.queue.v1";
+const HELP_KEY = "tapin.reader.help.v1";
 const REQUEST_TIMEOUT_MS = 6000;
 const REFRESH_MS = 20_000;
 const FLUSH_MS = 30_000;
@@ -31,8 +34,8 @@ const CHOOSE_MS = 20_000;
 type QueuedTap = { client_id: string; uid: string; tapped_at: string; out_reason?: OutReason };
 type Staff = Extract<ReaderTapResult, { kind: "staff" }>;
 type Flash =
-  | { kind: "in"; name: string; photo: string | null; note: string | null; offline: boolean }
-  | { kind: "out"; name: string; reason: OutReason; offline: boolean }
+  | { kind: "in"; name: string; photo: string | null; note: string | null; offline: boolean; studentId: string }
+  | { kind: "out"; name: string; reason: OutReason; offline: boolean; studentId: string }
   | { kind: "same"; name: string }
   | { kind: "no"; text: string };
 /** A child who tapped while already in the lesson: they choose why they're leaving. */
@@ -142,6 +145,29 @@ function Reader({ token }: { token: string }) {
     return false;
   };
   const setQueue = (q: QueuedTap[]) => { queueRef.current = q; save(QUEUE_KEY, q); setQueued(q.length); };
+  // The silent "I need to talk": sent at once, or kept on the device until it can be (never shown on screen).
+  const helpOn = data?.help === true;
+  const helpMs = helpOn ? HELP_BUTTON_MS : SHOW_MS;
+  type QueuedHelp = { student_id: string; word: HelpWord | null; client_id: string };
+  const sendHelp = async (h: QueuedHelp): Promise<boolean> => {
+    try {
+      const res = await api("/api/reader/help", token, { method: "POST", body: JSON.stringify(h) });
+      return res.status < 500;
+    } catch { return false; }
+  };
+  const help = async (studentId: string, word: HelpWord | null, clientId: string) => {
+    if (back.current) clearTimeout(back.current);
+    back.current = setTimeout(() => setFlash(null), HELP_BUTTON_MS);
+    const h = { student_id: studentId, word, client_id: clientId };
+    if (!(await sendHelp(h))) save(HELP_KEY, [...load<QueuedHelp[]>(HELP_KEY, []).filter((x) => x.client_id !== clientId || !word), h]);
+  };
+  const flushHelp = async () => {
+    const waiting = load<QueuedHelp[]>(HELP_KEY, []);
+    if (!waiting.length) return;
+    const left: QueuedHelp[] = [];
+    for (const h of waiting) if (!(await sendHelp(h))) left.push(h);
+    save(HELP_KEY, left);
+  };
 
   const refresh = async (withPhotos = false) => {
     try {
@@ -174,6 +200,7 @@ function Reader({ token }: { token: string }) {
       void refresh();
     } finally {
       flushing.current = false;
+      void flushHelp();
     }
   };
 
@@ -227,7 +254,7 @@ function Reader({ token }: { token: string }) {
     if (!queueTap({ client_id: clientId, uid, tapped_at: tappedAt })) return;
     setLocal(s.id, { direction: "in", reason: null, source: "tap", at: tappedAt });
     play("signIn");
-    show({ kind: "in", name: shortName(s), photo: photos[s.id] ?? null, note: null, offline: true });
+    show({ kind: "in", name: shortName(s), photo: photos[s.id] ?? null, note: null, offline: true, studentId: s.id }, helpMs);
   };
 
   /** The child chose why they're leaving: record it (or queue it when offline). */
@@ -240,7 +267,7 @@ function Reader({ token }: { token: string }) {
     const local = () => {
       if (!queueTap({ client_id: clientId, uid: c.uid, tapped_at: tappedAt, out_reason: reason })) return;
       setLocal(c.student.id, { direction: "out", reason, source: "tap", at: tappedAt });
-      show({ kind: "out", name: shortName(c.student), reason, offline: true }, 4000);
+      show({ kind: "out", name: shortName(c.student), reason, offline: true, studentId: c.student.id }, Math.max(4000, helpMs));
     };
     if (!c.online) return local();
     try {
@@ -251,7 +278,7 @@ function Reader({ token }: { token: string }) {
       const r = body as ReaderTapResult;
       if (r.kind === "student" && r.action === "out") {
         setLocal(r.id, { direction: "out", reason, source: "tap", at: tappedAt });
-        show({ kind: "out", name: shortName(r), reason, offline: false }, 4000);
+        show({ kind: "out", name: shortName(r), reason, offline: false, studentId: r.id }, Math.max(4000, helpMs));
       } else void refresh();
     } catch { setOnline(false); local(); }
   };
@@ -277,9 +304,9 @@ function Reader({ token }: { token: string }) {
         if (r.action === "choose_out") return openChoice({ student: r, uid, online: true });
         setLocal(r.id, { direction: "in", reason: null, source: "tap", at: tappedAt });
         show({
-          kind: "in", name: shortName(r), photo: r.photo, offline: false,
+          kind: "in", name: shortName(r), photo: r.photo, offline: false, studentId: r.id,
           note: r.gate === "not_in" ? `${r.first} didn't tap at the gate this morning. Please tell the office.` : r.gate === "out" ? `${r.first} was signed out at the gate earlier.` : null,
-        }, r.gate === "in" ? SHOW_MS : 5000);
+        }, r.gate === "in" ? helpMs : Math.max(5000, helpMs));
         return;
       case "staff":
         play("signIn");
@@ -590,7 +617,7 @@ function Reader({ token }: { token: string }) {
       )}
 
       {flash && (
-        <button type="button" onClick={() => setFlash(null)} className={cn("fixed inset-0 z-50 flex flex-col items-center justify-center p-8 text-center text-white", flash.kind === "in" || flash.kind === "same" ? "bg-emerald-700" : flash.kind === "out" ? "bg-amber-700" : "bg-red-700")}>
+        <div role="status" onClick={() => setFlash(null)} className={cn("fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center p-8 text-center text-white", flash.kind === "in" || flash.kind === "same" ? "bg-emerald-700" : flash.kind === "out" ? "bg-amber-700" : "bg-red-700")}>
           {flash.kind === "in" ? (
             <>
               {flash.photo
@@ -600,12 +627,14 @@ function Reader({ token }: { token: string }) {
               <p className="mt-6 text-4xl font-semibold">{flash.name}</p>
               <p className="mt-2 flex items-center gap-2 text-lg text-white/85"><BookOpen className="size-5" aria-hidden /> In class{flash.offline ? " (saved offline)" : ""}</p>
               {flash.note && <p className="mt-5 max-w-lg rounded-lg bg-white/15 px-4 py-3 text-lg">{flash.note}</p>}
+              {helpOn && <HelpButton send={(w, id) => help(flash.studentId, w, id)} />}
             </>
           ) : flash.kind === "out" ? (
             <>
               <DoorOpen className="size-24" aria-hidden />
               <p className="mt-6 text-4xl font-semibold">{flash.name}</p>
               <p className="mt-2 text-xl text-white/90">{OUT_LABEL[flash.reason]}{flash.offline ? " (saved offline)" : ""}. Tap again when you&apos;re back.</p>
+              {helpOn && <HelpButton send={(w, id) => help(flash.studentId, w, id)} />}
             </>
           ) : flash.kind === "same" ? (
             <>
@@ -619,7 +648,7 @@ function Reader({ token }: { token: string }) {
               <p className="mt-6 max-w-lg text-2xl font-semibold">{flash.text}</p>
             </>
           )}
-        </button>
+        </div>
       )}
     </main>
   );

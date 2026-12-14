@@ -79,6 +79,8 @@ export type ReaderBoot = {
   students: ReaderStudent[];
   /** Minutes a child may be out for each reason before the teacher is alerted on this screen. */
   limits: OutLimits;
+  /** Whether children see the silent "I need to talk" option after their tap (child safety on). */
+  help: boolean;
   /** Whether the teacher is asked for a note for parents when ending a lesson. */
   lessonNotes: "off" | "optional" | "required";
   /** Short-lived photo links by student id, only when asked for (never kept on the device). */
@@ -91,7 +93,7 @@ export async function readerBoot(db: Db, device: Device & { name: string }, opts
   const date = localDate(new Date(), school.timezone);
   const lesson = await openLesson(db, device, date);
   const classId = expectedClass(device, lesson);
-  const base = { school: { name: school.name, logo_url: school.logo_url }, device: { name: device.name }, room: device.sharedRoom ? device.name : null, limits: DEFAULT_OUT_LIMITS, lessonNotes: await lessonNotesMode(db, school.id), now: new Date().toISOString() };
+  const base = { school: { name: school.name, logo_url: school.logo_url }, device: { name: device.name }, room: device.sharedRoom ? device.name : null, limits: DEFAULT_OUT_LIMITS, lessonNotes: await lessonNotesMode(db, school.id), help: await schoolHas(db, school.id, "child_safety"), now: new Date().toISOString() };
   if (!classId) return device.sharedRoom ? { ...base, class: null, lesson: null, students: [] } : null;
   const { data: cls } = await db.from("classes").select("id, name").eq("id", classId).eq("school_id", school.id).maybeSingle();
   if (!cls) return device.sharedRoom ? { ...base, class: null, lesson: null, students: [] } : null;

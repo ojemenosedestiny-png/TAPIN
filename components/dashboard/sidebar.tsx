@@ -20,11 +20,11 @@ const ROLE_LABEL: Record<Role, string> = {
   nurse: "Nurse",
 };
 
-export function Sidebar({ role, name, schoolName, kind = "school", features }: { role: Role; name: string; schoolName: string | null; kind?: OrgKind | null; features?: Record<Feature, boolean> }) {
+export function Sidebar({ role, name, schoolName, kind = "school", features, safety = false }: { role: Role; name: string; schoolName: string | null; kind?: OrgKind | null; features?: Record<Feature, boolean>; safety?: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   // A feature that's switched off for the school is hidden from the menu (TapIn staff see everything).
-  const items = navFor(role, kind).filter((i) => !i.feature || role === "super_admin" || !features || features[i.feature]);
+  const items = navFor(role, kind).filter((i) => (!i.feature || role === "super_admin" || !features || features[i.feature]) && (!i.safetyOnly || safety));
   const roleLabel = role === "school_admin" && kind === "organisation" ? "Admin" : ROLE_LABEL[role];
 
   const nav = (

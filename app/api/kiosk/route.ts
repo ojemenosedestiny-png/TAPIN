@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(
     {
       device: { id: device.id, name: device.name },
-      school: { name: device.school.name, logo_url: logo, timezone: device.school.timezone, kind: device.school.kind ?? "school", handover: !!device.school.handover_enabled },
+      school: { name: device.school.name, logo_url: logo, timezone: device.school.timezone, kind: device.school.kind ?? "school", handover: !!device.school.handover_enabled, help: access.features.child_safety === true },
       // Photo at every tap: the kiosk keeps its camera ready and snaps at each tap (children with consent; adults if allowed).
       photo_snap: access.features.photo_snap ? { adults: photos.snapAdults } : null,
       today: { arrived: arrived ?? 0, total: total ?? 0 },

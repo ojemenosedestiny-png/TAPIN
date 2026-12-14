@@ -20,6 +20,7 @@ import { createQrReader } from "@/lib/qr-reader";
 import { readToken, subscribeToken, writeToken } from "./kiosk-store";
 import { clearRoster, loadRoster, localPhoto, lookupCard, lookupStudent, rosterProgress, rosterSize, searchRoster, subscribeRoster, syncRoster, type RosterEntry } from "./roster";
 import { createSnapCamera, saveSnap, sendSnap, takeSnap, type SnapCamera } from "./snap";
+import { HelpButton } from "@/components/safety/help-button";
 import { C, FooterButton, NoCardConfirmScreen, NoCardFindScreen, NotRecognisedScreen, ParentAlertLine, PERSON_MS, PersonScreen, UNKNOWN_MS, WaitingScreen, durationSince, formatCardId, greetingNow, type Accent, type Field } from "./screens";
 
 /** How long a tap's result stays on screen before the kiosk is ready for the next child. */
@@ -37,7 +38,7 @@ const HEARTBEAT_MS = 60_000;
 const FLUSH_MS = 20_000;
 const REQUEST_TIMEOUT_MS = 8000;
 
-type SchoolInfo = { name: string; logo_url: string | null; timezone: string; kind?: string; handover?: boolean; photo_snap?: { adults: boolean } | null };
+type SchoolInfo = { name: string; logo_url: string | null; timezone: string; kind?: string; handover?: boolean; photo_snap?: { adults: boolean } | null; help?: boolean };
 type Screen =
   | { kind: "idle" }
   /** pending: shown from the device's roster at once, "checking" until the server answers, or "saved" when offline. */
@@ -1572,7 +1573,11 @@ function GateResult({ data, uid, pending, school, place, token }: { data: TapRes
   const alert = view.alert && data.tap_id
     ? <ParentAlertLine key={data.tap_id} accent={view.accent} check={() => api(`/api/kiosk/alert?tap=${data.tap_id}`, token).then((r) => (r.ok ? r.json() : null))} />
     : null;
-  return <PersonScreen {...view} schoolName={schoolName} logoUrl={school?.logo_url} timeZone={tz} time={data.time} footer={alert} />;
+  // The silent "I need to talk", for a child's own tap (the server checks the tap was a student's, on this kiosk, just now).
+  const help = school?.help && data.tap_id && (data.class || data.id_no)
+    ? <div className="flex justify-center"><HelpButton onDark={false} send={async (word, clientId) => { await api("/api/kiosk/help", token, { method: "POST", body: JSON.stringify({ tap_id: data.tap_id, word, client_id: clientId }) }).catch(() => null); }} /></div>
+    : null;
+  return <PersonScreen {...view} schoolName={schoolName} logoUrl={school?.logo_url} timeZone={tz} time={data.time} footer={alert || help ? <>{alert}{help}</> : null} />;
 }
 
 type GateView = {

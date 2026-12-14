@@ -21,6 +21,8 @@ import { signPhotos } from "@/lib/photos";
 import { monthLabel, naira } from "@/lib/billing";
 import Link from "next/link";
 import { removeHoliday } from "./school-actions";
+import { SafetyPeopleForm } from "./safety-form";
+import { safetyPeople } from "@/lib/safety-server";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -46,6 +48,17 @@ export default async function SettingsPage() {
   const spending = walletLimits ? await spendingDefaults(createAdminClient(), user.schoolId) : null;
   const briefing = (await schoolHas(createAdminClient(), user.schoolId, "briefing")) ? await briefingSettings(createAdminClient(), user.schoolId) : null;
   const { data: lessonSet } = briefing ? await createAdminClient().from("lesson_settings").select("director_phone").eq("school_id", user.schoolId).maybeSingle() : { data: null };
+  const safetyOn = user.role === "school_admin" && (await schoolHas(createAdminClient(), user.schoolId, "child_safety"));
+  const safety = safetyOn ? await (async () => {
+    const db = createAdminClient();
+    const [people, { data: s }] = await Promise.all([safetyPeople(db, user.schoolId), db.from("safety_settings").select("open_within_minutes").eq("school_id", user.schoolId).maybeSingle()]);
+    return {
+      logins: (team ?? []).map((m) => ({ id: m.id as string, name: m.name as string, role: m.role as string })),
+      principal: people.find((p) => p.role === "principal") ?? null,
+      leads: people.filter((p) => p.role === "lead"),
+      openWithin: (s?.open_within_minutes as number | undefined) ?? 30,
+    };
+  })() : null;
   const withPin = new Set(((pins ?? []) as { staff_id: string }[]).map((p) => p.staff_id));
   const staffWithoutPin = (staffList ?? []).filter((s) => !withPin.has(s.id)).length;
   const plan = ((mySub ?? []) as { plan_name: string; renews_on: string; status: string }[])[0] ?? null;
@@ -133,6 +146,18 @@ export default async function SettingsPage() {
               school day, fees and tuck-shop money, and anything waiting for you. Counts only, never children&apos;s names.
             </p>
             <BriefingForm values={briefing} director={(lessonSet?.director_phone as string | null) ?? null} />
+          </section>
+        )}
+
+        {!org && safety && (
+          <section className="surface rounded-xl p-6 shadow-sm xl:col-span-2" aria-labelledby="safety">
+            <h2 id="safety" className="text-lg font-semibold text-ink">Child safety</h2>
+            <p className="mb-4 mt-1 text-sm text-muted-foreground">
+              When a child presses &quot;I need to talk&quot;, the safety leads get a WhatsApp at once and the request is on their Safety page. Only the
+              leads and the principal can see help requests (other admins can&apos;t), and every view is recorded. Agree this with the people you
+              choose, and train them before switching it on.
+            </p>
+            <SafetyPeopleForm values={{ ...safety, principal: safety.principal ? { userId: safety.principal.userId, phone: safety.principal.phone } : null, leads: safety.leads.map((l) => ({ userId: l.userId, phone: l.phone })) }} />
           </section>
         )}
 

@@ -1,0 +1,71 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ShieldAlert } from "lucide-react";
+import { requireSafetyPerson } from "@/lib/safety-guard";
+import { listHelpRequests } from "@/lib/safety-server";
+import { HELP_WORD_LABEL } from "@/lib/safety";
+import { AutoRefresh } from "@/components/dashboard/auto-refresh";
+import { EmptyState, PageHeader } from "@/components/dashboard/page-header";
+import { StatusPill } from "@/components/dashboard/status-pill";
+
+export const metadata: Metadata = { title: "Safety" };
+
+/** Help requests for the safety leads and the principal. Opening the page is recorded in the safety audit. */
+export default async function SafetyPage() {
+  const { user, role, db } = await requireSafetyPerson();
+  const [{ data: school }, rows] = await Promise.all([
+    db.from("schools").select("timezone").eq("id", user.schoolId).single(),
+    listHelpRequests(db, user.schoolId, user.id),
+  ]);
+  const tz = (school?.timezone as string) ?? "Africa/Lagos";
+  const when = (iso: string) => new Date(iso).toLocaleString("en-NG", { timeZone: tz, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  const open = rows.filter((r) => r.status !== "closed");
+  const closed = rows.filter((r) => r.status === "closed");
+
+  return (
+    <>
+      <AutoRefresh seconds={30} />
+      <PageHeader title="Safety" description="Help requests from children. Only the school's safety leads and principal can see this page, and every view is recorded. Talk to the child first; the parents are told only if you decide to." >
+        {role === "principal" && <Link href="/safety/audit" className="text-sm font-medium text-brand hover:underline">Safety audit</Link>}
+      </PageHeader>
+
+      <section aria-labelledby="open" className="space-y-3">
+        <h2 id="open" className="text-base font-semibold text-ink">Waiting{open.length ? ` (${open.length})` : ""}</h2>
+        {open.length === 0
+          ? <EmptyState icon={<ShieldAlert className="size-7" aria-hidden />} title="No open help requests" body={'When a child presses "I need to talk" on a class reader or the gate kiosk, it appears here and the safety leads get a WhatsApp.'} />
+          : (
+            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {open.map((r) => (
+                <li key={r.id}>
+                  <Link href={`/safety/help/${r.id}`} className="surface block rounded-xl p-5 shadow-sm hover:ring-1 hover:ring-brand/40">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="font-semibold text-ink">{r.child}{r.className && <span className="font-normal text-muted-foreground"> · {r.className}</span>}</p>
+                      <StatusPill tone={r.status === "new" ? "red" : "amber"}>{r.status === "new" ? "Not opened" : "Open"}</StatusPill>
+                    </div>
+                    <p className="mt-1 text-sm text-muted-foreground">{when(r.created_at)} · {r.place ?? "TapIn"}{r.escalated_at ? " · sent to the principal" : ""}</p>
+                    {r.word && <p className="mt-2 text-sm text-ink">&ldquo;{HELP_WORD_LABEL[r.word]}&rdquo;</p>}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+      </section>
+
+      {closed.length > 0 && (
+        <section aria-labelledby="closed" className="surface mt-8 overflow-hidden rounded-xl">
+          <h2 id="closed" className="px-5 pb-2 pt-4 text-base font-semibold text-ink">Closed</h2>
+          <ul className="divide-y divide-border">
+            {closed.map((r) => (
+              <li key={r.id}>
+                <Link href={`/safety/help/${r.id}`} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 hover:bg-muted/50">
+                  <span className="text-sm text-ink">{r.child}{r.className ? ` · ${r.className}` : ""}</span>
+                  <span className="text-xs text-muted-foreground">{when(r.created_at)} · parents {r.parent_told ? "told" : "not told"}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
