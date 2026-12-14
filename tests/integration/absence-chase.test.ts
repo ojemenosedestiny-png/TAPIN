@@ -42,6 +42,8 @@ describe.skipIf(!enabled)("absence chase and wrap-up", () => {
     db = createClient(url!, service!, { auth: { persistSession: false } });
     ids.school = await ins("schools", { name: `chase-test-${Date.now()}`, resumption_time: "07:45", absence_cutoff_time: "09:00", closing_time: "14:00" });
     await db.from("school_features").insert(["absence_chase", "wrapup", "whatsapp_assistant"].map((feature) => ({ school_id: ids.school, feature, enabled: true })));
+    // The plain wrap-up (class updates add a lessons line and a link; that's tested in timeline.test.ts).
+    await db.from("school_features").insert({ school_id: ids.school, feature: "class_updates", enabled: false });
     const kid = (first: string, n: number) => ins("students", { school_id: ids.school, admission_no: `C-${n}`, first_name: first, last_name: "Obi" });
     ids.ada = await kid("Ada", 1);
     ids.tobi = await kid("Tobi", 2);
