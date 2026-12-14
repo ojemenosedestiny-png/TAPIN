@@ -18,9 +18,36 @@ export const HELP_BUTTON_MS = 6000;
 /** A help request must follow the child's own tap on the same device within this long. */
 export const HELP_AFTER_TAP_MS = 3 * 60_000;
 
-/** The WhatsApp to the safety leads (and the principal when it escalates): no name and no word, only where to look. */
-export function safetyAlertVars(o: { school: string; time: string; place: string; escalated?: boolean }, base = SITE_URL) {
-  const what = o.escalated ? "A help request hasn't been opened yet" : "A child asked for help";
-  const text = `TapIn Safety, ${o.school}: ${what} (${o.time}, ${o.place}). Please open the Safety page now: ${base}/safety`;
-  return { text, vars: { 1: o.school, 2: o.escalated ? `not opened since ${o.time}` : o.time, 3: o.place, 4: `${base}/safety` } };
+export type SafetyAlertKind = "help" | "escalated" | "incident" | "call";
+const ALERT_WHAT: Record<SafetyAlertKind, string> = {
+  help: "A child asked for help", escalated: "A help request hasn't been opened yet",
+  incident: "An incident was reported", call: "A parent asked to be rung about an incident",
+};
+
+/** The WhatsApp to the safety leads (or the principal): no names, no details, only where to look. */
+export function safetyAlertVars(o: { school: string; time: string; place: string; escalated?: boolean; kind?: SafetyAlertKind }, base = SITE_URL) {
+  const kind: SafetyAlertKind = o.kind ?? (o.escalated ? "escalated" : "help");
+  const text = `TapIn Safety, ${o.school}: ${ALERT_WHAT[kind]} (${o.time}, ${o.place}). Please open the Safety page now: ${base}/safety`;
+  return { text, vars: { 1: o.school, 2: kind === "escalated" ? `not opened since ${o.time}` : o.time, 3: o.place, 4: `${base}/safety` } };
+}
+
+// ------------------------------------------------------------------ incidents
+
+export type IncidentType = "fight" | "name_calling" | "exclusion" | "online" | "property" | "other";
+export const INCIDENT_TYPES: readonly IncidentType[] = ["fight", "name_calling", "exclusion", "online", "property", "other"];
+export const INCIDENT_LABEL: Record<IncidentType, string> = {
+  fight: "Fight", name_calling: "Name-calling", exclusion: "Leaving someone out", online: "Online", property: "Property", other: "Other",
+};
+export type IncidentRole = "affected" | "involved" | "witness";
+export const INCIDENT_ROLES: readonly IncidentRole[] = ["affected", "involved", "witness"];
+export const ROLE_LABEL: Record<IncidentRole, string> = { affected: "Affected", involved: "Involved", witness: "Witness" };
+
+/** The parents' notice: their own child's first name only; never another child, never the word "bullying". */
+export function incidentNotice(template: string, first: string): string {
+  return template.replace(/\{first_name\}/g, first).replace(/\s+/g, " ").trim();
+}
+
+/** A parent replying CALL (to be rung about an incident). */
+export function isCallReply(text: string): boolean {
+  return /^\s*(please\s+)?call(\s+me)?(\s+please)?\s*[.!]?\s*$/i.test(text);
 }

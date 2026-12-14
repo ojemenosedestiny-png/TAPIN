@@ -25,6 +25,8 @@ import { classUpdatePreference, classUpdateReply } from "@/lib/class-updates";
 import { setClassUpdates } from "@/lib/class-updates-server";
 import { loadTimelines, timelineOn } from "@/lib/timeline-server";
 import { daySummary } from "@/lib/timeline";
+import { isCallReply } from "@/lib/safety";
+import { requestIncidentCall } from "@/lib/incidents-server";
 import { chaseExcusalReason, chaseNeedsNote, chaseReason, chaseReplyText, wrapupPreference, wrapupPreferenceReply, type ChaseReason, type WrapupPreference } from "@/lib/absence-chase";
 
 type Db = SupabaseClient;
@@ -533,6 +535,10 @@ ${NOTE_HELP}` : staffMenuText(staff[0]!.first), command: "staff_menu", schoolId,
       }));
       return done(lines.join("\n\n"), "attendance");
     }
+  }
+  // CALL, after an incident notice from the school: the safety leads are asked to ring this parent.
+  if (isCallReply(text) && (await requestIncidentCall(db, guardianIds, now))) {
+    return done("Thank you. Someone from the school will ring you soon.", "chase");
   }
   // A reply to this morning's absence check: "1", "2 running late", "Ada is sick".
   const reason = chaseReason(text);

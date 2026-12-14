@@ -11,6 +11,8 @@ export type SafetyFormValues = {
   principal: { userId: string; phone: string } | null;
   leads: { userId: string; phone: string }[];
   openWithin: number;
+  affectedTemplate: string;
+  involvedTemplate: string;
 };
 
 /** The principal and the safety leads (in escalation order), with WhatsApp numbers. */
@@ -43,7 +45,18 @@ export function SafetyPeopleForm({ values }: { values: SafetyFormValues }) {
       <div className="sm:max-w-xs">
         <Field name="open_within" label="Send to the principal if not opened within (minutes)" type="number" min={5} max={240} inputMode="numeric" defaultValue={values.openWithin} error={e.open_within} />
       </div>
-      <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save safety leads"}</Button>
+      <fieldset className="space-y-3">
+        <legend className="text-sm font-medium text-ink">Incident notices to parents (sent only when a safety lead chooses to)</legend>
+        {([["incident_affected_template", "To parents of a child who was affected", values.affectedTemplate], ["incident_involved_template", "To parents of a child who was involved", values.involvedTemplate]] as const).map(([name, label, v]) => (
+          <div key={name} className="space-y-1.5">
+            <label htmlFor={name} className="text-sm text-ink">{label}</label>
+            <textarea id={name} name={name} rows={2} maxLength={300} defaultValue={v} className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm" />
+            {e[name] && <p className="text-sm text-red-700">{e[name]}</p>}
+          </div>
+        ))}
+        <p className="text-xs text-muted-foreground">Use {"{first_name}"} for the family&apos;s own child. Never name other children or use labels like &quot;bullying&quot;.</p>
+      </fieldset>
+      <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save child safety"}</Button>
     </form>
   );
 }

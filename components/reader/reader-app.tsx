@@ -15,7 +15,7 @@ import {
 import type { ReaderBoot, ReaderTapResult } from "@/lib/class-reader-server";
 import { cn } from "@/lib/utils";
 import { HelpButton } from "@/components/safety/help-button";
-import { HELP_BUTTON_MS, type HelpWord } from "@/lib/safety";
+import { HELP_BUTTON_MS, INCIDENT_LABEL, INCIDENT_TYPES, ROLE_LABEL, type HelpWord, type IncidentRole, type IncidentType } from "@/lib/safety";
 
 const TOKEN_KEY = "tapin.reader.token";
 const DATA_KEY = "tapin.reader.data.v1";
@@ -37,6 +37,7 @@ type Flash =
   | { kind: "in"; name: string; photo: string | null; note: string | null; offline: boolean; studentId: string }
   | { kind: "out"; name: string; reason: OutReason; offline: boolean; studentId: string }
   | { kind: "same"; name: string }
+  | { kind: "done"; text: string }
   | { kind: "no"; text: string };
 /** A child who tapped while already in the lesson: they choose why they're leaving. */
 type Choosing = { student: Pick<ReaderStudent, "id" | "first" | "initial">; uid: string; online: boolean };
@@ -127,6 +128,9 @@ function Reader({ token }: { token: string }) {
   const [staff, setStaff] = useState<Staff | null>(null);
   const [staffClass, setStaffClass] = useState<string | null>(null);
   const [lessonNote, setLessonNote] = useState("");
+  // Reporting an incident from the reader (after the teacher's card tap).
+  const [reporting, setReporting] = useState(false);
+  const [inc, setInc] = useState<{ roles: Record<string, IncidentRole>; type: IncidentType | null; place: string; note: string }>({ roles: {}, type: null, place: "", note: "" });
   const [staffError, setStaffError] = useState<string | null>(null);
   const [queued, setQueued] = useState(() => load<QueuedTap[]>(QUEUE_KEY, []).length);
   const [scanning, setScanning] = useState(false);
@@ -313,6 +317,7 @@ function Reader({ token }: { token: string }) {
         setStaffError(null);
         setStaffClass(null);
         setLessonNote("");
+        setReporting(false);
         setStaff(r);
         return;
       case "other_class":
@@ -387,6 +392,30 @@ function Reader({ token }: { token: string }) {
     }
   };
 
+  const cycleRole = (id: string) => setInc((x) => {
+    const order: (IncidentRole | undefined)[] = [undefined, "affected", "involved", "witness"];
+    const next = order[(order.indexOf(x.roles[id]) + 1) % order.length];
+    const roles = { ...x.roles };
+    if (next) roles[id] = next; else delete roles[id];
+    return { ...x, roles };
+  });
+  const sendIncident = async () => {
+    if (!staff) return;
+    const people = Object.entries(inc.roles).map(([student_id, role]) => ({ student_id, role }));
+    if (!people.length || !inc.type) { setStaffError("Tap the children involved and choose what happened."); return; }
+    try {
+      const res = await api("/api/reader/incident", token, { method: "POST", body: JSON.stringify({ token: staff.token, type: inc.type, place: inc.place.trim() || (data?.room ?? data?.class?.name ?? "Classroom"), note: inc.note.trim() || null, people }) });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) { setStaffError(json.error ?? "Couldn't send. Tap your card again."); return; }
+      setStaff(null);
+      setReporting(false);
+      setInc({ roles: {}, type: null, place: "", note: "" });
+      show({ kind: "done", text: "Reported. The safety leads have it." }, 3000);
+    } catch {
+      setStaffError("No connection. Reports need the internet; please try again.");
+    }
+  };
+
   if (fatal) return <Setup message={fatal} />;
   if (!data) {
     return (
@@ -404,9 +433,42 @@ function Reader({ token }: { token: string }) {
       <main className="theme-light flex min-h-dvh items-center justify-center bg-[#03201e] p-6">
         <div className="w-full max-w-2xl rounded-2xl bg-card p-8 shadow-2xl">
           <p className="text-sm text-muted-foreground">{title}</p>
-          <h1 className="mt-1 text-2xl font-semibold text-ink">Hello, {staff.name.split(" ")[0]}</h1>
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-2xl font-semibold text-ink">Hello, {staff.name.split(" ")[0]}</h1>
+            {data.help && data.class && !reporting && (
+              <button type="button" onClick={() => { setStaffError(null); setReporting(true); }} className="h-10 rounded-lg border border-border px-4 text-sm font-medium text-ink">Report an incident</button>
+            )}
+          </div>
           {staffError && <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{staffError}</p>}
-          {staff.lesson && staff.mine ? (
+          {reporting ? (
+            <div className="mt-4 space-y-4">
+              <p className="text-ink">Tap each child: once for affected, twice for involved, three times for witness.</p>
+              <div className="flex flex-wrap gap-2">
+                {data.students.map((s) => (
+                  <button key={s.id} type="button" onClick={() => cycleRole(s.id)}
+                    className={cn("rounded-full border px-3 py-1.5 text-sm", inc.roles[s.id] ? "border-brand bg-brand-light text-brand-dark" : "border-border text-ink")}>
+                    {shortName(s)}{inc.roles[s.id] ? ` · ${ROLE_LABEL[inc.roles[s.id]!].toLowerCase()}` : ""}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {INCIDENT_TYPES.map((t) => (
+                  <button key={t} type="button" onClick={() => setInc((x) => ({ ...x, type: t }))}
+                    className={cn("min-h-11 rounded-xl border px-3 text-sm font-medium", inc.type === t ? "border-brand bg-brand-light text-brand-dark" : "border-border text-ink")}>
+                    {INCIDENT_LABEL[t]}
+                  </button>
+                ))}
+              </div>
+              <input value={inc.place} onChange={(e) => setInc((x) => ({ ...x, place: e.target.value }))} maxLength={80} placeholder={`Where (default: ${data.room ?? data.class?.name ?? "this classroom"})`}
+                className="h-11 w-full rounded-lg border border-input px-3 text-base" aria-label="Where" />
+              <textarea value={inc.note} onChange={(e) => setInc((x) => ({ ...x, note: e.target.value }))} rows={2} maxLength={1000} placeholder="Short note (optional)"
+                className="w-full rounded-lg border border-input px-3 py-2 text-base" aria-label="Short note" />
+              <div className="flex flex-wrap gap-3">
+                <button type="button" onClick={() => void sendIncident()} className="h-12 rounded-lg bg-brand px-6 font-semibold text-white">Send to the safety leads</button>
+                <button type="button" onClick={() => setReporting(false)} className="h-12 rounded-lg border border-border px-6 font-medium text-ink">Back</button>
+              </div>
+            </div>
+          ) : staff.lesson && staff.mine ? (
             <>
               <p className="mt-4 text-ink">{staff.lesson.subject} has been running for {lessonRunning(staff.lesson.startedAt, clock)}.</p>
               {(data.lessonNotes ?? "off") !== "off" && (
@@ -617,7 +679,7 @@ function Reader({ token }: { token: string }) {
       )}
 
       {flash && (
-        <div role="status" onClick={() => setFlash(null)} className={cn("fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center p-8 text-center text-white", flash.kind === "in" || flash.kind === "same" ? "bg-emerald-700" : flash.kind === "out" ? "bg-amber-700" : "bg-red-700")}>
+        <div role="status" onClick={() => setFlash(null)} className={cn("fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center p-8 text-center text-white", flash.kind === "in" || flash.kind === "same" || flash.kind === "done" ? "bg-emerald-700" : flash.kind === "out" ? "bg-amber-700" : "bg-red-700")}>
           {flash.kind === "in" ? (
             <>
               {flash.photo
@@ -636,6 +698,8 @@ function Reader({ token }: { token: string }) {
               <p className="mt-2 text-xl text-white/90">{OUT_LABEL[flash.reason]}{flash.offline ? " (saved offline)" : ""}. Tap again when you&apos;re back.</p>
               {helpOn && <HelpButton send={(w, id) => help(flash.studentId, w, id)} />}
             </>
+          ) : flash.kind === "done" ? (
+            <p className="max-w-lg text-3xl font-semibold">{flash.text}</p>
           ) : flash.kind === "same" ? (
             <>
               <BookOpen className="size-24" aria-hidden />

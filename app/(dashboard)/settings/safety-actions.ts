@@ -26,6 +26,14 @@ export async function saveSafetyPeople(_prev: ActionState, fd: FormData): Promis
   const errors: Record<string, string> = {};
   const within = minutes.safeParse(fd.get("open_within"));
   if (!within.success) errors.open_within = within.error.issues[0]!.message;
+  const tpl = (k: string) => {
+    const v = String(fd.get(k) ?? "").replace(/\s+/g, " ").trim();
+    if (v.length < 5 || v.length > 300) errors[k] = "Between 5 and 300 characters.";
+    else if (!v.includes("{first_name}")) errors[k] = "Include {first_name}, so parents know which child.";
+    return v;
+  };
+  const affectedTpl = tpl("incident_affected_template");
+  const involvedTpl = tpl("incident_involved_template");
 
   const pick = (u: FormDataEntryValue | null, p: FormDataEntryValue | null, key: string) => {
     const userId = typeof u === "string" ? u.trim() : "";
@@ -53,7 +61,10 @@ export async function saveSafetyPeople(_prev: ActionState, fd: FormData): Promis
   if (delErr) return { errors: { _form: "Could not save. Please try again." } };
   const { error } = await db.from("safety_people").insert(rows);
   if (error) return { errors: { _form: "Could not save. Please try again." } };
-  await db.from("safety_settings").upsert({ school_id: user.schoolId, open_within_minutes: within.data!, updated_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "school_id" });
+  await db.from("safety_settings").upsert({
+    school_id: user.schoolId, open_within_minutes: within.data!, incident_affected_template: affectedTpl, incident_involved_template: involvedTpl,
+    updated_by: user.id, updated_at: new Date().toISOString(),
+  }, { onConflict: "school_id" });
   await safetyAudit(db, { schoolId: user.schoolId, actorId: user.id, action: "people.saved", entity: "settings" });
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "safety.people", entity: "safety_people", entityId: user.schoolId, details: { leads: leads.length, open_within: within.data } });
   revalidatePath("/settings");

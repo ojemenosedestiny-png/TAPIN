@@ -51,12 +51,14 @@ export default async function SettingsPage() {
   const safetyOn = user.role === "school_admin" && (await schoolHas(createAdminClient(), user.schoolId, "child_safety"));
   const safety = safetyOn ? await (async () => {
     const db = createAdminClient();
-    const [people, { data: s }] = await Promise.all([safetyPeople(db, user.schoolId), db.from("safety_settings").select("open_within_minutes").eq("school_id", user.schoolId).maybeSingle()]);
+    const [people, { data: s }] = await Promise.all([safetyPeople(db, user.schoolId), db.from("safety_settings").select("open_within_minutes, incident_affected_template, incident_involved_template").eq("school_id", user.schoolId).maybeSingle()]);
     return {
       logins: (team ?? []).map((m) => ({ id: m.id as string, name: m.name as string, role: m.role as string })),
       principal: people.find((p) => p.role === "principal") ?? null,
       leads: people.filter((p) => p.role === "lead"),
       openWithin: (s?.open_within_minutes as number | undefined) ?? 30,
+      affectedTemplate: (s?.incident_affected_template as string | undefined) ?? "There was an incident involving {first_name} at school today. Please contact the school office, or reply CALL and we'll ring you.",
+      involvedTemplate: (s?.incident_involved_template as string | undefined) ?? "We'd like to talk with you about something that happened at school today involving {first_name}. Please contact the school office, or reply CALL and we'll ring you.",
     };
   })() : null;
   const withPin = new Set(((pins ?? []) as { staff_id: string }[]).map((p) => p.staff_id));

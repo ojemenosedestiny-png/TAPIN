@@ -94,6 +94,8 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "safety_people", order: "updated_at" },
   { name: "safety_settings", order: "school_id" },
   { name: "help_requests", order: "created_at" },
+  { name: "incidents", order: "created_at" },
+  { name: "incident_people", order: "incident_id" },
   { name: "safety_audit", order: "id" },
 ];
 

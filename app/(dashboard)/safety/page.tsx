@@ -3,7 +3,8 @@ import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
 import { requireSafetyPerson } from "@/lib/safety-guard";
 import { listHelpRequests } from "@/lib/safety-server";
-import { HELP_WORD_LABEL } from "@/lib/safety";
+import { listIncidents } from "@/lib/incidents-server";
+import { HELP_WORD_LABEL, INCIDENT_LABEL } from "@/lib/safety";
 import { AutoRefresh } from "@/components/dashboard/auto-refresh";
 import { EmptyState, PageHeader } from "@/components/dashboard/page-header";
 import { StatusPill } from "@/components/dashboard/status-pill";
@@ -13,9 +14,10 @@ export const metadata: Metadata = { title: "Safety" };
 /** Help requests for the safety leads and the principal. Opening the page is recorded in the safety audit. */
 export default async function SafetyPage() {
   const { user, role, db } = await requireSafetyPerson();
-  const [{ data: school }, rows] = await Promise.all([
+  const [{ data: school }, rows, incidents] = await Promise.all([
     db.from("schools").select("timezone").eq("id", user.schoolId).single(),
     listHelpRequests(db, user.schoolId, user.id),
+    listIncidents(db, user.schoolId, user.id),
   ]);
   const tz = (school?.timezone as string) ?? "Africa/Lagos";
   const when = (iso: string) => new Date(iso).toLocaleString("en-NG", { timeZone: tz, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -49,6 +51,29 @@ export default async function SafetyPage() {
               ))}
             </ul>
           )}
+      </section>
+
+      <section aria-labelledby="incidents" className="surface mt-8 overflow-hidden rounded-xl">
+        <h2 id="incidents" className="px-5 pb-2 pt-4 text-base font-semibold text-ink">Incidents reported by teachers</h2>
+        {incidents.length === 0 ? <p className="px-5 pb-4 text-sm text-muted-foreground">None yet. Teachers report them from Report an incident, or on the class reader.</p> : (
+          <ul className="divide-y divide-border">
+            {incidents.map((i) => {
+              const calls = i.people.filter((p) => p.callRequestedAt).length;
+              return (
+                <li key={i.id}>
+                  <Link href={`/safety/incidents/${i.id}`} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 hover:bg-muted/50">
+                    <span className="text-sm text-ink">{INCIDENT_LABEL[i.type]} · {i.place} · {i.people.length} child{i.people.length === 1 ? "" : "ren"}</span>
+                    <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                      {when(i.happenedAt)}
+                      {calls > 0 && <StatusPill tone="amber">{calls} want{calls === 1 ? "s" : ""} a call</StatusPill>}
+                      <StatusPill tone={i.status === "open" ? "red" : "slate"}>{i.status === "open" ? "Open" : "Closed"}</StatusPill>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
 
       {closed.length > 0 && (

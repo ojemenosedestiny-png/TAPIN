@@ -5,6 +5,8 @@ import { z } from "zod";
 import { idSchema } from "@/lib/validation";
 import { requireSafetyPerson } from "@/lib/safety-guard";
 import { closeHelpRequest } from "@/lib/safety-server";
+import { closeIncident, sendIncidentNotices } from "@/lib/incidents-server";
+import { processOutbox } from "@/lib/alerts";
 import type { ActionState } from "@/components/forms/field";
 
 const closeForm = z.object({
@@ -29,5 +31,31 @@ export async function closeHelp(_prev: ActionState, fd: FormData): Promise<Actio
   if (!ok) return { errors: { _form: "This request is already closed." } };
   revalidatePath("/safety");
   revalidatePath(`/safety/help/${v.id}`);
+  return { ok: "Closed and recorded." };
+}
+
+/** The lead sends the calm notice to the chosen children's parents (affected or involved only; once each). */
+export async function sendNotices(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const { user, db } = await requireSafetyPerson();
+  const id = idSchema.safeParse(fd.get("id"));
+  const kids = fd.getAll("student").map((v) => idSchema.safeParse(v)).filter((r) => r.success).map((r) => r.data!);
+  if (!id.success) return { errors: { _form: "Couldn't find that incident." } };
+  if (!kids.length) return { errors: { _form: "Choose which children's parents to tell." } };
+  const n = await sendIncidentNotices(db, { schoolId: user.schoolId, incidentId: id.data, studentIds: kids, actorId: user.id });
+  if (n) await processOutbox(db, { schoolId: user.schoolId, limit: 20 }).catch(() => undefined);
+  revalidatePath(`/safety/incidents/${id.data}`);
+  return { ok: n ? `Sent to ${n} parent${n === 1 ? "" : "s"}.` : "Nothing sent: those parents were already told, or have no number on file." };
+}
+
+const closeIncidentForm = z.object({ id: idSchema, outcome: z.string().trim().min(2, "Write what was found and done.").max(1000, "Keep it under 1,000 characters.") });
+
+export async function closeIncidentAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const { user, db } = await requireSafetyPerson();
+  const parsed = closeIncidentForm.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { errors: { outcome: parsed.error.issues[0]?.message ?? "Check the outcome." } };
+  const ok = await closeIncident(db, { schoolId: user.schoolId, id: parsed.data.id, actorId: user.id, outcome: parsed.data.outcome });
+  if (!ok) return { errors: { _form: "This incident is already closed." } };
+  revalidatePath("/safety");
+  revalidatePath(`/safety/incidents/${parsed.data.id}`);
   return { ok: "Closed and recorded." };
 }

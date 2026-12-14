@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { schoolHas } from "@/lib/plans";
 import { friendlyTime } from "@/lib/time";
 import { processOutbox } from "@/lib/alerts";
-import { safetyAlertVars, type HelpWord, type SafetyRole } from "@/lib/safety";
+import { safetyAlertVars, type HelpWord, type SafetyAlertKind, type SafetyRole } from "@/lib/safety";
 
 type Db = SupabaseClient;
 
@@ -26,11 +26,12 @@ export async function safetyAudit(db: Db, o: { schoolId: string; actorId: string
   if (error) throw new Error(`safety audit: ${error.code}`); // never act without the record
 }
 
-async function alertPeople(db: Db, schoolId: string, roles: SafetyRole[], o: { time: string; place: string; escalated: boolean; key: string; sendNow: boolean }) {
+/** WhatsApp the safety leads (or the principal): only that something happened and where to look. */
+export async function alertPeople(db: Db, schoolId: string, roles: SafetyRole[], o: { time: string; place: string; escalated: boolean; key: string; sendNow: boolean; kind?: SafetyAlertKind }) {
   const [{ data: school }, people] = await Promise.all([db.from("schools").select("name").eq("id", schoolId).single(), safetyPeople(db, schoolId)]);
   const to = people.filter((p) => roles.includes(p.role));
   if (!school || !to.length) return 0;
-  const { text, vars } = safetyAlertVars({ school: school.name as string, time: o.time, place: o.place, escalated: o.escalated });
+  const { text, vars } = safetyAlertVars({ school: school.name as string, time: o.time, place: o.place, escalated: o.escalated, kind: o.kind });
   const rows = to.map((p) => ({ school_id: schoolId, phone: p.phone, type: "safety_alert", message: text, vars, dedupe_key: `${o.key}:${p.userId}` }));
   const { error } = await db.from("sms_logs").upsert(rows, { onConflict: "dedupe_key", ignoreDuplicates: true });
   if (error) { console.error("safety alert", error.code); return 0; }

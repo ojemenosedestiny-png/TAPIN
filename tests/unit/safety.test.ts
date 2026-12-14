@@ -13,3 +13,20 @@ describe("safety alerts", () => {
     expect(a.text).not.toContain("\n");
   });
 });
+
+describe("incidents", () => {
+  it("the notice names only the family's own child", async () => {
+    const { incidentNotice, isCallReply } = await import("@/lib/safety");
+    expect(incidentNotice("There was an incident involving {first_name} at school today.\n Please call.", "Ada")).toBe("There was an incident involving Ada at school today. Please call.");
+    expect(isCallReply("CALL")).toBe(true);
+    expect(isCallReply("call me please")).toBe(true);
+    expect(isCallReply("Please call.")).toBe(true);
+    expect(isCallReply("call the bus")).toBe(false);
+    expect(isCallReply("I will call later")).toBe(false);
+  });
+  it("leads hear only that something happened", () => {
+    const a = safetyAlertVars({ school: "S", time: "1:10 PM", place: "Playground", kind: "incident" }, "https://x.test");
+    expect(a.text).toBe("TapIn Safety, S: An incident was reported (1:10 PM, Playground). Please open the Safety page now: https://x.test/safety");
+    expect(safetyAlertVars({ school: "S", time: "1:10 PM", place: "WhatsApp", kind: "call" }, "https://x.test").text).toMatch(/A parent asked to be rung about an incident/);
+  });
+});
