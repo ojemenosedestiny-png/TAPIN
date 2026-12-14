@@ -13,6 +13,8 @@ import { PersonAvatar } from "@/components/dashboard/person-avatar";
 import { AttendancePill } from "@/components/dashboard/status-pill";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChannelChoice } from "./channel-choice";
+import { ClassUpdateChoice } from "./class-update-choice";
+import { classUpdateModes } from "@/lib/class-updates-server";
 import { AssistantCard } from "@/components/parent/assistant-card";
 import { loadAssistantNumber } from "@/lib/assistant-number";
 import { ParentPickup, type ParentPickupPerson } from "./pickup";
@@ -80,6 +82,7 @@ async function Portal() {
 
   const guardianIds = [...new Set(children.map((c) => c.guardian_id))];
   const wallets = await walletData(unique.map((c) => ({ id: c.student_id, first: c.first_name })), guardianIds);
+  const updates = await classUpdatesFor(unique.map((c) => c.student_id), guardianIds);
   const bank = wallets.size ? (await createAdminClient().from("bank_accounts").select("bank_name, account_last4, account_name")
     .in("guardian_id", guardianIds).eq("status", "active").limit(1).maybeSingle()).data : null;
 
@@ -141,6 +144,7 @@ async function Portal() {
                 </li>
               ))}
             </ul>
+            {updates.has(child.student_id) && <ClassUpdateChoice studentId={child.student_id} first={child.first_name} current={updates.get(child.student_id)!} />}
             {wallets.get(child.student_id) && <WalletCard w={wallets.get(child.student_id)!} />}
           </section>
         );
@@ -169,6 +173,18 @@ async function Portal() {
       )}
     </div>
   );
+}
+
+/** Lesson-update choices for each child whose school sends class updates (children proven by parent_children). */
+async function classUpdatesFor(studentIds: string[], guardianIds: string[]) {
+  const db = createAdminClient();
+  const { data: rows } = await db.from("students").select("id, school_id").in("id", studentIds);
+  const on = new Set<string>();
+  for (const sc of new Set((rows ?? []).map((r) => r.school_id as string))) {
+    if ((await schoolHas(db, sc, "class_updates")) && (await schoolHas(db, sc, "class_mode"))) on.add(sc);
+  }
+  const modes = await classUpdateModes(db, guardianIds);
+  return new Map((rows ?? []).filter((r) => on.has(r.school_id as string)).map((r) => [r.id as string, modes.get(r.id as string) ?? "off"] as const));
 }
 
 /**

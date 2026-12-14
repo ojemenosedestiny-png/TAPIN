@@ -180,6 +180,14 @@ export const outingSettingsSchema = z.object({
 });
 /** The sick bay message to parents (schools with class updates). */
 export const sickBaySettingsSchema = z.object({ sick_bay_parent_enabled: checkbox, sick_bay_template: template });
+const classTemplate = z.string().trim().min(5, "Too short.").max(300, "Keep it under 300 characters.");
+/** Lesson updates to parents (schools with class updates). */
+export const classUpdateSettingsSchema = z.object({
+  class_update_every_minutes: z.coerce.number().int().min(30, "At least 30 minutes.").max(240, "At most 240 minutes."),
+  class_first_template: classTemplate,
+  class_missed_template: classTemplate,
+  class_out_template: classTemplate,
+});
 
 /** Pattern alerts (only for schools whose package has them). An empty term start means "use the guess". */
 export const patternSettingsSchema = z.object({

@@ -63,6 +63,10 @@ export type AlertSettings = {
   out_office_after_minutes: number;
   sick_bay_parent_enabled: boolean;
   sick_bay_template: string;
+  class_update_every_minutes: number;
+  class_first_template: string;
+  class_missed_template: string;
+  class_out_template: string;
 };
 
 /** Same rules as the SQL render_template(): unknown {fields} are left as typed. */

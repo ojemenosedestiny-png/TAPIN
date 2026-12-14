@@ -10,7 +10,7 @@ import { ALERT_TYPES, processOutbox, SAMPLE_VARS, testAlertMessage, whatsappData
 import { messagingApi, sendSms, sendWhatsAppTemplate, termiiConfig, whatsappTemplateFor } from "@/lib/termii";
 import { formatNgPhone, normaliseNgPhone } from "@/lib/phone";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { alertSettingsSchema, chaseSettingsSchema, fieldErrors, idSchema, missingSettingsSchema, outingSettingsSchema, patternSettingsSchema, sickBaySettingsSchema, wrapupSettingsSchema } from "@/lib/validation";
+import { alertSettingsSchema, chaseSettingsSchema, fieldErrors, idSchema, missingSettingsSchema, classUpdateSettingsSchema, outingSettingsSchema, patternSettingsSchema, sickBaySettingsSchema, wrapupSettingsSchema } from "@/lib/validation";
 import { schoolHas } from "@/lib/plans";
 import type { ActionState } from "@/components/forms/field";
 
@@ -34,8 +34,10 @@ export async function saveAlertSettings(_prev: ActionState, formData: FormData):
   if (outing && !outing.success) return { errors: fieldErrors(outing.error) };
   const sickBay = classOn && updatesOn ? sickBaySettingsSchema.safeParse(fields) : null;
   if (sickBay && !sickBay.success) return { errors: fieldErrors(sickBay.error) };
+  const lessonUpdates = classOn && updatesOn ? classUpdateSettingsSchema.safeParse(fields) : null;
+  if (lessonUpdates && !lessonUpdates.success) return { errors: fieldErrors(lessonUpdates.error) };
   const values = {
-    ...parsed.data, ...(chase?.data ?? {}), ...(wrapup?.data ?? {}), ...(missing?.data ?? {}), ...(pattern?.data ?? {}), ...(outing?.data ?? {}), ...(sickBay?.data ?? {}),
+    ...parsed.data, ...(chase?.data ?? {}), ...(wrapup?.data ?? {}), ...(missing?.data ?? {}), ...(pattern?.data ?? {}), ...(outing?.data ?? {}), ...(sickBay?.data ?? {}), ...(lessonUpdates?.data ?? {}),
     // The wrap-up replaces the evening summary: arrival and departure alerts go out as they happen again.
     ...(wrapup?.data?.wrapup_enabled ? { summary_mode: false } : {}),
   };

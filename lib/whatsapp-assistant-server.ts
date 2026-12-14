@@ -21,6 +21,8 @@ import { feeStatusLine, payUrl } from "@/lib/fees";
 import { freezeWallets, unfreezeWallets } from "@/lib/pos-server";
 import { PARENT_VOICE, NOTE_HELP, typedNote } from "@/lib/teacher-notes";
 import { handleTeacherNote, type NoteAi } from "@/lib/teacher-notes-server";
+import { classUpdatePreference, classUpdateReply } from "@/lib/class-updates";
+import { setClassUpdates } from "@/lib/class-updates-server";
 import { chaseExcusalReason, chaseNeedsNote, chaseReason, chaseReplyText, wrapupPreference, wrapupPreferenceReply, type ChaseReason, type WrapupPreference } from "@/lib/absence-chase";
 
 type Db = SupabaseClient;
@@ -504,6 +506,18 @@ ${NOTE_HELP}` : staffMenuText(staff[0]!.first), command: "staff_menu", schoolId,
   if (pref) {
     const wrapOn = await Promise.all([...new Set(mine.map((k) => k.schoolId))].map((id) => schoolHas(db, id, "wrapup")));
     if (wrapOn.some(Boolean)) return done(await setWrapup(db, guardianIds, pref), "wrapup");
+  }
+  // Lesson updates: UPDATES OFF / FIRST / ALL / EXCEPTIONS (only where a school sends class updates).
+  const cuMode = classUpdatePreference(text);
+  if (cuMode) {
+    const cuOn = await Promise.all([...new Set(mine.map((k) => k.schoolId))].map(async (id) => [id, (await schoolHas(db, id, "class_updates")) && (await schoolHas(db, id, "class_mode"))] as const));
+    const cuKids = mine.filter((k) => cuOn.find(([id]) => id === k.schoolId)?.[1]);
+    if (cuKids.length) {
+      const { data: links } = await db.from("student_guardians").select("guardian_id, student_id").in("guardian_id", guardianIds).in("student_id", cuKids.map((k) => k.id));
+      const pairs = (links ?? []).map((l) => ({ guardianId: l.guardian_id as string, studentId: l.student_id as string, schoolId: cuKids.find((k) => k.id === l.student_id)!.schoolId }));
+      const ok = await setClassUpdates(db, pairs, cuMode, "whatsapp");
+      return done(ok ? classUpdateReply(cuMode, [...new Set(cuKids.map((k) => k.first))]) : "Sorry, I couldn't change that just now. Please try again in a minute.", "wrapup");
+    }
   }
   // A reply to this morning's absence check: "1", "2 running late", "Ada is sick".
   const reason = chaseReason(text);

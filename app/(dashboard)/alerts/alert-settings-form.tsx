@@ -8,6 +8,7 @@ import { renderTemplate, SAMPLE_VARS, smsPages, unknownFields, TEMPLATE_FIELDS, 
 import { cn } from "@/lib/utils";
 import { effectiveTermStart, PATTERN_FIELDS, patternPreview } from "@/lib/pattern-alerts";
 import { saveAlertSettings } from "./actions";
+import { CLASS_SAMPLE, renderClassTemplate } from "@/lib/class-updates";
 
 const TYPES = [
   { key: "arrival", title: "Arrival", when: "First valid tap of the day", to: "All linked guardians" },
@@ -53,6 +54,11 @@ export function AlertSettingsForm({ settings, schoolName, features, today }: { s
   const [tellParents, setTellParents] = useState(settings.missing_parent_enabled);
   const [sickTemplate, setSickTemplate] = useState(settings.sick_bay_template ?? "");
   const [tellSick, setTellSick] = useState(settings.sick_bay_parent_enabled ?? true);
+  const [classTpl, setClassTpl] = useState({
+    class_first_template: settings.class_first_template ?? "{first_name} is in {lesson}, {time}.",
+    class_missed_template: settings.class_missed_template ?? "{first_name} was in school but didn't tap in for {lesson} at {time}.",
+    class_out_template: settings.class_out_template ?? "{first_name} left class at {time} ({reason}) and was out longer than usual. {school} has been told and is checking.",
+  });
   const [patternTemplate, setPatternTemplate] = useState(settings.pattern_template);
   const termFrom = effectiveTermStart(settings.term_start, today);
 
@@ -217,6 +223,39 @@ export function AlertSettingsForm({ settings, schoolName, features, today }: { s
               </div>
             </>
           )}
+        </fieldset>
+      )}
+
+      {features.updates && (
+        <fieldset className="surface rounded-xl p-5 shadow-sm">
+          <legend className="font-semibold text-ink">Lesson updates to parents</legend>
+          <p className="text-sm text-muted-foreground">
+            Parents choose in their portal or by WhatsApp reply: off (the default), first lesson only, every lesson, or only if something is unusual. &quot;Every lesson&quot; is grouped so each parent gets at most one message per child in the time below. You can use {"{first_name}"}, {"{lesson}"}, {"{time}"}, {"{reason}"} and {"{school}"}.
+          </p>
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:max-w-xs">
+            <Field name="class_update_every_minutes" label="Every lesson: at most one message every (minutes)" type="number" min={30} max={240} inputMode="numeric" defaultValue={settings.class_update_every_minutes ?? 60} error={e.class_update_every_minutes} />
+          </div>
+          <div className="mt-4 space-y-4">
+            {([
+              ["class_first_template", "First lesson", { ...CLASS_SAMPLE, time: "8:02 AM" }],
+              ["class_missed_template", "Missed a lesson while in school", { ...CLASS_SAMPLE, time: "10:00 AM" }],
+              ["class_out_template", "Out of class too long", CLASS_SAMPLE],
+            ] as const).map(([key, label, sample]) => (
+              <div key={key} className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor={key}>{label}</Label>
+                  <textarea id={key} name={key} rows={2} value={classTpl[key]} maxLength={300} onChange={(ev) => setClassTpl((t) => ({ ...t, [key]: ev.target.value }))}
+                    aria-invalid={!!e[key]}
+                    className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50" />
+                  {e[key] && <p className="text-sm text-red-700">{e[key]}</p>}
+                </div>
+                <div>
+                  <p className="mb-1.5 text-sm font-medium text-ink">Preview</p>
+                  <div className="rounded-2xl rounded-tl-sm bg-muted px-4 py-3 text-sm text-ink">{renderClassTemplate(classTpl[key], { ...sample, school: schoolName })}</div>
+                </div>
+              </div>
+            ))}
+          </div>
         </fieldset>
       )}
 
