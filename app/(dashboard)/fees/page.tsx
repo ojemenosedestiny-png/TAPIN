@@ -11,8 +11,9 @@ import { StatusPill } from "@/components/dashboard/status-pill";
 import { KpiStrip, type Kpi } from "@/components/dashboard/today-blocks";
 import { ConfirmAction } from "@/components/forms/confirm-action";
 import { Button } from "@/components/ui/button";
-import { AdjustDialog, DiscountDialog, ItemDialog, PaymentDialog, TermDialog, type TermRow } from "./dialogs";
-import { cancelBill, createBills, removeDiscount, removeItem, sendTermBills, voidPayment } from "./actions";
+import { AdjustDialog, DiscountDialog, ItemDialog, PaymentDialog, SchoolBankDialog, TermDialog, type TermRow } from "./dialogs";
+import { cancelBill, createBills, removeDiscount, removeItem, requestPayout, sendTermBills, voidPayment } from "./actions";
+import { BANKS } from "@/lib/bank";
 import { payUrl } from "@/lib/fees";
 
 export const metadata: Metadata = { title: "Fees" };
@@ -92,6 +93,18 @@ export default async function FeesPage({ searchParams }: { searchParams: Promise
     { label: "Children owing", value: live.filter((b) => b.status === "open").length, of: live.length, tone: outstanding ? "warn" : undefined, caption: `${formatKobo(outstanding)} outstanding` },
     { label: "Paid in full", value: live.filter((b) => b.status === "paid").length, of: live.length, caption: `Due ${due}` },
   ];
+  const [{ data: feeWallet }, { data: bank }, { data: payouts }, { data: settings }] = await Promise.all([
+    supabase.from("wallets").select("balance_kobo, held_kobo").eq("kind", "school_fees").eq("school_id", user.schoolId).maybeSingle(),
+    supabase.from("bank_accounts").select("bank_name, account_name, account_last4").eq("owner", "school").eq("school_id", user.schoolId).eq("status", "active").maybeSingle(),
+    supabase.from("payouts").select("id, net_kobo, fee_kobo, status, created_at, paid_at, provider_reference, note").eq("kind", "school_fees").eq("school_id", user.schoolId).order("created_at", { ascending: false }).limit(5),
+    supabase.from("wallet_settings").select("fees_tapin_bps").eq("school_id", user.schoolId).maybeSingle(),
+  ]);
+  const available = Math.max(Number(feeWallet?.balance_kobo ?? 0) - Number(feeWallet?.held_kobo ?? 0), 0);
+  const feeBps = Number(settings?.fees_tapin_bps ?? 0);
+  const openPayout = (payouts ?? []).find((p) => p.status === "approved" || p.status === "pending_approval");
+  const PAYOUT_STATUS: Record<string, [Parameters<typeof StatusPill>[0]["tone"], string]> = {
+    approved: ["amber", "On its way"], pending_approval: ["amber", "On its way"], paid: ["green", "Paid"], failed: ["red", "Failed"], cancelled: ["slate", "Cancelled"],
+  };
   const byClass = [{ id: null as string | null, name: "Every class" }, ...(classes ?? [])]
     .map((c) => ({ ...c, items: (items ?? []).filter((i) => i.class_id === c.id) })).filter((c) => c.items.length);
 
@@ -255,6 +268,45 @@ export default async function FeesPage({ searchParams }: { searchParams: Promise
           </ul>
         )}
         {shown.length > 300 && <p className="border-t border-border px-5 py-3 text-sm text-muted-foreground">Showing the first 300. Choose a class to see the rest.</p>}
+      </section>
+
+      <section aria-labelledby="fees-payouts" className="mt-6 surface rounded-xl p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 id="fees-payouts" className="text-base font-semibold text-ink">Fees paid online</h2>
+            <p className="text-sm text-muted-foreground">
+              Held by TapIn until you request a payout to the school&apos;s bank account.{feeBps > 0 ? ` TapIn's fee is ${feeBps / 100}% of each payout.` : ""}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <SchoolBankDialog banks={BANKS} current={bank ?? null} />
+            {bank && available > 0 && !openPayout && (
+              <ConfirmAction action={requestPayout} fields={{}} destructive={false}
+                trigger={<Button size="sm">Request payout</Button>} title={`Pay out ${formatKobo(available - Math.floor((available * feeBps) / 10000))}?`} confirmLabel="Request payout"
+                description={`TapIn sends it to ${bank.bank_name} ****${bank.account_last4} (${bank.account_name})${feeBps > 0 ? `, after its ${feeBps / 100}% fee of ${formatKobo(Math.floor((available * feeBps) / 10000))}` : ""}. You'll see a notice here when it's sent.`} />
+            )}
+          </div>
+        </div>
+        <dl className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+          <div><dt className="text-muted-foreground">Ready to pay out</dt><dd className="text-xl font-semibold tabular-nums text-ink">{formatKobo(available)}</dd></div>
+          <div><dt className="text-muted-foreground">Bank account</dt><dd className="mt-1 text-ink">{bank ? `${bank.bank_name} ****${bank.account_last4} · ${bank.account_name}` : "Not added yet"}</dd></div>
+        </dl>
+        {(payouts ?? []).length > 0 && (
+          <ul className="mt-4 divide-y divide-border border-t border-border text-sm">
+            {(payouts ?? []).map((p) => {
+              const [tone, label] = PAYOUT_STATUS[p.status as string] ?? ["slate", p.status as string];
+              return (
+                <li key={p.id as string} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span className="tabular-nums text-ink">{formatKobo(Number(p.net_kobo))}{Number(p.fee_kobo) > 0 && <span className="text-muted-foreground"> (TapIn fee {formatKobo(Number(p.fee_kobo))})</span>}</span>
+                  <span className="flex items-center gap-2 text-muted-foreground">
+                    {p.status === "paid" && p.paid_at ? `${when(p.paid_at as string)} · ref ${p.provider_reference}` : p.status === "failed" && p.note ? p.note : `Requested ${when(p.created_at as string)}`}
+                    <StatusPill tone={tone}>{label}</StatusPill>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
     </>
   );

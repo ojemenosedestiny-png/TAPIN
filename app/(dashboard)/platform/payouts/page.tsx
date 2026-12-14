@@ -27,7 +27,7 @@ export default async function PlatformPayoutsPage() {
     db.rpc("ledger_audit", { p_school: null }),
     db.from("reconciliations").select("id, created_at, source, ledger_pool_kobo, opay_balance_kobo, difference_kobo, status, note").order("created_at", { ascending: false }).limit(10),
     db.from("schools").select("id, name").order("name"),
-    db.from("wallet_settings").select("school_id, tapin_fee_bps, withdrawal_fee_kobo"),
+    db.from("wallet_settings").select("school_id, tapin_fee_bps, withdrawal_fee_kobo, fees_tapin_bps"),
   ]);
   const a = audit as { ledger_sum_kobo: number; unbalanced: number; wallet_mismatches: number } | null;
   const balanced = a && Number(a.ledger_sum_kobo) === 0 && Number(a.unbalanced) === 0 && Number(a.wallet_mismatches) === 0;
@@ -35,7 +35,7 @@ export default async function PlatformPayoutsPage() {
   type P = { id: string; kind: string; net_kobo: number; gross_kobo?: number; fee_kobo?: number; commission_kobo?: number; approved_at?: string; status?: string; paid_at?: string | null; updated_at?: string; provider_reference?: string | null;
     schools: { name: string } | null; vendors: { name: string } | null; students: { first_name: string; last_name: string } | null;
     bank_accounts?: { bank_name: string; bank_code: string; account_name: string; account_last4: string } | null };
-  const who = (p: P) => (p.kind === "vendor_settlement" ? p.vendors?.name ?? "Shop" : `${p.students?.first_name ?? ""} ${p.students?.last_name ?? ""}'s parent`.trim());
+  const who = (p: P) => (p.kind === "school_fees" ? "School fees" : p.kind === "vendor_settlement" ? p.vendors?.name ?? "Shop" : `${p.students?.first_name ?? ""} ${p.students?.last_name ?? ""}'s parent`.trim());
   const toSend = (approved ?? []) as unknown as P[];
 
   return (
@@ -110,14 +110,14 @@ export default async function PlatformPayoutsPage() {
 
       <section aria-labelledby="fees" className="surface space-y-3 rounded-xl p-6">
         <h2 id="fees" className="text-lg font-semibold text-ink">TapIn fees per school</h2>
-        <p className="text-sm text-muted-foreground">A percentage of each vendor settlement (default 2.5%) and a flat fee per parent withdrawal (default ₦0).</p>
+        <p className="text-sm text-muted-foreground">A percentage of each vendor settlement (default 2.5%), a flat fee per parent withdrawal (default ₦0), and a percentage of each school-fees payout (default 0%).</p>
         <ul className="divide-y divide-border">
           {(schools ?? []).map((s) => {
             const f = feeOf.get(s.id as string);
             return (
               <li key={s.id} className="flex flex-wrap items-end justify-between gap-3 py-3">
                 <span className="text-sm font-medium text-ink">{s.name}</span>
-                <FeesForm schoolId={s.id as string} feePercent={Number(f?.tapin_fee_bps ?? 250) / 100} withdrawalNaira={Number(f?.withdrawal_fee_kobo ?? 0) / 100} />
+                <FeesForm schoolId={s.id as string} feePercent={Number(f?.tapin_fee_bps ?? 250) / 100} withdrawalNaira={Number(f?.withdrawal_fee_kobo ?? 0) / 100} feesPercent={Number(f?.fees_tapin_bps ?? 0) / 100} />
               </li>
             );
           })}

@@ -9,6 +9,9 @@ import { writeAudit } from "@/lib/audit";
 import { feeAdjustSchema, feeDiscountSchema, feeItemSchema, feePaymentSchema, feeTermSchema, fieldErrors, idSchema } from "@/lib/validation";
 import { formatKobo } from "@/lib/money";
 import { sendBills } from "@/lib/fees-server";
+import { z } from "zod";
+import { BANKS, bankStorageReady, parseAccountNumber } from "@/lib/bank";
+import { requestFeesPayout, saveBankAccount } from "@/lib/payouts-server";
 import type { ActionState } from "@/components/forms/field";
 
 /** Every fee action: a school admin of a school with fees. Writes go through the server client, scoped to the school. */
@@ -166,4 +169,42 @@ export async function removeDiscount(_prev: ActionState, fd: FormData): Promise<
   if (error) return fail("Could not remove the discount.");
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "fees.discount_remove", entity: "fee_discounts", entityId: null, details: { student: id.data } });
   return done("Discount removed.");
+}
+
+const schoolBankSchema = z.object({
+  bank_code: z.string().refine((c) => BANKS.some((b) => b.code === c), "Choose the bank."),
+  account_number: z.string().trim().refine((v) => parseAccountNumber(v) !== null, "Enter the 10-digit account number."),
+  account_name: z.string().trim().min(2, "Enter the name on the account.").max(120),
+});
+
+/** The school's own bank account, where fee payouts go. Stored encrypted; only the last 4 digits are ever shown. */
+export async function saveSchoolBank(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const { user, db } = await feeAdmin();
+  if (!bankStorageReady()) return fail("Bank accounts can't be saved yet. TapIn needs to finish setting up payouts.");
+  const parsed = schoolBankSchema.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const bank = BANKS.find((b) => b.code === parsed.data.bank_code)!;
+  const r = await saveBankAccount(db, {
+    schoolId: user.schoolId, owner: "school", bankCode: bank.code, bankName: bank.name,
+    accountNumber: parseAccountNumber(parsed.data.account_number)!, accountName: parsed.data.account_name, addedBy: user.id,
+  });
+  if (!r.ok) return fail(r.error);
+  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "fees.bank_account", entity: "bank_accounts", entityId: r.id, details: { bank: bank.name } });
+  return done("Bank account saved. Fee payouts go here.");
+}
+
+const PAYOUT_PROBLEM: Record<string, string> = {
+  no_bank_account: "Add the school's bank account first.",
+  already_open: "A payout is already on its way. You can ask again once it's paid.",
+  nothing_to_pay: "There's no fee money to pay out yet.",
+  too_small: "The amount is too small to pay out.",
+};
+
+/** The school asks for the fee money collected online: the whole balance, to its bank account. */
+export async function requestPayout(): Promise<ActionState> {
+  const { user, db } = await feeAdmin();
+  const r = await requestFeesPayout(db, user.schoolId, user.id);
+  if (!r.ok) return fail(PAYOUT_PROBLEM[r.reason ?? ""] ?? "Could not request the payout.");
+  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "fees.payout_request", entity: "payouts", entityId: String(r.payout_id), details: { gross_kobo: r.gross_kobo, fee_kobo: r.fee_kobo, net_kobo: r.net_kobo } });
+  return done(`${formatKobo(Number(r.net_kobo))} requested. TapIn will send it to ${String(r.bank_name)} ****${String(r.account_last4)}.`);
 }

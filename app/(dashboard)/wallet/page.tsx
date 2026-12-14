@@ -48,7 +48,7 @@ export default async function WalletPage() {
     supabase.from("wallets").select("vendor_id, balance_kobo, held_kobo").eq("kind", "vendor"),
     supabase.from("bank_accounts").select("vendor_id, bank_name, account_last4").eq("owner", "vendor").eq("status", "active"),
     supabase.from("payouts").select("id, kind, vendor_id, student_id, gross_kobo, fee_kobo, commission_kobo, net_kobo, status, provider_reference, note, created_at, paid_at, bank_accounts(bank_name, account_name, account_last4)")
-      .order("created_at", { ascending: false }).limit(40),
+      .in("kind", ["vendor_settlement", "withdrawal"]).order("created_at", { ascending: false }).limit(40), // fee payouts are on the Fees page
   ]);
 
   const studentIds = [...new Set([...(sales ?? []), ...(unpaid ?? [])].map((s) => s.student_id).concat((frozen ?? []).map((w) => w.student_id)).concat((payouts ?? []).map((p) => p.student_id)).filter((x): x is string => !!x))];

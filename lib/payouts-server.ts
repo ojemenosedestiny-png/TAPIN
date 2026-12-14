@@ -22,25 +22,34 @@ async function rpc(db: Db, fn: string, args: Record<string, unknown>): Promise<R
   return data as Rpc;
 }
 
-/** Replace the vendor's or parent's bank account (the old one is kept, marked removed). */
+/** The active bank account of a vendor, a parent or the school itself (fee payouts). */
+function ownerFilter(owner: "vendor" | "guardian" | "school", ownerId: string): { col: string; id: string } {
+  return owner === "vendor" ? { col: "vendor_id", id: ownerId } : owner === "guardian" ? { col: "guardian_id", id: ownerId } : { col: "school_id", id: ownerId };
+}
+function activeAccount(db: Db, owner: "vendor" | "guardian" | "school", ownerId: string) {
+  const f = ownerFilter(owner, ownerId);
+  return db.from("bank_accounts").select("id").eq("owner", owner).eq(f.col, f.id).eq("status", "active").maybeSingle();
+}
+
+/** Replace the vendor's, parent's or school's bank account (the old one is kept, marked removed). */
 export async function saveBankAccount(db: Db, a: {
-  schoolId: string; owner: "vendor" | "guardian"; vendorId?: string; guardianId?: string;
+  schoolId: string; owner: "vendor" | "guardian" | "school"; vendorId?: string; guardianId?: string;
   bankCode: string; bankName: string; accountNumber: string; accountName: string; addedBy?: string | null;
 }): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
-  const ownerCol = a.owner === "vendor" ? "vendor_id" : "guardian_id";
-  const ownerId = a.owner === "vendor" ? a.vendorId : a.guardianId;
+  const ownerId = a.owner === "vendor" ? a.vendorId : a.owner === "guardian" ? a.guardianId : a.schoolId;
   if (!ownerId) return { ok: false, error: "Missing owner." };
+  const { col: ownerCol } = ownerFilter(a.owner, ownerId);
   // An open payout is paid to the account it was made with; don't swap the account under it.
-  const { data: current } = await db.from("bank_accounts").select("id").eq(ownerCol, ownerId).eq("status", "active").maybeSingle();
+  const { data: current } = await activeAccount(db, a.owner, ownerId);
   const { data: open } = current
     ? await db.from("payouts").select("id").eq("bank_account_id", current.id).in("status", ["pending_approval", "approved"]).limit(1)
     : { data: [] };
   if (open?.length) return { ok: false, error: "A payout to the current account is still waiting. Change the account after it's paid or cancelled." };
   const now = new Date().toISOString();
-  const { error: e1 } = await db.from("bank_accounts").update({ status: "removed", removed_at: now }).eq(ownerCol, ownerId).eq("status", "active");
+  const { error: e1 } = await db.from("bank_accounts").update({ status: "removed", removed_at: now }).eq("owner", a.owner).eq(ownerCol, ownerId).eq("status", "active");
   if (e1) return { ok: false, error: "Could not save the bank account." };
   const { data, error } = await db.from("bank_accounts").insert({
-    school_id: a.schoolId, owner: a.owner, [ownerCol]: ownerId, bank_code: a.bankCode, bank_name: a.bankName,
+    school_id: a.schoolId, owner: a.owner, ...(a.owner === "school" ? {} : { [ownerCol]: ownerId }), bank_code: a.bankCode, bank_name: a.bankName,
     account_name: a.accountName, account_last4: last4(a.accountNumber), account_number_enc: encryptAccount(a.accountNumber), added_by: a.addedBy ?? null,
   }).select("id").single();
   if (error || !data) {
@@ -51,14 +60,26 @@ export async function saveBankAccount(db: Db, a: {
 }
 
 /** Remove the account on file; refused while a payout to it is still waiting. */
-export async function removeBankAccount(db: Db, owner: "vendor" | "guardian", ownerId: string): Promise<boolean> {
-  const col = owner === "vendor" ? "vendor_id" : "guardian_id";
-  const { data: current } = await db.from("bank_accounts").select("id").eq(col, ownerId).eq("status", "active").maybeSingle();
+export async function removeBankAccount(db: Db, owner: "vendor" | "guardian" | "school", ownerId: string): Promise<boolean> {
+  const { data: current } = await activeAccount(db, owner, ownerId);
   if (!current) return true;
   const { data: open } = await db.from("payouts").select("id").eq("bank_account_id", current.id).in("status", ["pending_approval", "approved"]).limit(1);
   if (open?.length) return false;
   const { error } = await db.from("bank_accounts").update({ status: "removed", removed_at: new Date().toISOString() }).eq("id", current.id);
   return !error;
+}
+
+/**
+ * The school asks for its fee money (its own approval): the whole available fee balance, less TapIn's fee, to the
+ * school's bank account. TapIn is alerted to send it.
+ */
+export async function requestFeesPayout(db: Db, schoolId: string, actor: string | null, alert: (text: string) => Promise<boolean> = alertOwner) {
+  const r = await rpc(db, "payout_settle_fees", { p_school: schoolId, p_actor: actor });
+  if (r.ok) {
+    const { data: school } = await db.from("schools").select("name").eq("id", schoolId).maybeSingle();
+    await alert(`${school?.name ?? "A school"} asked for a school-fees payout of ${formatKobo(Number(r.net_kobo))} to ${String(r.bank_name)} ****${String(r.account_last4)}. Send it from the OPay pool, then mark it paid on the Payouts page.`).catch(() => false);
+  }
+  return r;
 }
 
 export function settleVendor(db: Db, vendorId: string, actor: string | null = null) {
@@ -94,6 +115,13 @@ async function queuePaidMessage(db: Db, payoutId: string) {
   if (!p) return;
   const last = (p.bank_accounts as unknown as { account_last4: string } | null)?.account_last4 ?? "";
   const net = Number(p.net_kobo);
+  if (p.kind === "school_fees") {
+    await db.from("notifications").insert({
+      school_id: p.school_id, kind: "fees", dedupe_key: `fees_paid:${p.id}`,
+      message: `TapIn sent ${formatKobo(net)} of school fees to your bank account ****${last}. It should arrive shortly.`,
+    }).then(({ error }) => error && error.code !== "23505" && console.error("fee payout notice", error));
+    return;
+  }
   if (p.kind === "withdrawal") {
     const phone = (p.guardians as unknown as { phone: string | null } | null)?.phone;
     const s = p.students as unknown as { first_name: string; last_name: string } | null;

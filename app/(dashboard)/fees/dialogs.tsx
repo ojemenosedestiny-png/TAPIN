@@ -5,7 +5,7 @@ import { Banknote, Pencil, Percent, Plus, SlidersHorizontal } from "lucide-react
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FormError, SelectField, useActionFeedback, type ActionState } from "@/components/forms/field";
-import { addItem, adjustBill, recordPayment, saveDiscount, saveTerm } from "./actions";
+import { addItem, adjustBill, recordPayment, saveDiscount, saveSchoolBank, saveTerm } from "./actions";
 
 function useDialogAction(action: (prev: ActionState, fd: FormData) => Promise<ActionState>) {
   const [open, setOpen] = useState(false);
@@ -153,6 +153,34 @@ export function DiscountDialog({ studentId, child, current }: { studentId: strin
             defaultValue={current ? String(current.percent ?? current.amount ?? "") : ""} error={d.e.value} required />
           <Field name="reason" label="Reason" placeholder="Sibling" defaultValue={current?.reason} error={d.e.reason} required />
           <DialogFooter><Button type="submit" disabled={d.pending}>{d.pending ? "Saving…" : "Save discount"}</Button></DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The school's bank account for fee payouts. The number is never shown again after saving (only the last 4 digits). */
+export function SchoolBankDialog({ banks, current }: { banks: { code: string; name: string }[]; current: { bank_name: string; account_last4: string } | null }) {
+  const d = useDialogAction(saveSchoolBank);
+  return (
+    <Dialog open={d.open} onOpenChange={d.setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm"><Banknote className="size-4" /> {current ? "Change bank account" : "Add bank account"}</Button>
+      </DialogTrigger>
+      <DialogContent>
+        <form action={d.run} className="space-y-4" noValidate>
+          <DialogHeader>
+            <DialogTitle>School bank account</DialogTitle>
+            <DialogDescription>Fees paid online are sent here when you request a payout. TapIn keeps the number encrypted and only ever shows the last 4 digits.</DialogDescription>
+          </DialogHeader>
+          <FormError state={d.state} />
+          <SelectField name="bank_code" label="Bank" defaultValue="" error={d.e.bank_code}>
+            <option value="" disabled>Choose the bank</option>
+            {banks.map((b) => <option key={b.code} value={b.code}>{b.name}</option>)}
+          </SelectField>
+          <Field name="account_number" label="Account number" inputMode="numeric" autoComplete="off" placeholder="10 digits" error={d.e.account_number} required />
+          <Field name="account_name" label="Name on the account" placeholder="As the bank shows it" error={d.e.account_name} required />
+          <DialogFooter><Button type="submit" disabled={d.pending}>{d.pending ? "Saving…" : "Save account"}</Button></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

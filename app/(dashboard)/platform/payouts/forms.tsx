@@ -72,7 +72,7 @@ export function BalanceForm() {
   );
 }
 
-export function FeesForm({ schoolId, feePercent, withdrawalNaira }: { schoolId: string; feePercent: number; withdrawalNaira: number }) {
+export function FeesForm({ schoolId, feePercent, withdrawalNaira, feesPercent }: { schoolId: string; feePercent: number; withdrawalNaira: number; feesPercent: number }) {
   const [state, action, pending] = useActionState(saveWalletFees, {});
   useActionFeedback(state);
   return (
@@ -80,6 +80,7 @@ export function FeesForm({ schoolId, feePercent, withdrawalNaira }: { schoolId: 
       <input type="hidden" name="school_id" value={schoolId} />
       <Field name="tapin_fee_percent" label="Vendor fee (%)" type="number" step="0.01" min={0} max={10} defaultValue={feePercent} error={state.errors?.tapin_fee_percent} className="w-32" />
       <Field name="withdrawal_fee" label="Withdrawal fee (₦)" type="number" min={0} max={1000} defaultValue={withdrawalNaira} error={state.errors?.withdrawal_fee} className="w-36" />
+      <Field name="fees_percent" label="School fees (%)" type="number" step="0.01" min={0} max={10} defaultValue={feesPercent} error={state.errors?.fees_percent} className="w-32" />
       <Button type="submit" variant="outline" size="sm" disabled={pending}>Save</Button>
       {state.errors?._form && <span className="text-xs text-red-700">{state.errors._form}</span>}
     </form>

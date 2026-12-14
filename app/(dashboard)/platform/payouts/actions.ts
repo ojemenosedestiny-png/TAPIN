@@ -67,21 +67,23 @@ const feesSchema = z.object({
   school_id: idSchema,
   tapin_fee_percent: z.coerce.number({ message: "Enter a percentage." }).min(0).max(10, "At most 10%."),
   withdrawal_fee: z.coerce.number({ message: "Enter an amount in naira." }).int("Whole naira.").min(0).max(1000, "At most ₦1,000."),
+  fees_percent: z.coerce.number({ message: "Enter a percentage." }).min(0).max(10, "At most 10%."),
 });
 
-/** TapIn's fees for one school: a percentage of vendor settlements, and a flat fee per parent withdrawal. */
+/** TapIn's fees for one school: a percentage of vendor settlements, a flat fee per parent withdrawal, and a percentage of school-fee payouts. */
 export async function saveWalletFees(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const actor = await requireArea("platform");
   const parsed = feesSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const bps = Math.round(parsed.data.tapin_fee_percent * 100);
+  const feesBps = Math.round(parsed.data.fees_percent * 100);
   const db = createAdminClient();
   const { error } = await db.from("wallet_settings").upsert(
-    { school_id: parsed.data.school_id, tapin_fee_bps: bps, withdrawal_fee_kobo: parsed.data.withdrawal_fee * 100, updated_at: new Date().toISOString() },
+    { school_id: parsed.data.school_id, tapin_fee_bps: bps, withdrawal_fee_kobo: parsed.data.withdrawal_fee * 100, fees_tapin_bps: feesBps, updated_at: new Date().toISOString() },
     { onConflict: "school_id" },
   );
   if (error) return { errors: { _form: "Could not save the fees." } };
-  await writeAudit({ schoolId: parsed.data.school_id, actorId: actor.id, action: "wallet_fees.update", entity: "wallet_settings", entityId: parsed.data.school_id, details: { tapin_fee_bps: bps, withdrawal_fee_kobo: parsed.data.withdrawal_fee * 100 } });
+  await writeAudit({ schoolId: parsed.data.school_id, actorId: actor.id, action: "wallet_fees.update", entity: "wallet_settings", entityId: parsed.data.school_id, details: { tapin_fee_bps: bps, withdrawal_fee_kobo: parsed.data.withdrawal_fee * 100, fees_tapin_bps: feesBps } });
   revalidatePath("/platform/payouts");
   return { ok: "Fees saved." };
 }
