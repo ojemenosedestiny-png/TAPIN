@@ -53,7 +53,7 @@ export default async function ClassTodayPage({ params }: { params: Promise<{ id:
     cls.class_teacher_id ? supabase.from("users").select("name").eq("id", cls.class_teacher_id).maybeSingle() : Promise.resolve({ data: null }),
     supabase.from("early_releases").select("holder_id, reason, used_at").eq("holder_type", "student").eq("date", today),
     supabase.from("absence_replies").select("student_id, status, reason, note").eq("date", today),
-    supabase.from("class_taps").select("student_id, tapped_at").eq("class_id", id).eq("date", today).order("tapped_at"),
+    supabase.from("class_taps").select("student_id, tapped_at").eq("class_id", id).eq("date", today).eq("direction", "in").order("tapped_at"),
     supabase.from("missing_alerts").select("id, student_id").eq("class_id", id).eq("date", today).eq("status", "open"),
     // Pattern alerts from the last two weeks (the parents were told; this is the teacher's note).
     supabase.from("pattern_alerts").select("id, student_id, detail, created_at").eq("class_id", id)

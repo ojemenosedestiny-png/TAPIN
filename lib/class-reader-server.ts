@@ -1,15 +1,19 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { localDate } from "@/lib/time";
 import { normaliseUid } from "@/lib/nfc";
-import { PHOTO_BUCKET } from "@/lib/photos";
+import { PHOTO_BUCKET, signPhotos } from "@/lib/photos";
 import { lessonFlags, minutesBetween } from "@/lib/lessons";
 import { tillCardUid } from "@/lib/pos-server";
-import { missingClearText, type ClearReason, type ReaderLesson, type ReaderStudent } from "@/lib/class-reader";
+import { writeAudit } from "@/lib/audit";
+import {
+  markDirection, missingClearText, tapAction,
+  type ClassState, type ClearReason, type OutReason, type ReaderLesson, type ReaderStudent, type TeacherMark,
+} from "@/lib/class-reader";
 import type { KioskDevice } from "@/lib/kiosk-auth";
 
 type Db = SupabaseClient;
-type Device = Pick<KioskDevice, "id" | "classId" | "school">;
+type Device = Pick<KioskDevice, "id" | "classId" | "sharedRoom" | "school">;
 
 /** How long a teacher has to choose a subject after tapping their card. */
 export const STAFF_TAP_MS = 2 * 60_000;
@@ -40,73 +44,110 @@ export function verifyStaffTap(token: string, deviceId: string, now = Date.now()
   return a.length === b.length && timingSafeEqual(a, b) ? staffId : null;
 }
 
-// ------------------------------------------------------------------ what the reader shows
+// ------------------------------------------------------------------ the lesson running at this reader
 
-async function openLesson(db: Db, classId: string, date: string) {
-  const { data } = await db.from("lessons").select("id, staff_id, subject_name, started_at, staff(name)")
-    .eq("class_id", classId).eq("date", date).eq("status", "open").order("started_at", { ascending: false }).limit(1).maybeSingle();
-  return data;
+type OpenLesson = { id: string; staff_id: string; class_id: string; subject_name: string; started_at: string; teacher: string };
+
+/** A class reader's lesson is its class's open lesson; a shared room's is the lesson started on that device. */
+async function openLesson(db: Db, device: Device, date: string): Promise<OpenLesson | null> {
+  let q = db.from("lessons").select("id, staff_id, class_id, subject_name, started_at, staff(name)").eq("date", date).eq("status", "open");
+  q = device.sharedRoom ? q.eq("start_device_id", device.id) : q.eq("class_id", device.classId!);
+  const { data } = await q.order("started_at", { ascending: false }).limit(1).maybeSingle();
+  if (!data) return null;
+  return {
+    id: data.id as string, staff_id: data.staff_id as string, class_id: data.class_id as string, subject_name: data.subject_name as string,
+    started_at: data.started_at as string, teacher: (data.staff as unknown as { name: string } | null)?.name ?? "",
+  };
 }
+const asLesson = (l: OpenLesson): ReaderLesson => ({ id: l.id, subject: l.subject_name, teacher: l.teacher, startedAt: l.started_at });
+
+/** The class whose children may tap here now: the reader's own class, or the class having a lesson in the shared room. */
+const expectedClass = (device: Device, lesson: OpenLesson | null): string | null => (device.sharedRoom ? lesson?.class_id ?? null : device.classId);
+
+// ------------------------------------------------------------------ what the reader shows
 
 export type ReaderBoot = {
   school: { name: string; logo_url: string | null };
   device: { name: string };
-  class: { id: string; name: string };
+  /** The shared room's name (the device's name), or null for a class's own reader. */
+  room: string | null;
+  /** The class tapping here: the reader's class, or the class with a lesson in the shared room (null when none). */
+  class: { id: string; name: string } | null;
   lesson: ReaderLesson | null;
   students: ReaderStudent[];
+  /** Short-lived photo links by student id, only when asked for (never kept on the device). */
+  photos?: Record<string, string>;
   now: string;
 };
 
-export async function readerBoot(db: Db, device: Device & { name: string }): Promise<ReaderBoot | null> {
+export async function readerBoot(db: Db, device: Device & { name: string }, opts: { photos?: boolean } = {}): Promise<ReaderBoot | null> {
   const school = device.school;
-  const classId = device.classId!;
   const date = localDate(new Date(), school.timezone);
+  const lesson = await openLesson(db, device, date);
+  const classId = expectedClass(device, lesson);
+  const base = { school: { name: school.name, logo_url: school.logo_url }, device: { name: device.name }, room: device.sharedRoom ? device.name : null, now: new Date().toISOString() };
+  if (!classId) return device.sharedRoom ? { ...base, class: null, lesson: null, students: [] } : null;
   const { data: cls } = await db.from("classes").select("id, name").eq("id", classId).eq("school_id", school.id).maybeSingle();
-  if (!cls) return null;
-  const { data: students } = await db.from("students").select("id, first_name, last_name").eq("class_id", classId).eq("status", "active").order("first_name").limit(200);
+  if (!cls) return device.sharedRoom ? { ...base, class: null, lesson: null, students: [] } : null;
+  const { data: students } = await db.from("students").select("id, first_name, last_name, photo_url").eq("class_id", classId).eq("status", "active").order("first_name").limit(200);
   const ids = (students ?? []).map((s) => s.id as string);
-  const [{ data: cards }, { data: att }, { data: taps }, { data: alerts }, lesson] = await Promise.all([
+  const [{ data: cards }, { data: att }, { data: taps }, { data: alerts }] = await Promise.all([
     ids.length ? db.from("cards").select("uid, holder_id").eq("school_id", school.id).eq("holder_type", "student").eq("status", "active").in("holder_id", ids) : Promise.resolve({ data: [] }),
     ids.length ? db.from("attendance").select("holder_id, sign_in_at, sign_out_at").eq("holder_type", "student").eq("date", date).in("holder_id", ids) : Promise.resolve({ data: [] }),
-    db.from("class_taps").select("student_id, tapped_at").eq("class_id", classId).eq("date", date).order("tapped_at", { ascending: false }).limit(2000),
+    db.from("class_taps").select("student_id, direction, reason, source, tapped_at").eq("class_id", classId).eq("date", date).order("tapped_at", { ascending: false }).limit(2000),
     db.from("missing_alerts").select("id, student_id").eq("class_id", classId).eq("date", date).eq("status", "open"),
-    openLesson(db, classId, date),
   ]);
   const uidsOf = new Map<string, string[]>();
   for (const c of cards ?? []) uidsOf.set(c.holder_id as string, [...(uidsOf.get(c.holder_id as string) ?? []), c.uid as string]);
   const attOf = new Map((att ?? []).map((a) => [a.holder_id as string, a]));
-  const lastTap = new Map<string, string>();
-  for (const t of taps ?? []) if (!lastTap.has(t.student_id as string)) lastTap.set(t.student_id as string, t.tapped_at as string);
+  const stateOf = new Map<string, ClassState>();
+  for (const t of taps ?? []) {
+    if (stateOf.has(t.student_id as string)) continue;
+    stateOf.set(t.student_id as string, { direction: t.direction as "in" | "out", reason: (t.reason as ClassState["reason"]) ?? null, source: t.source as "tap" | "teacher", at: t.tapped_at as string });
+  }
   const alertOf = new Map((alerts ?? []).map((a) => [a.student_id as string, a.id as string]));
+  let photos: Record<string, string> | undefined;
+  if (opts.photos) {
+    const signed = await signPhotos(db, (students ?? []).map((s) => s.photo_url as string | null));
+    photos = {};
+    for (const s of students ?? []) { const url = s.photo_url ? signed.get(s.photo_url as string) : undefined; if (url) photos[s.id as string] = url; }
+  }
   return {
-    school: { name: school.name, logo_url: school.logo_url },
-    device: { name: device.name },
+    ...base,
     class: { id: cls.id as string, name: cls.name as string },
-    lesson: lesson ? { id: lesson.id as string, subject: lesson.subject_name as string, teacher: (lesson.staff as unknown as { name: string } | null)?.name ?? "", startedAt: lesson.started_at as string } : null,
+    lesson: lesson ? asLesson(lesson) : null,
     students: (students ?? []).map((s) => {
       const a = attOf.get(s.id as string);
       return {
-        id: s.id as string, first: s.first_name as string, last: s.last_name as string, uids: uidsOf.get(s.id as string) ?? [],
+        id: s.id as string, first: s.first_name as string, initial: ((s.last_name as string) ?? "").trim().slice(0, 1).toUpperCase(), uids: uidsOf.get(s.id as string) ?? [],
         gate: a?.sign_out_at ? "out" : a?.sign_in_at ? "in" : "not_in",
-        tappedAt: lastTap.get(s.id as string) ?? null, alertId: alertOf.get(s.id as string) ?? null,
+        state: stateOf.get(s.id as string) ?? null, alertId: alertOf.get(s.id as string) ?? null,
       };
     }),
-    now: new Date().toISOString(),
+    photos,
   };
 }
 
 // ------------------------------------------------------------------ a tap
 
 export type ReaderTapResult =
-  | { kind: "student"; id: string; first: string; last: string; photo: string | null; gate: "in" | "out" | "not_in"; duplicate: boolean }
-  | { kind: "staff"; name: string; token: string; lesson: ReaderLesson | null; mine: boolean; subjects: { id: string; name: string }[] }
+  | {
+      kind: "student"; id: string; first: string; initial: string; photo: string | null; gate: "in" | "out" | "not_in";
+      /** in: recorded in. out: recorded out (reason). same: within 60 s of their last tap, nothing recorded. choose_out: in already, ask why they're leaving. */
+      action: "in" | "out" | "same" | "choose_out"; reason: OutReason | null;
+    }
+  | { kind: "staff"; name: string; token: string; lesson: ReaderLesson | null; mine: boolean; subjects: { id: string; name: string }[]; classes: { id: string; name: string }[] }
   | { kind: "other_class"; first: string; className: string | null }
+  | { kind: "no_lesson" }
   | { kind: "unknown" }
   | { kind: "inactive" };
 
-export async function readerTap(db: Db, device: Device, input: { uid: string; clientId: string; tappedAt: Date; offline: boolean }): Promise<ReaderTapResult> {
+const newMarkId = () => `mark_${randomBytes(12).toString("base64url")}`;
+
+export async function readerTap(
+  db: Db, device: Device, input: { uid: string; clientId: string; tappedAt: Date; offline: boolean; outReason?: OutReason | null },
+): Promise<ReaderTapResult> {
   const school = device.school;
-  const classId = device.classId!;
   const raw = normaliseUid(input.uid);
   if (!raw) return { kind: "unknown" };
   const uid = await tillCardUid(db, school.id, raw);
@@ -120,56 +161,111 @@ export async function readerTap(db: Db, device: Device, input: { uid: string; cl
   if (card.holder_type === "staff") {
     const { data: staff } = await db.from("staff").select("id, name, status").eq("id", card.holder_id).maybeSingle();
     if (!staff || staff.status !== "active") return { kind: "inactive" };
-    const [lesson, { data: assigned }, { data: all }] = await Promise.all([
-      openLesson(db, classId, localDate(now, school.timezone)),
-      db.from("teacher_assignments").select("subjects(id, name)").eq("staff_id", staff.id).eq("class_id", classId),
+    const lesson = await openLesson(db, device, localDate(now, school.timezone));
+    let aq = db.from("teacher_assignments").select("class_id, subjects(id, name), classes(id, name)").eq("staff_id", staff.id);
+    if (!device.sharedRoom) aq = aq.eq("class_id", device.classId!);
+    const [{ data: assigned }, { data: all }, { data: allClasses }] = await Promise.all([
+      aq,
       db.from("subjects").select("id, name").eq("school_id", school.id).order("name").limit(100),
+      device.sharedRoom ? db.from("classes").select("id, name").eq("school_id", school.id).order("name").limit(200) : Promise.resolve({ data: [] }),
     ]);
-    const mine = (assigned ?? []).flatMap((a) => (a.subjects ? [a.subjects as unknown as { id: string; name: string }] : []));
+    const uniq = <T extends { id: string }>(xs: T[]) => xs.filter((x, i) => xs.findIndex((y) => y.id === x.id) === i);
+    const mine = uniq((assigned ?? []).flatMap((a) => (a.subjects ? [a.subjects as unknown as { id: string; name: string }] : [])));
     const subjects = [...mine, ...(all ?? []).filter((s) => !mine.some((m) => m.id === s.id))] as { id: string; name: string }[];
+    const myClasses = uniq((assigned ?? []).flatMap((a) => (a.classes ? [a.classes as unknown as { id: string; name: string }] : [])));
+    const classes = device.sharedRoom ? [...myClasses, ...((allClasses ?? []) as { id: string; name: string }[]).filter((c) => !myClasses.some((m) => m.id === c.id))] : [];
     return {
       kind: "staff", name: staff.name as string, token: signStaffTap(staff.id as string, device.id),
-      lesson: lesson ? { id: lesson.id as string, subject: lesson.subject_name as string, teacher: (lesson.staff as unknown as { name: string } | null)?.name ?? "", startedAt: lesson.started_at as string } : null,
-      mine: lesson?.staff_id === staff.id, subjects,
+      lesson: lesson ? asLesson(lesson) : null, mine: lesson?.staff_id === staff.id, subjects, classes,
     };
   }
 
   const { data: st } = await db.from("students").select("id, first_name, last_name, class_id, status, photo_url, classes(name)").eq("id", card.holder_id).maybeSingle();
   if (!st || st.status !== "active") return { kind: "inactive" };
-  if (st.class_id !== classId) return { kind: "other_class", first: st.first_name as string, className: (st.classes as unknown as { name: string } | null)?.name ?? null };
+  const lesson = await openLesson(db, device, date);
+  const classId = expectedClass(device, lesson);
+  if (device.sharedRoom && !classId) return { kind: "no_lesson" };
+  if (st.class_id !== classId) {
+    // Refused and logged (no names: the child's id and the reader only).
+    try {
+      await writeAudit({ schoolId: school.id, actorId: null, action: "class_tap.wrong_room", entity: "students", entityId: st.id as string, details: { device_id: device.id, expected_class: classId } });
+    } catch (e) { console.error("wrong-room audit", (e as Error).message); }
+    return { kind: "other_class", first: st.first_name as string, className: (st.classes as unknown as { name: string } | null)?.name ?? null };
+  }
 
-  const lesson = await openLesson(db, classId, date);
-  const { error } = await db.from("class_taps").insert({
-    school_id: school.id, class_id: classId, student_id: st.id, device_id: device.id, lesson_id: lesson?.id ?? null,
-    date, tapped_at: tappedAt.toISOString(), client_id: input.clientId, offline: input.offline,
-  });
-  if (error && error.code !== "23505") throw new Error(`class tap failed: ${error.message}`);
-  if (!error) await resolveMissing(db, { schoolId: school.id, studentId: st.id as string, date, reason: "in_class", deviceId: device.id, userId: null });
+  const { data: last } = await db.from("class_taps").select("direction, source, tapped_at")
+    .eq("student_id", st.id).eq("date", date).lte("tapped_at", tappedAt.toISOString()).order("tapped_at", { ascending: false }).limit(1).maybeSingle();
+  const decided = tapAction(last ? { direction: last.direction as "in" | "out", source: last.source as "tap" | "teacher", at: last.tapped_at as string } : null, tappedAt, lesson?.started_at ?? null);
+  const action: "in" | "out" | "same" | "choose_out" = decided === "choose_out" && input.outReason ? "out" : decided;
+  const reason = action === "out" ? input.outReason! : null;
+
+  if (action === "in" || action === "out") {
+    const { error } = await db.from("class_taps").insert({
+      school_id: school.id, class_id: classId, student_id: st.id, device_id: device.id, lesson_id: lesson?.id ?? null,
+      date, tapped_at: tappedAt.toISOString(), client_id: input.clientId, offline: input.offline,
+      direction: action, reason, source: "tap",
+    });
+    if (error && error.code !== "23505") throw new Error(`class tap failed: ${error.code}`);
+    if (!error && action === "in") await resolveMissing(db, { schoolId: school.id, studentId: st.id as string, date, reason: "in_class", deviceId: device.id, userId: null });
+  }
 
   const [{ data: att }, photo] = await Promise.all([
     db.from("attendance").select("sign_in_at, sign_out_at").eq("holder_type", "student").eq("holder_id", st.id).eq("date", date).maybeSingle(),
     st.photo_url ? db.storage.from(PHOTO_BUCKET).createSignedUrl(st.photo_url as string, 120).then((r) => r.data?.signedUrl ?? null) : Promise.resolve(null),
   ]);
   return {
-    kind: "student", id: st.id as string, first: st.first_name as string, last: st.last_name as string, photo,
-    gate: att?.sign_out_at ? "out" : att?.sign_in_at ? "in" : "not_in", duplicate: error?.code === "23505",
+    kind: "student", id: st.id as string, first: st.first_name as string, initial: ((st.last_name as string) ?? "").trim().slice(0, 1).toUpperCase(), photo,
+    gate: att?.sign_out_at ? "out" : att?.sign_in_at ? "in" : "not_in", action, reason,
   };
+}
+
+// ------------------------------------------------------------------ the teacher's marks
+
+/**
+ * The teacher marks a child of the class tapping here: "with me" (in class), "sick bay", "excused" or "absent". The
+ * mark is credited to the teacher running the lesson. "With me", "sick bay" and "excused" also clear a missing-child
+ * alert ("absent" doesn't: a child in school but not in class is still missing).
+ */
+export async function markStudent(db: Db, device: Device, studentId: string, mark: TeacherMark): Promise<{ ok: true } | { ok: false; error: string }> {
+  const school = device.school;
+  const now = new Date();
+  const date = localDate(now, school.timezone);
+  const lesson = await openLesson(db, device, date);
+  const classId = expectedClass(device, lesson);
+  if (!classId) return { ok: false, error: "Start a lesson here first." };
+  const { data: st } = await db.from("students").select("id").eq("id", studentId).eq("school_id", school.id).eq("class_id", classId).eq("status", "active").maybeSingle();
+  if (!st) return { ok: false, error: "This child isn't in this class." };
+  const { error } = await db.from("class_taps").insert({
+    school_id: school.id, class_id: classId, student_id: studentId, device_id: device.id, lesson_id: lesson?.id ?? null,
+    date, tapped_at: now.toISOString(), client_id: newMarkId(), offline: false,
+    direction: markDirection(mark), reason: mark, source: "teacher", marked_by: lesson?.staff_id ?? null,
+  });
+  if (error) { console.error("teacher mark", error.code); return { ok: false, error: "Couldn't save that. Try again." }; }
+  if (mark !== "absent") await resolveMissing(db, { schoolId: school.id, studentId, date, reason: mark, deviceId: device.id, userId: null });
+  return { ok: true };
 }
 
 // ------------------------------------------------------------------ lessons from the reader
 
-export async function startReaderLesson(db: Db, device: Device, staffId: string, subjectId: string): Promise<{ ok: true; lesson: ReaderLesson } | { ok: false; error: string }> {
+export async function startReaderLesson(
+  db: Db, device: Device, staffId: string, subjectId: string, roomClassId?: string | null,
+): Promise<{ ok: true; lesson: ReaderLesson } | { ok: false; error: string }> {
   const school = device.school;
   const now = new Date();
   const date = localDate(now, school.timezone);
+  const classId = device.sharedRoom ? roomClassId ?? null : device.classId;
+  if (!classId) return { ok: false, error: "Choose the class." };
   const [{ data: cls }, { data: subject }, { data: staff }] = await Promise.all([
-    db.from("classes").select("id, name").eq("id", device.classId!).eq("school_id", school.id).maybeSingle(),
+    db.from("classes").select("id, name").eq("id", classId).eq("school_id", school.id).maybeSingle(),
     db.from("subjects").select("id, name").eq("id", subjectId).eq("school_id", school.id).maybeSingle(),
     db.from("staff").select("name").eq("id", staffId).eq("school_id", school.id).maybeSingle(),
   ]);
-  if (!cls || !subject || !staff) return { ok: false, error: "Choose a subject." };
-  // A teacher has one lesson at a time, and a class one teacher: close what's still open.
-  const { data: open } = await db.from("lessons").select("id, started_at").eq("status", "open").or(`staff_id.eq.${staffId},and(class_id.eq.${cls.id},date.eq.${date})`);
+  if (!cls) return { ok: false, error: "Choose the class." };
+  if (!subject || !staff) return { ok: false, error: "Choose a subject." };
+  // A teacher has one lesson at a time, a class one teacher, and a shared room one lesson: close what's still open.
+  const or = [`staff_id.eq.${staffId}`, `and(class_id.eq.${cls.id},date.eq.${date})`];
+  if (device.sharedRoom) or.push(`and(start_device_id.eq.${device.id},date.eq.${date})`);
+  const { data: open } = await db.from("lessons").select("id, started_at").eq("school_id", school.id).eq("status", "open").or(or.join(","));
   for (const l of open ?? []) await closeLesson(db, school.id, l.id as string, l.started_at as string, device.id, now);
   const { data: made, error } = await db.from("lessons").insert({
     school_id: school.id, staff_id: staffId, class_id: cls.id, subject_id: subject.id, class_name: cls.name, subject_name: subject.name,
@@ -187,7 +283,9 @@ async function closeLesson(db: Db, schoolId: string, lessonId: string, startedAt
 
 export async function endReaderLesson(db: Db, device: Device, staffId: string): Promise<boolean> {
   const date = localDate(new Date(), device.school.timezone);
-  const { data: open } = await db.from("lessons").select("id, staff_id, started_at").eq("class_id", device.classId!).eq("date", date).eq("status", "open");
+  let q = db.from("lessons").select("id, staff_id, started_at").eq("date", date).eq("status", "open");
+  q = device.sharedRoom ? q.eq("start_device_id", device.id) : q.eq("class_id", device.classId!);
+  const { data: open } = await q;
   const mine = (open ?? []).filter((l) => l.staff_id === staffId);
   for (const l of mine) await closeLesson(db, device.school.id, l.id as string, l.started_at as string, device.id, new Date());
   return mine.length > 0;
@@ -196,8 +294,8 @@ export async function endReaderLesson(db: Db, device: Device, staffId: string): 
 // ------------------------------------------------------------------ clearing a missing-child alert
 
 /**
- * Closes the child's open alert for the day (found in class, or a teacher marked "with me" / "sick bay"). Parents who
- * were already told get the all-clear. Returns whether an open alert was closed.
+ * Closes the child's open alert for the day (found in class, or a teacher marked "with me", "sick bay" or "excused").
+ * Parents who were already told get the all-clear. Returns whether an open alert was closed.
  */
 export async function resolveMissing(db: Db, o: { schoolId: string; studentId: string; date: string; reason: ClearReason | "in_class"; deviceId: string | null; userId: string | null; alertId?: string; note?: string | null }): Promise<boolean> {
   let q = db.from("missing_alerts").update({
@@ -206,7 +304,7 @@ export async function resolveMissing(db: Db, o: { schoolId: string; studentId: s
   }).eq("school_id", o.schoolId).eq("student_id", o.studentId).eq("status", "open");
   q = o.alertId ? q.eq("id", o.alertId) : q.eq("date", o.date);
   const { data, error } = await q.select("id, date, parent_told_at").maybeSingle();
-  if (error) { console.error("missing alert clear", error); return false; }
+  if (error) { console.error("missing alert clear", error.code); return false; }
   if (!data) return false;
   if (data.parent_told_at) {
     const [{ data: st }, { data: school }, { data: links }] = await Promise.all([
@@ -225,7 +323,7 @@ export async function resolveMissing(db: Db, o: { schoolId: string; studentId: s
     });
     if (rows.length) {
       const { error: e } = await db.from("sms_logs").upsert(rows, { onConflict: "dedupe_key", ignoreDuplicates: true });
-      if (e) console.error("missing all-clear", e);
+      if (e) console.error("missing all-clear", e.code);
     }
   }
   return true;

@@ -14,7 +14,7 @@ export const AUDIT_GROUPS: Record<string, { label: string; actions: Record<strin
       "guardian.link": "Added a guardian", "guardian.unlink": "Removed a guardian", "guardian.channel": "Changed how a guardian gets alerts",
       "photo.set": "Changed a photo", "photo.bulk_set": "Uploaded photos in bulk",
       "consent.record": "Recorded parental consent", "consent.withdraw": "Withdrew parental consent",
-      "excusal.add": "Excused an absence", "excusal.remove": "Removed an excusal", "attendance.no_card": "Signed a student in without their card",
+      "excusal.add": "Excused an absence", "class_tap.wrong_room": "A card was tapped at another class's reader", "excusal.remove": "Removed an excusal", "attendance.no_card": "Signed a student in without their card",
       "release.allow": "Allowed an early release", "release.sign_out": "Signed someone out early", "release.cancel": "Cancelled an early release",
       "retention.delete": "Deleted leavers' records (retention)",
     },

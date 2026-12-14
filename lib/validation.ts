@@ -112,7 +112,9 @@ export const deviceSchema = z.object({
   vendor_id: z.string().uuid().nullish(),
   /** Set to make the device a class reader for this class. */
   class_id: z.string().uuid().nullish(),
-}).refine((v) => !(v.vendor_id && v.class_id), { message: "A device is either a till or a class reader, not both." });
+  /** Set to make the device a class reader for a shared room (lab, library, hall); its name is the room. */
+  shared_room: z.boolean().optional().default(false),
+}).refine((v) => [v.vendor_id, v.class_id, v.shared_room || null].filter(Boolean).length <= 1, { message: "A device does one job: a till, a class reader or a shared-room reader." });
 
 export const holderTypeSchema = z.enum(["student", "staff"]);
 

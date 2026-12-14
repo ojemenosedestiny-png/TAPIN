@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { findByUid, groupClass, lessonRunning, missingClearText, type ReaderStudent } from "@/lib/class-reader";
+import { findByUid, groupClass, lessonRunning, missingClearText, shortName, tapAction, type ClassState, type ReaderStudent } from "@/lib/class-reader";
 import { signStaffTap, verifyStaffTap } from "@/lib/class-reader-server";
 
-const kid = (first: string, gate: ReaderStudent["gate"], tappedAt: string | null, uids: string[] = []): ReaderStudent =>
-  ({ id: first, first, last: "Obi", uids, gate, tappedAt, alertId: null });
+const tapIn = (at: string): ClassState => ({ direction: "in", reason: null, source: "tap", at });
+const kid = (first: string, gate: ReaderStudent["gate"], tappedAt: string | null, uids: string[] = [], state?: ClassState): ReaderStudent =>
+  ({ id: first, first, initial: "O", uids, gate, state: state ?? (tappedAt ? tapIn(tappedAt) : null), alertId: null });
 
 describe("groupClass", () => {
   const students = [
@@ -30,6 +31,45 @@ describe("groupClass", () => {
   });
 });
 
+describe("out of class and teacher marks", () => {
+  const L = "2026-12-18T09:00:00+01:00";
+  const students = [
+    kid("Ada", "in", null, [], { direction: "out", reason: "toilet", source: "tap", at: "2026-12-18T09:10:00+01:00" }),
+    kid("Bola", "in", null, [], { direction: "out", reason: "absent", source: "teacher", at: "2026-12-18T09:05:00+01:00" }),
+    kid("Chidi", "in", null, [], { direction: "in", reason: "with_me", source: "teacher", at: "2026-12-18T09:05:00+01:00" }),
+    kid("Dayo", "in", null, [], { direction: "out", reason: "toilet", source: "tap", at: "2026-12-18T08:50:00+01:00" }),
+  ];
+  it("splits out (tapped out), marked (by the teacher) and present", () => {
+    const g = groupClass(students, L);
+    expect(g.out.map((s) => s.first)).toEqual(["Ada"]);
+    expect(g.marked.map((s) => s.first)).toEqual(["Bola"]);
+    expect(g.present.map((s) => s.first)).toEqual(["Chidi"]);
+    expect(g.missing.map((s) => s.first)).toEqual(["Dayo"]); // out in the last lesson: not tapped into this one
+  });
+});
+
+describe("what a tap does", () => {
+  const t = (iso: string) => new Date(iso);
+  const last = (direction: "in" | "out", at: string, source: "tap" | "teacher" = "tap") => ({ direction, source, at });
+  it("first tap is in; within 60 seconds of a tap is the same tap", () => {
+    expect(tapAction(null, t("2026-12-18T09:00:00Z"), null)).toBe("in");
+    expect(tapAction(last("in", "2026-12-18T09:00:00Z"), t("2026-12-18T09:00:59Z"), null)).toBe("same");
+    expect(tapAction(last("out", "2026-12-18T09:00:00Z"), t("2026-12-18T09:00:30Z"), null)).toBe("same");
+  });
+  it("in already means leaving; out means back", () => {
+    expect(tapAction(last("in", "2026-12-18T09:00:00Z"), t("2026-12-18T09:01:01Z"), null)).toBe("choose_out");
+    expect(tapAction(last("out", "2026-12-18T09:00:00Z"), t("2026-12-18T09:05:00Z"), null)).toBe("in");
+  });
+  it("a tap from before this lesson started doesn't count; a teacher's mark isn't a card tap", () => {
+    expect(tapAction(last("in", "2026-12-18T08:30:00Z"), t("2026-12-18T09:10:00Z"), "2026-12-18T09:00:00Z")).toBe("in");
+    expect(tapAction(last("in", "2026-12-18T09:00:00Z", "teacher"), t("2026-12-18T09:00:20Z"), null)).toBe("choose_out");
+  });
+  it("names show the surname initial only", () => {
+    expect(shortName({ first: "Ada", initial: "O" })).toBe("Ada O.");
+    expect(shortName({ first: "Ada", initial: "" })).toBe("Ada");
+  });
+});
+
 describe("reader helpers", () => {
   it("finds a card offline, case-insensitive, exact only", () => {
     const s = [kid("Ada", "in", null, ["04A1B2C3D4E5F6"])];
@@ -40,6 +80,7 @@ describe("reader helpers", () => {
   it("words the all-clear", () => {
     expect(missingClearText("in_class", "Ada")).toBe("Ada is in class now.");
     expect(missingClearText("sick_bay", "Ada")).toContain("sick bay");
+    expect(missingClearText("excused", "Ada")).toContain("excused");
   });
 
   it("shows how long a lesson has run", () => {

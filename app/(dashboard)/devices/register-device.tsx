@@ -13,11 +13,12 @@ export function RegisterDevice({ vendors = [], classes = [] }: { vendors?: { id:
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
-  // "" a gate kiosk, "v:<id>" a till for that shop, "c:<id>" a class reader for that class.
+  // "" a gate kiosk, "v:<id>" a till for that shop, "c:<id>" a class reader for that class, "room" a shared-room reader.
   const [role, setRole] = useState("");
   const [kind, setKind] = useState<"gate" | "till" | "reader">("gate");
   const vendorId = role.startsWith("v:") ? role.slice(2) : "";
   const classId = role.startsWith("c:") ? role.slice(2) : "";
+  const sharedRoom = role === "room";
   const many = vendors.length > 0 || classes.length > 0;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -35,7 +36,7 @@ export function RegisterDevice({ vendors = [], classes = [] }: { vendors?: { id:
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, vendor_id: vendorId || null, class_id: classId || null }) });
+      const res = await fetch("/api/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, vendor_id: vendorId || null, class_id: classId || null, shared_room: sharedRoom }) });
       const json = await res.json();
       if (!res.ok) throw new Error(json.issues?.[0] ?? json.error ?? "Could not register the device.");
       setToken(json.token);
@@ -63,9 +64,10 @@ export function RegisterDevice({ vendors = [], classes = [] }: { vendors?: { id:
                 <option value="">Gate kiosk (attendance)</option>
                 {vendors.map((v) => <option key={v.id} value={`v:${v.id}`}>Till for {v.name}</option>)}
                 {classes.map((c) => <option key={c.id} value={`c:${c.id}`}>Class reader for {c.name}</option>)}
+                {classes.length > 0 && <option value="room">Class reader for a shared room (lab, library, hall)</option>}
               </SelectField>
             )}
-            <Field name="name" label="Device name" placeholder={vendorId ? "Tuck shop till" : classId ? `${classes.find((c) => c.id === classId)?.name ?? "Class"} reader` : "Main Gate"} value={name} onChange={(e) => setName(e.target.value)} error={error ?? undefined} required autoFocus />
+            <Field name="name" label={sharedRoom ? "Room name" : "Device name"} placeholder={vendorId ? "Tuck shop till" : classId ? `${classes.find((c) => c.id === classId)?.name ?? "Class"} reader` : sharedRoom ? "Science lab" : "Main Gate"} value={name} onChange={(e) => setName(e.target.value)} error={error ?? undefined} required autoFocus />
             <DialogFooter><Button type="submit" disabled={busy || name.trim().length < 2}>{busy ? "Registering…" : "Register"}</Button></DialogFooter>
           </form>
         ) : (

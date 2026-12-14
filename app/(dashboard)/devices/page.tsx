@@ -32,7 +32,7 @@ export default async function DevicesPage() {
   const readersOn = await schoolHas(createAdminClient(), user.schoolId, "class_mode");
   const { data: classes } = readersOn ? await supabase.from("classes").select("id, name").order("name") : { data: [] as { id: string; name: string }[] };
   const room = new Map((classes ?? []).map((c) => [c.id, c.name]));
-  const { data: devices } = await supabase.from("devices").select("id, name, last_seen, revoked_at, created_at, code_locked_until, vendor_id, class_id").order("revoked_at", { nullsFirst: true }).order("name");
+  const { data: devices } = await supabase.from("devices").select("id, name, last_seen, revoked_at, created_at, code_locked_until, vendor_id, class_id, shared_room").order("revoked_at", { nullsFirst: true }).order("name");
 
   return (
     <>
@@ -57,7 +57,7 @@ export default async function DevicesPage() {
                   <div className="flex items-center gap-3">
                     <span className="flex size-10 items-center justify-center rounded-full bg-brand-light text-brand"><Smartphone className="size-5" aria-hidden /></span>
                     <div>
-                      <p className="font-semibold text-ink">{d.name}{d.vendor_id && <span className="font-normal text-muted-foreground"> · Till for {shop.get(d.vendor_id) ?? "a shop"}</span>}{d.class_id && <span className="font-normal text-muted-foreground"> · Class reader for {room.get(d.class_id) ?? "a class"}</span>}</p>
+                      <p className="font-semibold text-ink">{d.name}{d.vendor_id && <span className="font-normal text-muted-foreground"> · Till for {shop.get(d.vendor_id) ?? "a shop"}</span>}{d.class_id && <span className="font-normal text-muted-foreground"> · Class reader for {room.get(d.class_id) ?? "a class"}</span>}{d.shared_room && <span className="font-normal text-muted-foreground"> · Shared-room reader</span>}</p>
                       <p className="text-xs text-muted-foreground">
                         {d.last_seen ? `Last seen ${new Date(d.last_seen).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" })}` : `Registered ${new Date(d.created_at).toLocaleDateString("en-NG", { dateStyle: "medium" })}`}
                       </p>

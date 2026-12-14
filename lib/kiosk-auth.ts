@@ -11,6 +11,8 @@ export type KioskDevice = {
   vendorId: string | null;
   /** Set for a class reader (a device paired to a class); null otherwise. */
   classId: string | null;
+  /** A class reader for a shared room (lab, library, hall): it takes the class with a lesson running there. */
+  sharedRoom: boolean;
   school: { id: string; name: string; logo_url: string | null; timezone: string; resumption_time: string; closing_time: string; handover_enabled?: boolean; staff_pin_required?: boolean; staff_photo?: boolean; staff_alerts?: boolean; staff_from?: string | null; staff_until?: string | null; kind?: string };
 };
 
@@ -24,7 +26,7 @@ function clientIp(req: NextRequest) {
  * Verifies "Authorization: Bearer <device token>". Only the SHA-256 hash is stored, and revoked
  * devices are refused immediately. Also marks the device as seen.
  * Each device does one job: a till (paired to a vendor) only uses the till's API ({ till: true }), a class reader (paired
- * to a class) only the reader's API ({ reader: true }), and a gate kiosk neither.
+ * to a class, or a shared room) only the reader's API ({ reader: true }), and a gate kiosk neither.
  */
 export async function authenticateKiosk(req: NextRequest, opts: { till?: boolean; reader?: boolean } = {}): Promise<KioskAuth> {
   const header = req.headers.get("authorization") ?? "";
@@ -38,7 +40,7 @@ export async function authenticateKiosk(req: NextRequest, opts: { till?: boolean
   const db = createAdminClient();
   const { data, error } = await db
     .from("devices")
-    .select("id, name, revoked_at, vendor_id, class_id, schools(id, name, logo_url, timezone, resumption_time, closing_time, handover_enabled, staff_pin_required, staff_photo, staff_alerts, staff_from, staff_until, kind)")
+    .select("id, name, revoked_at, vendor_id, class_id, shared_room, schools(id, name, logo_url, timezone, resumption_time, closing_time, handover_enabled, staff_pin_required, staff_photo, staff_alerts, staff_from, staff_until, kind)")
     .eq("token_hash", hashDeviceToken(token))
     .maybeSingle();
   if (error) return { ok: false, status: 503, error: "Server unavailable. Taps are being saved." };
@@ -47,7 +49,7 @@ export async function authenticateKiosk(req: NextRequest, opts: { till?: boolean
     return { ok: false, status: limit.ok ? 401 : 429, error: "This device token isn't valid." };
   }
   if (data.revoked_at) return { ok: false, status: 403, error: "This kiosk has been revoked. Ask the school admin." };
-  const role = data.vendor_id ? "till" : data.class_id ? "reader" : "gate";
+  const role = data.vendor_id ? "till" : data.class_id || data.shared_room ? "reader" : "gate";
   const wanted = opts.till ? "till" : opts.reader ? "reader" : "gate";
   if (role !== wanted) {
     const what = { till: "a tuck-shop till. Open the till screen instead.", reader: "a class reader. Open the class reader screen instead.", gate: "a gate kiosk." }[role];
@@ -60,5 +62,5 @@ export async function authenticateKiosk(req: NextRequest, opts: { till?: boolean
   // Fire-and-forget heartbeat.
   void db.from("devices").update({ last_seen: new Date().toISOString() }).eq("id", data.id).then(() => {});
 
-  return { ok: true, device: { id: data.id, name: data.name, vendorId: (data.vendor_id as string | null) ?? null, classId: (data.class_id as string | null) ?? null, school: data.schools as unknown as KioskDevice["school"] } };
+  return { ok: true, device: { id: data.id, name: data.name, vendorId: (data.vendor_id as string | null) ?? null, classId: (data.class_id as string | null) ?? null, sharedRoom: data.shared_room === true, school: data.schools as unknown as KioskDevice["school"] } };
 }
