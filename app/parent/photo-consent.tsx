@@ -26,7 +26,7 @@ export function PhotoConsent({ studentId, first, current }: { studentId: string;
       <p className="mt-1 text-xs text-muted-foreground">
         Teachers share a few photos a day. With your yes, you see {first} clearly in their photos; every other child is blurred, and other
         families see {first} blurred. Without it, {first} is blurred in every photo, including yours. Photos are deleted after a few weeks (never more than 90 days), and you
-        can change your mind at any time. We never use face recognition.
+        can change your mind at any time. We never use face recognition. <a href="/privacy" className="underline">Privacy notice</a>
       </p>
       <div role="radiogroup" aria-labelledby={`pc-${studentId}`} className="mt-3 grid grid-cols-2 gap-2 sm:max-w-sm">
         {(["yes", "no"] as const).map((a) => (

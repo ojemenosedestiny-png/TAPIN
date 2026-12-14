@@ -106,6 +106,7 @@ export async function createMoment(db: Db, o: { user: { id: string; schoolId: st
     width: img.width, height: img.height, original_path: path,
   });
   if (error) {
+    console.error("moment insert", error.code);
     await db.storage.from(MOMENTS_BUCKET).remove([path]);
     return { ok: false, error: "Couldn't save the Moment. Please try again." };
   }
@@ -244,4 +245,44 @@ export async function viewCopy(db: Db, o: { momentId: string; studentId: string;
   const { data: file } = await db.storage.from(MOMENTS_BUCKET).download(tag.copy_path as string);
   if (!file) return null;
   return watermark(Buffer.from(await file.arrayBuffer()), watermarkText(g.name as string, o.now ?? new Date(), m.schools?.timezone ?? "Africa/Lagos"));
+}
+
+// ------------------------------------------------------------------ scheduled deletions
+
+/**
+ * Run by the send job. Deletes, for every school:
+ *  - unblurred originals 24 hours after the photo was taken (and drafts never shared by then, entirely);
+ *  - Moments whose time is up (files and rows), except ones hidden by a report and waiting for the school;
+ *  - copies of any child who no longer has photo consent (normally already gone when the parent said no).
+ * Returns what was removed. Logs counts only.
+ */
+export async function cleanupMoments(db: Db, now = new Date(), onlySchool: string | null = null): Promise<{ originals: number; drafts: number; expired: number; withdrawn: number }> {
+  const out = { originals: 0, drafts: 0, expired: 0, withdrawn: 0 };
+  const dayAgo = new Date(now.getTime() - 24 * 60 * 60_000).toISOString();
+
+  let q1 = db.from("moments").select("id, school_id, status, original_path").not("original_path", "is", null).lt("created_at", dayAgo).limit(200);
+  if (onlySchool) q1 = q1.eq("school_id", onlySchool);
+  const { data: old } = await q1;
+  for (const m of old ?? []) {
+    if (m.status === "draft") { if (await deleteMoment(db, m.school_id as string, m.id as string)) out.drafts++; continue; }
+    const { error } = await db.storage.from(MOMENTS_BUCKET).remove([m.original_path as string]);
+    if (error) continue;
+    await db.from("moments").update({ original_path: null, original_deleted_at: now.toISOString() }).eq("id", m.id);
+    out.originals++;
+  }
+
+  let q2 = db.from("moments").select("id, school_id").eq("status", "shared").lt("expires_at", now.toISOString()).limit(200);
+  if (onlySchool) q2 = q2.eq("school_id", onlySchool);
+  const { data: expired } = await q2;
+  for (const m of expired ?? []) if (await deleteMoment(db, m.school_id as string, m.id as string)) out.expired++;
+
+  let q3 = db.from("moment_tags").select("student_id").not("copy_path", "is", null).limit(2000);
+  if (onlySchool) q3 = q3.eq("school_id", onlySchool);
+  const { data: tagged } = await q3;
+  for (const sid of new Set((tagged ?? []).map((t) => t.student_id as string))) {
+    const { data: ok } = await db.rpc("media_consent_ok", { p_student: sid });
+    if (ok === false) out.withdrawn += await removeChildCopies(db, sid);
+  }
+  if (out.originals + out.drafts + out.expired + out.withdrawn) console.info("moments cleanup", out);
+  return out;
 }
