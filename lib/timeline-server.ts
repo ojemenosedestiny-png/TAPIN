@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { schoolHas } from "@/lib/plans";
 import { hhmm, localDate } from "@/lib/time";
 import { buildDay, type DayInput, type TimelineItem } from "@/lib/timeline";
+import { signView } from "@/lib/moments";
 
 type Db = SupabaseClient;
 
@@ -14,7 +15,7 @@ export async function timelineOn(db: Db, schoolId: string): Promise<boolean> {
  * One child's timeline for each day from `from` to `to` (school-local dates), newest first. Server only: call it
  * only for a child the caller is allowed to see (the parent portal proves that with parent_children first).
  */
-export async function loadTimelines(db: Db, studentId: string, from: string, to: string, now = new Date()): Promise<{ date: string; items: TimelineItem[] }[]> {
+export async function loadTimelines(db: Db, studentId: string, from: string, to: string, now = new Date(), viewer: { guardianId: string } | null = null): Promise<{ date: string; items: TimelineItem[] }[]> {
   const { data: st } = await db.from("students").select("id, school_id, class_id, transport, schools(timezone, resumption_time)").eq("id", studentId).maybeSingle();
   if (!st) return [];
   const school = st.schools as unknown as { timezone: string; resumption_time: string };
@@ -32,6 +33,16 @@ export async function loadTimelines(db: Db, studentId: string, from: string, to:
     db.from("sick_bay_visits").select("date, came_at, left_at, outcome, note").eq("student_id", studentId).gte("date", from).lte("date", to),
     walletOn ? db.from("sales").select("id, sale_date, sold_at, total_kobo, vendors(name), sale_items(name, qty)").eq("student_id", studentId).eq("status", "approved").gte("sale_date", from).lte("sale_date", to) : Promise.resolve({ data: [] }),
   ]);
+  // Moments: only for a parent viewer, and only their own child's copies.
+  const momentsBy = new Map<string, { at: string; caption: string | null; image: string; momentId: string }[]>();
+  if (viewer && (await schoolHas(db, schoolId, "moments"))) {
+    const { data: tags } = await db.from("moment_tags").select("moment_id, copy_path, moments(date, status, shared_at, caption)").eq("student_id", studentId).not("copy_path", "is", null);
+    for (const t of tags ?? []) {
+      const m = t.moments as unknown as { date: string; status: string; shared_at: string | null; caption: string | null } | null;
+      if (!m || m.status !== "shared" || !m.shared_at || m.date < from || m.date > to) continue;
+      momentsBy.set(m.date, [...(momentsBy.get(m.date) ?? []), { at: m.shared_at, caption: m.caption, image: signView(t.moment_id as string, studentId, viewer.guardianId, now.getTime()), momentId: t.moment_id as string }]);
+    }
+  }
   const lessonIds = (lessons ?? []).map((l) => l.id as string);
   const [{ data: notes }, { data: used }] = await Promise.all([
     lessonIds.length ? db.from("lesson_notes").select("lesson_id, body").in("lesson_id", lessonIds) : Promise.resolve({ data: [] }),
@@ -67,6 +78,7 @@ export async function loadTimelines(db: Db, studentId: string, from: string, to:
       sickBay: (bayBy.get(date) ?? []).map((v) => ({ cameAt: v.came_at as string, leftAt: (v.left_at as string | null) ?? null, outcome: (v.outcome as string | null) ?? null, note: (v.note as string | null) ?? null })),
       purchases: (salesBy.get(date) ?? []).map((s) => ({ at: s.sold_at as string, totalKobo: Number(s.total_kobo), items: ((s.sale_items as unknown as { name: string; qty: number }[]) ?? []), vendor: (s.vendors as unknown as { name: string } | null)?.name ?? "" })),
       lunchEnd: walletOn && settings?.lunch_end_time ? hhmm(settings.lunch_end_time as string) : null,
+      moments: momentsBy.get(date) ?? [],
     };
     return { date, items: buildDay(input) };
   });

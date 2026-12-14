@@ -20,6 +20,8 @@ export type DayInput = {
   notes: Map<string, string>;
   sickBay: { cameAt: string; leftAt: string | null; outcome: string | null; note: string | null }[];
   purchases: { at: string; totalKobo: number; items: { name: string; qty: number }[]; vendor: string }[];
+  /** Moments with this child (their own copy, through a 5-minute link). */
+  moments?: { at: string; caption: string | null; image: string; momentId: string }[];
   /** Set when the school has the wallet on and a lunch end time: shows "No purchase at lunch". */
   lunchEnd: string | null;
   now: Date;
@@ -27,11 +29,14 @@ export type DayInput = {
 
 export type TimelineItem = {
   at: string;
-  kind: "arrived" | "lesson" | "purchase" | "no_lunch" | "sick_bay" | "left" | "absent";
+  kind: "arrived" | "lesson" | "purchase" | "no_lunch" | "sick_bay" | "left" | "absent" | "moment";
   title: string;
   /** Extra lines (tap-outs, the teacher's note, the nurse's note). */
   lines: string[];
   tone: "ok" | "warn" | "info";
+  /** A Moment's picture (the parent's own child's copy) and id, for reporting it. */
+  image?: string;
+  momentId?: string;
 };
 
 const fmt = (iso: string, tz: string) => new Intl.DateTimeFormat("en-NG", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: tz }).format(new Date(iso)).toUpperCase();
@@ -48,9 +53,11 @@ export function buildDay(d: DayInput): TimelineItem[] {
   const t = (iso: string) => fmt(iso, d.tz);
   const items: TimelineItem[] = [];
   const a = d.attendance;
+  const moments = (d.moments ?? []).map((m): TimelineItem => ({ at: m.at, kind: "moment", title: m.caption ? `Moment: ${m.caption}` : "A Moment", lines: [], tone: "ok", image: m.image, momentId: m.momentId }));
   if (!a?.sign_in_at) {
     if (d.excusedReason) items.push({ at: `${d.date}T07:00:00Z`, kind: "absent", title: `Not in school: ${d.excusedReason}`, lines: [], tone: "info" });
-    return items;
+    // A Moment still shows on a day without a gate tap (a forgotten card).
+    return [...items, ...moments].sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
   }
   items.push({ at: a.sign_in_at, kind: "arrived", title: `Arrived ${t(a.sign_in_at)}${a.late ? " (late)" : ""}`, lines: [], tone: a.late ? "warn" : "ok" });
 
@@ -92,6 +99,7 @@ export function buildDay(d: DayInput): TimelineItem[] {
     const out = v.leftAt ? `–${t(v.leftAt)}${v.outcome === "back_to_class" ? ", back to class" : v.outcome === "home" ? ", went home" : ""}` : ", still there";
     items.push({ at: v.cameAt, kind: "sick_bay", title: `Sick bay ${t(v.cameAt)}${out}`, lines: v.note ? [`Nurse's note: ${v.note}`] : [], tone: "info" });
   }
+  items.push(...moments);
   if (a.sign_out_at) {
     const how = d.transport === "bus" ? "Left on the bus" : a.picked_up_by ? `Picked up by ${a.picked_up_by}` : "Left";
     items.push({ at: a.sign_out_at, kind: "left", title: `${how} ${t(a.sign_out_at)}`, lines: [], tone: "ok" });
@@ -104,6 +112,7 @@ export function daySummary(first: string, items: TimelineItem[]): string {
   if (!items.length) return `${first} hasn't tapped in at school today.`;
   const parts = items.map((i) => {
     if (i.kind === "lesson") return i.title.replace(/ with [^,]+,/, ",");
+    if (i.kind === "moment") return "a new Moment";
     return i.title.charAt(0).toLowerCase() + i.title.slice(1);
   });
   const still = items.some((i) => i.kind === "left") ? "" : "; still in school";

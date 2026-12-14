@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ChannelChoice } from "./channel-choice";
 import { ClassUpdateChoice } from "./class-update-choice";
 import { DayTimeline } from "@/components/parent/day-timeline";
+import { PhotoConsent } from "./photo-consent";
 import { loadTimelines, timelineRange } from "@/lib/timeline-server";
 import { classUpdateModes } from "@/lib/class-updates-server";
 import { AssistantCard } from "@/components/parent/assistant-card";
@@ -85,12 +86,14 @@ async function Portal() {
   const guardianIds = [...new Set(children.map((c) => c.guardian_id))];
   const wallets = await walletData(unique.map((c) => ({ id: c.student_id, first: c.first_name })), guardianIds);
   const updates = await classUpdatesFor(unique.map((c) => c.student_id), guardianIds);
+  const consents = await photoConsentsFor(unique.map((c) => c.student_id), guardianIds);
   // The day timeline for children whose school has class updates (the same switch).
-  const timelines = new Map(await Promise.all([...updates.keys()].map(async (id) => {
+  const timelines = new Map(await Promise.all([...new Set([...updates.keys(), ...consents.keys()])].map(async (id) => {
     const db = createAdminClient();
     const { data: st } = await db.from("students").select("school_id, schools(timezone)").eq("id", id).single();
     const range = await timelineRange(db, st!.school_id as string, (st!.schools as unknown as { timezone: string }).timezone);
-    return [id, await loadTimelines(db, id, range.from, range.today)] as const;
+    const viewer = unique.find((c) => c.student_id === id)?.guardian_id;
+    return [id, await loadTimelines(db, id, range.from, range.today, new Date(), viewer ? { guardianId: viewer } : null)] as const;
   })));
   const bank = wallets.size ? (await createAdminClient().from("bank_accounts").select("bank_name, account_last4, account_name")
     .in("guardian_id", guardianIds).eq("status", "active").limit(1).maybeSingle()).data : null;
@@ -154,6 +157,7 @@ async function Portal() {
                 </li>
               ))}
             </ul>
+            {consents.has(child.student_id) && <PhotoConsent studentId={child.student_id} first={child.first_name} current={consents.get(child.student_id)!} />}
             {updates.has(child.student_id) && <ClassUpdateChoice studentId={child.student_id} first={child.first_name} current={updates.get(child.student_id)!} />}
             {wallets.get(child.student_id) && <WalletCard w={wallets.get(child.student_id)!} />}
           </section>
@@ -183,6 +187,17 @@ async function Portal() {
       )}
     </div>
   );
+}
+
+/** Photo consent for each child whose school has Moments: this parent's own answer (null: not answered). */
+async function photoConsentsFor(studentIds: string[], guardianIds: string[]) {
+  const db = createAdminClient();
+  const { data: rows } = await db.from("students").select("id, school_id").in("id", studentIds);
+  const on = new Set<string>();
+  for (const sc of new Set((rows ?? []).map((r) => r.school_id as string))) if (await schoolHas(db, sc, "moments")) on.add(sc);
+  const { data: answers } = await db.from("media_consents").select("student_id, answer").in("guardian_id", guardianIds).in("student_id", studentIds);
+  const mine = new Map((answers ?? []).map((a) => [a.student_id as string, a.answer as "yes" | "no"]));
+  return new Map((rows ?? []).filter((r) => on.has(r.school_id as string)).map((r) => [r.id as string, mine.get(r.id as string) ?? null] as const));
 }
 
 /** Lesson-update choices for each child whose school sends class updates (children proven by parent_children). */

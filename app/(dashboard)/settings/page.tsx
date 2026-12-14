@@ -22,6 +22,8 @@ import { monthLabel, naira } from "@/lib/billing";
 import Link from "next/link";
 import { removeHoliday } from "./school-actions";
 import { SafetyPeopleForm } from "./safety-form";
+import { MomentsSettingsForm } from "./moments-settings";
+import { momentsSettings } from "@/lib/moments-server";
 import { safetyPeople } from "@/lib/safety-server";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -65,6 +67,7 @@ export default async function SettingsPage() {
       involvedTemplate: (s?.incident_involved_template as string | undefined) ?? "We'd like to talk with you about something that happened at school today involving {first_name}. Please contact the school office, or reply CALL and we'll ring you.",
     };
   })() : null;
+  const moments = user.role === "school_admin" && (await schoolHas(createAdminClient(), user.schoolId, "moments")) ? await momentsSettings(createAdminClient(), user.schoolId) : null;
   const withPin = new Set(((pins ?? []) as { staff_id: string }[]).map((p) => p.staff_id));
   const staffWithoutPin = (staffList ?? []).filter((s) => !withPin.has(s.id)).length;
   const plan = ((mySub ?? []) as { plan_name: string; renews_on: string; status: string }[])[0] ?? null;
@@ -164,6 +167,17 @@ export default async function SettingsPage() {
               choose, and train them before switching it on.
             </p>
             <SafetyPeopleForm values={{ ...safety, principal: safety.principal ? { userId: safety.principal.userId, phone: safety.principal.phone } : null, leads: safety.leads.map((l) => ({ userId: l.userId, phone: l.phone })) }} />
+          </section>
+        )}
+
+        {!org && moments && (
+          <section className="surface rounded-xl p-6 shadow-sm xl:col-span-2" aria-labelledby="moments">
+            <h2 id="moments" className="text-lg font-semibold text-ink">Moments</h2>
+            <p className="mb-4 mt-1 text-sm text-muted-foreground">
+              Photos teachers share with families. Each family sees only their own child clearly, and only with a parent&apos;s yes in the portal.
+              Toilets, changing rooms and the sick bay are never allowed. The unblurred original is deleted after 24 hours.
+            </p>
+            <MomentsSettingsForm values={moments} />
           </section>
         )}
 

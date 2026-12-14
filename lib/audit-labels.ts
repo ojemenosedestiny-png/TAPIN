@@ -14,7 +14,7 @@ export const AUDIT_GROUPS: Record<string, { label: string; actions: Record<strin
       "guardian.link": "Added a guardian", "guardian.unlink": "Removed a guardian", "guardian.channel": "Changed how a guardian gets alerts",
       "photo.set": "Changed a photo", "photo.bulk_set": "Uploaded photos in bulk",
       "consent.record": "Recorded parental consent", "consent.withdraw": "Withdrew parental consent",
-      "excusal.add": "Excused an absence", "class_tap.wrong_room": "A card was tapped at another class's reader", "sick_bay.add": "Added a child to the sick bay", "sick_bay.close": "Ended a sick bay visit", "sick_bay.note": "Wrote a sick bay note", "safety.people": "Changed the safety leads", "excusal.remove": "Removed an excusal", "attendance.no_card": "Signed a student in without their card",
+      "excusal.add": "Excused an absence", "class_tap.wrong_room": "A card was tapped at another class's reader", "sick_bay.add": "Added a child to the sick bay", "sick_bay.close": "Ended a sick bay visit", "sick_bay.note": "Wrote a sick bay note", "safety.people": "Changed the safety leads", "moments.settings": "Changed the Moments settings", "moment.take": "Took a Moment", "moment.share": "Shared a Moment", "moment.delete": "Deleted a Moment", "moment.report_restore": "Showed a reported Moment again", "moment.report_delete": "Deleted a reported Moment", "excusal.remove": "Removed an excusal", "attendance.no_card": "Signed a student in without their card",
       "release.allow": "Allowed an early release", "release.sign_out": "Signed someone out early", "release.cancel": "Cancelled an early release",
       "retention.delete": "Deleted leavers' records (retention)",
     },
