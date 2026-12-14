@@ -23,6 +23,8 @@ import { PARENT_VOICE, NOTE_HELP, typedNote } from "@/lib/teacher-notes";
 import { handleTeacherNote, type NoteAi } from "@/lib/teacher-notes-server";
 import { classUpdatePreference, classUpdateReply } from "@/lib/class-updates";
 import { setClassUpdates } from "@/lib/class-updates-server";
+import { loadTimelines, timelineOn } from "@/lib/timeline-server";
+import { daySummary } from "@/lib/timeline";
 import { chaseExcusalReason, chaseNeedsNote, chaseReason, chaseReplyText, wrapupPreference, wrapupPreferenceReply, type ChaseReason, type WrapupPreference } from "@/lib/absence-chase";
 
 type Db = SupabaseClient;
@@ -517,6 +519,19 @@ ${NOTE_HELP}` : staffMenuText(staff[0]!.first), command: "staff_menu", schoolId,
       const pairs = (links ?? []).map((l) => ({ guardianId: l.guardian_id as string, studentId: l.student_id as string, schoolId: cuKids.find((k) => k.id === l.student_id)!.schoolId }));
       const ok = await setClassUpdates(db, pairs, cuMode, "whatsapp");
       return done(ok ? classUpdateReply(cuMode, [...new Set(cuKids.map((k) => k.first))]) : "Sorry, I couldn't change that just now. Please try again in a minute.", "wrapup");
+    }
+  }
+  // "TODAY": each child's day so far, where the school has the day timeline (class updates).
+  if (/^\s*today\s*[.!?]?\s*$/i.test(text)) {
+    const tlKids = [];
+    for (const k of mine) if (await timelineOn(db, k.schoolId)) tlKids.push(k);
+    if (tlKids.length) {
+      const lines = await Promise.all(tlKids.map(async (k) => {
+        const date = dateIn(now, k.tz);
+        const [day] = await loadTimelines(db, k.id, date, date, now);
+        return daySummary(k.first, day?.items ?? []);
+      }));
+      return done(lines.join("\n\n"), "attendance");
     }
   }
   // A reply to this morning's absence check: "1", "2 running late", "Ada is sick".

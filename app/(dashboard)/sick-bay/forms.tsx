@@ -26,7 +26,7 @@ export function VisitCard({ visit }: { visit: OpenVisit }) {
         <div className="space-y-1.5">
           <Label htmlFor={`note-${visit.id}`}>Note (optional)</Label>
           <textarea id={`note-${visit.id}`} name="note" rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Headache, rested 20 minutes" className={area} />
-          <p className="text-xs text-muted-foreground">Seen by the school only. Parents get the school&apos;s message, not this note.</p>
+          <p className="text-xs text-muted-foreground">Where the school shares the day timeline, parents see this note in their child&apos;s day. Keep it short and kind.</p>
         </div>
         <FormError state={state} />
         <div className="flex flex-wrap gap-2">

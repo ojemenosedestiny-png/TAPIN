@@ -232,7 +232,19 @@ export function AlertSettingsForm({ settings, schoolName, features, today }: { s
           <p className="text-sm text-muted-foreground">
             Parents choose in their portal or by WhatsApp reply: off (the default), first lesson only, every lesson, or only if something is unusual. &quot;Every lesson&quot; is grouped so each parent gets at most one message per child in the time below. You can use {"{first_name}"}, {"{lesson}"}, {"{time}"}, {"{reason}"} and {"{school}"}.
           </p>
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:max-w-xs">
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="lesson_notes">Teacher&apos;s lesson note</Label>
+              <select id="lesson_notes" name="lesson_notes" defaultValue={settings.lesson_notes ?? "optional"} className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm">
+                <option value="optional">Optional</option>
+                <option value="required">Required</option>
+                <option value="off">Off</option>
+              </select>
+              <p className="text-xs text-muted-foreground">Asked on the class reader when a lesson ends</p>
+            </div>
+            <Field name="timeline_days" label="Days of timeline parents see" type="number" min={1} max={60} inputMode="numeric" defaultValue={settings.timeline_days ?? 14} error={e.timeline_days} />
+            <Field name="lunch_end_time" label="Lunch ends at (optional)" type="time" defaultValue={settings.lunch_end_time?.slice(0, 5) ?? ""} error={e.lunch_end_time}
+              hint={'Shows "No purchase at lunch" with the wallet on'} />
             <Field name="class_update_every_minutes" label="Every lesson: at most one message every (minutes)" type="number" min={30} max={240} inputMode="numeric" defaultValue={settings.class_update_every_minutes ?? 60} error={e.class_update_every_minutes} />
           </div>
           <div className="mt-4 space-y-4">

@@ -123,6 +123,7 @@ function Reader({ token }: { token: string }) {
   const [choosing, setChoosing] = useState<Choosing | null>(null);
   const [staff, setStaff] = useState<Staff | null>(null);
   const [staffClass, setStaffClass] = useState<string | null>(null);
+  const [lessonNote, setLessonNote] = useState("");
   const [staffError, setStaffError] = useState<string | null>(null);
   const [queued, setQueued] = useState(() => load<QueuedTap[]>(QUEUE_KEY, []).length);
   const [scanning, setScanning] = useState(false);
@@ -284,6 +285,7 @@ function Reader({ token }: { token: string }) {
         play("signIn");
         setStaffError(null);
         setStaffClass(null);
+        setLessonNote("");
         setStaff(r);
         return;
       case "other_class":
@@ -328,7 +330,7 @@ function Reader({ token }: { token: string }) {
     if (nfcSupported()) setScanning(true);
   };
 
-  const lessonAction = async (body: { action: "start"; subject_id: string; class_id?: string | null } | { action: "end" }) => {
+  const lessonAction = async (body: { action: "start"; subject_id: string; class_id?: string | null } | { action: "end"; note?: string | null }) => {
     if (!staff) return;
     try {
       const res = await api("/api/reader/lesson", token, { method: "POST", body: JSON.stringify({ ...body, token: staff.token }) });
@@ -380,8 +382,23 @@ function Reader({ token }: { token: string }) {
           {staff.lesson && staff.mine ? (
             <>
               <p className="mt-4 text-ink">{staff.lesson.subject} has been running for {lessonRunning(staff.lesson.startedAt, clock)}.</p>
+              {(data.lessonNotes ?? "off") !== "off" && (
+                <div className="mt-5">
+                  <label htmlFor="lesson-note" className="block font-medium text-ink">Add a note for parents?{data.lessonNotes === "optional" && <span className="font-normal text-muted-foreground"> (optional)</span>}</label>
+                  <textarea id="lesson-note" rows={2} maxLength={200} value={lessonNote} onChange={(e) => setLessonNote(e.target.value)}
+                    placeholder="Today we did fractions: 1/2 + 1/4"
+                    className="mt-2 w-full rounded-lg border border-input px-3 py-2 text-base outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" />
+                  <p className="mt-1 text-sm text-muted-foreground">One line for the whole class. Parents see it in their child&apos;s day. Please don&apos;t name children.</p>
+                </div>
+              )}
               <div className="mt-6 flex flex-wrap gap-3">
-                <button type="button" onClick={() => void lessonAction({ action: "end" })} className="h-12 rounded-lg bg-brand px-6 font-semibold text-white">End lesson</button>
+                <button type="button" disabled={data.lessonNotes === "required" && lessonNote.trim().length < 2}
+                  onClick={() => void lessonAction({ action: "end", note: lessonNote.trim() || null })} className="h-12 rounded-lg bg-brand px-6 font-semibold text-white disabled:opacity-50">
+                  {lessonNote.trim() ? "Save note and end lesson" : "End lesson"}
+                </button>
+                {data.lessonNotes === "optional" && lessonNote.trim() && (
+                  <button type="button" onClick={() => void lessonAction({ action: "end" })} className="h-12 rounded-lg border border-border px-6 font-medium text-ink">Skip the note</button>
+                )}
                 <button type="button" onClick={() => setStaff(null)} className="h-12 rounded-lg border border-border px-6 font-medium text-ink">Cancel</button>
               </div>
             </>

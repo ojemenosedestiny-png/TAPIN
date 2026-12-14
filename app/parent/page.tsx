@@ -14,6 +14,8 @@ import { AttendancePill } from "@/components/dashboard/status-pill";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChannelChoice } from "./channel-choice";
 import { ClassUpdateChoice } from "./class-update-choice";
+import { DayTimeline } from "@/components/parent/day-timeline";
+import { loadTimelines, timelineRange } from "@/lib/timeline-server";
 import { classUpdateModes } from "@/lib/class-updates-server";
 import { AssistantCard } from "@/components/parent/assistant-card";
 import { loadAssistantNumber } from "@/lib/assistant-number";
@@ -83,6 +85,13 @@ async function Portal() {
   const guardianIds = [...new Set(children.map((c) => c.guardian_id))];
   const wallets = await walletData(unique.map((c) => ({ id: c.student_id, first: c.first_name })), guardianIds);
   const updates = await classUpdatesFor(unique.map((c) => c.student_id), guardianIds);
+  // The day timeline for children whose school has class updates (the same switch).
+  const timelines = new Map(await Promise.all([...updates.keys()].map(async (id) => {
+    const db = createAdminClient();
+    const { data: st } = await db.from("students").select("school_id, schools(timezone)").eq("id", id).single();
+    const range = await timelineRange(db, st!.school_id as string, (st!.schools as unknown as { timezone: string }).timezone);
+    return [id, await loadTimelines(db, id, range.from, range.today)] as const;
+  })));
   const bank = wallets.size ? (await createAdminClient().from("bank_accounts").select("bank_name, account_last4, account_name")
     .in("guardian_id", guardianIds).eq("status", "active").limit(1).maybeSingle()).data : null;
 
@@ -107,6 +116,7 @@ async function Portal() {
               </div>
             </div>
 
+            {timelines.has(child.student_id) && <DayTimeline days={timelines.get(child.student_id)!} first={child.first_name} />}
             <div className="mt-5 rounded-xl bg-muted/50 p-4">
               <p className="text-sm text-muted-foreground">Today</p>
               <div className="mt-1 flex flex-wrap items-center gap-3">

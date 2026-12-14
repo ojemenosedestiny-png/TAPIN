@@ -67,6 +67,9 @@ export type AlertSettings = {
   class_first_template: string;
   class_missed_template: string;
   class_out_template: string;
+  lesson_notes: "off" | "optional" | "required";
+  timeline_days: number;
+  lunch_end_time: string | null;
 };
 
 /** Same rules as the SQL render_template(): unknown {fields} are left as typed. */

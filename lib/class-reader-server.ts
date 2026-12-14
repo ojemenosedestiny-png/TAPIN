@@ -6,6 +6,7 @@ import { PHOTO_BUCKET, signPhotos } from "@/lib/photos";
 import { lessonFlags, minutesBetween } from "@/lib/lessons";
 import { tillCardUid } from "@/lib/pos-server";
 import { writeAudit } from "@/lib/audit";
+import { schoolHas } from "@/lib/plans";
 import {
   markDirection, missingClearText, tapAction,
   type ClassState, type ClearReason, type OutReason, type ReaderLesson, type ReaderStudent, type TeacherMark,
@@ -78,6 +79,8 @@ export type ReaderBoot = {
   students: ReaderStudent[];
   /** Minutes a child may be out for each reason before the teacher is alerted on this screen. */
   limits: OutLimits;
+  /** Whether the teacher is asked for a note for parents when ending a lesson. */
+  lessonNotes: "off" | "optional" | "required";
   /** Short-lived photo links by student id, only when asked for (never kept on the device). */
   photos?: Record<string, string>;
   now: string;
@@ -88,7 +91,7 @@ export async function readerBoot(db: Db, device: Device & { name: string }, opts
   const date = localDate(new Date(), school.timezone);
   const lesson = await openLesson(db, device, date);
   const classId = expectedClass(device, lesson);
-  const base = { school: { name: school.name, logo_url: school.logo_url }, device: { name: device.name }, room: device.sharedRoom ? device.name : null, limits: DEFAULT_OUT_LIMITS, now: new Date().toISOString() };
+  const base = { school: { name: school.name, logo_url: school.logo_url }, device: { name: device.name }, room: device.sharedRoom ? device.name : null, limits: DEFAULT_OUT_LIMITS, lessonNotes: await lessonNotesMode(db, school.id), now: new Date().toISOString() };
   if (!classId) return device.sharedRoom ? { ...base, class: null, lesson: null, students: [] } : null;
   const { data: cls } = await db.from("classes").select("id, name").eq("id", classId).eq("school_id", school.id).maybeSingle();
   if (!cls) return device.sharedRoom ? { ...base, class: null, lesson: null, students: [] } : null;
@@ -303,13 +306,29 @@ async function closeLesson(db: Db, schoolId: string, lessonId: string, startedAt
   await db.from("lessons").update({ ended_at: now.toISOString(), status: "closed", flags, end_device_id: deviceId }).eq("id", lessonId).eq("status", "open");
 }
 
-export async function endReaderLesson(db: Db, device: Device, staffId: string): Promise<boolean> {
+/** Lesson notes for parents: off unless the school has class updates; then its setting (optional by default). */
+export async function lessonNotesMode(db: Db, schoolId: string): Promise<"off" | "optional" | "required"> {
+  if (!(await schoolHas(db, schoolId, "class_updates"))) return "off";
+  const { data } = await db.from("alert_settings").select("lesson_notes").eq("school_id", schoolId).maybeSingle();
+  const m = data?.lesson_notes as string | undefined;
+  return m === "off" || m === "required" ? m : "optional";
+}
+
+/** Ends this teacher's lesson here, with their note for parents (one short line for the whole class) when given. */
+export async function endReaderLesson(db: Db, device: Device, staffId: string, note: string | null = null): Promise<boolean> {
   const date = localDate(new Date(), device.school.timezone);
   let q = db.from("lessons").select("id, staff_id, started_at").eq("date", date).eq("status", "open");
   q = device.sharedRoom ? q.eq("start_device_id", device.id) : q.eq("class_id", device.classId!);
   const { data: open } = await q;
   const mine = (open ?? []).filter((l) => l.staff_id === staffId);
   for (const l of mine) await closeLesson(db, device.school.id, l.id as string, l.started_at as string, device.id, new Date());
+  const body = note?.replace(/\s+/g, " ").trim().slice(0, 200) ?? "";
+  if (mine.length && body.length >= 2 && (await lessonNotesMode(db, device.school.id)) !== "off") {
+    const l = mine[0]!;
+    const { data: lesson } = await db.from("lessons").select("class_id").eq("id", l.id).maybeSingle();
+    const { error } = await db.from("lesson_notes").upsert({ lesson_id: l.id, school_id: device.school.id, class_id: lesson?.class_id ?? null, staff_id: staffId, date, body }, { onConflict: "lesson_id" });
+    if (error) console.error("lesson note", error.code);
+  }
   return mine.length > 0;
 }
 

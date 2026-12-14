@@ -187,6 +187,9 @@ export const classUpdateSettingsSchema = z.object({
   class_first_template: classTemplate,
   class_missed_template: classTemplate,
   class_out_template: classTemplate,
+  lesson_notes: z.enum(["off", "optional", "required"]),
+  timeline_days: z.coerce.number().int().min(1, "At least 1 day.").max(60, "At most 60 days."),
+  lunch_end_time: z.preprocess((v) => (v === "" || v == null ? null : v), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 12:45.").nullable()),
 });
 
 /** Pattern alerts (only for schools whose package has them). An empty term start means "use the guess". */
