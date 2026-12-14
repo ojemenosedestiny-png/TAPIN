@@ -9,7 +9,8 @@ import { ConfirmAction } from "@/components/forms/confirm-action";
 import { Button } from "@/components/ui/button";
 import { TeamForm } from "./team-form";
 import { TeamMemberActions } from "./team-member";
-import { HandoverForm, HolidayForm, PhotoSnapForm, RetentionForm, SchoolDayForm, StaffSecurityForm, WalletSettingsForm } from "./school-forms";
+import { BriefingForm, HandoverForm, HolidayForm, PhotoSnapForm, RetentionForm, SchoolDayForm, StaffSecurityForm, WalletSettingsForm } from "./school-forms";
+import { briefingSettings } from "@/lib/briefing-server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { schoolHas } from "@/lib/plans";
 import { photoSettings } from "@/lib/tap-photos-server";
@@ -43,6 +44,8 @@ export default async function SettingsPage() {
   const photos = photosOn ? await photoSettings(createAdminClient(), user.schoolId) : null;
   const walletLimits = (await schoolHas(createAdminClient(), user.schoolId, "wallet")) ? await topupLimits(createAdminClient(), user.schoolId) : null;
   const spending = walletLimits ? await spendingDefaults(createAdminClient(), user.schoolId) : null;
+  const briefing = (await schoolHas(createAdminClient(), user.schoolId, "briefing")) ? await briefingSettings(createAdminClient(), user.schoolId) : null;
+  const { data: lessonSet } = briefing ? await createAdminClient().from("lesson_settings").select("director_phone").eq("school_id", user.schoolId).maybeSingle() : { data: null };
   const withPin = new Set(((pins ?? []) as { staff_id: string }[]).map((p) => p.staff_id));
   const staffWithoutPin = (staffList ?? []).filter((s) => !withPin.has(s.id)).length;
   const plan = ((mySub ?? []) as { plan_name: string; renews_on: string; status: string }[])[0] ?? null;
@@ -119,6 +122,17 @@ export default async function SettingsPage() {
             <WalletSettingsForm minNaira={walletLimits.minKobo / 100} maxNaira={walletLimits.maxKobo / 100}
               dailyNaira={(spending?.dailyKobo ?? 200_000) / 100} offlineNaira={(spending?.offlineKobo ?? 50_000) / 100}
               refundMinutes={spending?.refundMinutes ?? 60} settlementWeekday={spending?.settlementWeekday ?? 5} />
+          </section>
+        )}
+
+        {!org && briefing && (
+          <section className="surface rounded-xl p-6 shadow-sm xl:col-span-2" aria-labelledby="briefing">
+            <h2 id="briefing" className="text-lg font-semibold text-ink">Morning briefing</h2>
+            <p className="mb-4 mt-1 text-sm text-muted-foreground">
+              One WhatsApp message for the school&apos;s leaders each school day: children and staff in so far, alerts since the last
+              school day, fees and tuck-shop money, and anything waiting for you. Counts only, never children&apos;s names.
+            </p>
+            <BriefingForm values={briefing} director={(lessonSet?.director_phone as string | null) ?? null} />
           </section>
         )}
 

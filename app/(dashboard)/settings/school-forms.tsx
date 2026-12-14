@@ -4,7 +4,8 @@ import { useActionState, useRef } from "react";
 import { CalendarPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, FormError, SelectField, useActionFeedback } from "@/components/forms/field";
-import { addHolidays, saveHandover, savePhotoSnap, saveRetention, saveSchoolDay, saveStaffSecurity, saveWalletSettings } from "./school-actions";
+import { addHolidays, saveBriefing, saveHandover, savePhotoSnap, saveRetention, saveSchoolDay, saveStaffSecurity, saveWalletSettings, sendBriefingTest } from "./school-actions";
+import { ConfirmAction } from "@/components/forms/confirm-action";
 
 type School = { resumption_time: string; absence_cutoff_time: string; closing_time: string; timezone: string; sms_sender_name: string | null };
 
@@ -162,5 +163,40 @@ export function WalletSettingsForm({ minNaira, maxNaira, dailyNaira, offlineNair
         <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
       </div>
     </form>
+  );
+}
+
+/** The proprietor's morning briefing on WhatsApp. */
+export function BriefingForm({ values, director }: { values: { enabled: boolean; sendTime: string; weekends: boolean; extraPhones: string[] }; director: string | null }) {
+  const [state, action, pending] = useActionState(saveBriefing, {});
+  useActionFeedback(state);
+  const e = state.errors ?? {};
+  return (
+    <div className="space-y-4">
+      <form action={action} className="space-y-4" noValidate>
+        <FormError state={state} />
+        <label className="flex items-start gap-3 rounded-lg bg-muted/60 p-4 text-sm">
+          <input type="checkbox" name="enabled" defaultChecked={values.enabled} className="mt-0.5 size-4 accent-[var(--brand)]" />
+          <span>
+            <span className="block font-medium text-ink">Send the morning briefing</span>
+            <span className="text-muted-foreground">
+              Goes to the director&apos;s phone{director ? ` (${director})` : " (not set yet: add it in Lessons → Setup)"} and the numbers below.
+            </span>
+          </span>
+        </label>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Field name="send_time" label="Time" type="time" defaultValue={values.sendTime} error={e.send_time} hint="On school days, school time" />
+          <Field name="phone_1" label="Also send to (optional)" inputMode="tel" defaultValue={values.extraPhones[0] ?? ""} error={e.phone_1} placeholder="0803 123 4567" />
+          <Field name="phone_2" label="And to (optional)" inputMode="tel" defaultValue={values.extraPhones[1] ?? ""} error={e.phone_2} placeholder="0805 765 4321" />
+        </div>
+        <label className="flex items-center gap-2 text-sm text-ink">
+          <input type="checkbox" name="weekends" defaultChecked={values.weekends} className="size-4 accent-[var(--brand)]" /> Send on Saturdays and Sundays too
+        </label>
+        <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
+      </form>
+      <ConfirmAction action={sendBriefingTest} fields={{}} destructive={false} title="Send a test briefing now?" confirmLabel="Send test"
+        description="Today's numbers so far go to every number above. Tomorrow's briefing still goes at its usual time."
+        trigger={<Button variant="ghost" size="sm">Send a test now</Button>} />
+    </div>
   );
 }

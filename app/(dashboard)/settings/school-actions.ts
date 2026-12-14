@@ -9,6 +9,10 @@ import { writeAudit } from "@/lib/audit";
 import { schoolHas } from "@/lib/plans";
 import { fieldErrors, holidaySchema, retentionSchema, schoolDaySchema } from "@/lib/validation";
 import type { ActionState } from "@/components/forms/field";
+import { normaliseNgPhone } from "@/lib/phone";
+import { checkRateLimitShared } from "@/lib/rate-limit-shared";
+import { processOutbox } from "@/lib/alerts";
+import { queueBriefing } from "@/lib/briefing-server";
 
 export async function saveSchoolDay(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireSchoolArea("settings");
@@ -180,4 +184,50 @@ export async function saveWalletSettings(_prev: ActionState, formData: FormData)
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "wallet_settings.update", entity: "wallet_settings", entityId: user.schoolId, details: { min_topup_kobo: row.min_topup_kobo, max_topup_kobo: row.max_topup_kobo, default_daily_limit_kobo: row.default_daily_limit_kobo, offline_limit_kobo: row.offline_limit_kobo, refund_window_minutes: row.refund_window_minutes, settlement_weekday: row.settlement_weekday } });
   revalidatePath("/settings");
   return { ok: "Wallet settings saved." };
+}
+
+const phoneOrEmpty = z.string().trim().max(20).transform((v, ctx) => {
+  if (!v) return null;
+  const p = normaliseNgPhone(v);
+  if (!p) { ctx.addIssue({ code: "custom", message: "Enter a Nigerian mobile number, e.g. 0803 123 4567." }); return z.NEVER; }
+  return p;
+});
+const briefingSchema = z.object({
+  enabled: z.boolean(),
+  weekends: z.boolean(),
+  send_time: z.string().regex(/^\d{2}:\d{2}$/, "Pick a time.").refine((t) => t >= "05:00" && t <= "12:00", "Between 5:00 and 12:00."),
+  phone_1: phoneOrEmpty,
+  phone_2: phoneOrEmpty,
+});
+
+/** The morning briefing: on or off, the time, weekends, and up to two numbers besides the director's. */
+export async function saveBriefing(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireSchoolArea("settings");
+  const db = createAdminClient();
+  if (!(await schoolHas(db, user.schoolId, "briefing"))) return { errors: { _form: "The morning briefing isn't part of your package." } };
+  const parsed = briefingSchema.safeParse({
+    enabled: formData.get("enabled") === "on", weekends: formData.get("weekends") === "on", send_time: formData.get("send_time"),
+    phone_1: formData.get("phone_1") ?? "", phone_2: formData.get("phone_2") ?? "",
+  });
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const extra = [...new Set([parsed.data.phone_1, parsed.data.phone_2].filter((p): p is string => !!p))];
+  const row = { enabled: parsed.data.enabled, weekends: parsed.data.weekends, send_time: parsed.data.send_time, extra_phones: extra };
+  const { error } = await db.from("briefing_settings").upsert({ school_id: user.schoolId, ...row, updated_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "school_id" });
+  if (error) return { errors: { _form: "Could not save. Please try again." } };
+  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "briefing.update", entity: "briefing_settings", entityId: user.schoolId, details: { ...row, extra_phones: extra.length } });
+  revalidatePath("/settings");
+  return { ok: parsed.data.enabled ? `Morning briefing on, at ${parsed.data.send_time}.` : "Morning briefing off." };
+}
+
+/** Sends today's briefing so far to every recipient now, to see what it looks like. */
+export async function sendBriefingTest(): Promise<ActionState> {
+  const user = await requireSchoolArea("settings");
+  const db = createAdminClient();
+  if (!(await schoolHas(db, user.schoolId, "briefing"))) return { errors: { _form: "The morning briefing isn't part of your package." } };
+  if (!(await checkRateLimitShared(`briefing-test:${user.schoolId}`, { max: 3, windowMs: 60 * 60_000 })).ok) return { errors: { _form: "You've sent 3 tests this hour. Please try later." } };
+  const n = await queueBriefing(db, user.schoolId, { test: true });
+  if (!n) return { errors: { _form: "Add the director's phone (Lessons → Setup) or another number first." } };
+  await processOutbox(db, { schoolId: user.schoolId, limit: 5 }).catch(() => undefined);
+  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "briefing.test", entity: "briefing_settings", entityId: user.schoolId, details: { recipients: n } });
+  return { ok: `Test sent to ${n} number${n === 1 ? "" : "s"}.` };
 }
