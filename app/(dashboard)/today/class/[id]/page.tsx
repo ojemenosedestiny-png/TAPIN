@@ -17,6 +17,10 @@ import { MissingButtons } from "../../chase-buttons";
 import { chaseStatusText, type ChaseReason, type ChaseStatus } from "@/lib/absence-chase";
 import { NoCardButton } from "./nocard-button";
 import { ReleaseButton } from "@/components/enroll/release-button";
+import { Checkins } from "./checkins";
+import { teacherCheckins } from "@/lib/wellbeing-server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { schoolHas } from "@/lib/plans";
 
 export const metadata: Metadata = { title: "Class attendance" };
 
@@ -103,6 +107,9 @@ export default async function ClassTodayPage({ params }: { params: Promise<{ id:
       : { label: "Not in yet", value: count("pending"), caption: `Absence alerts at ${hhmm(school.absence_cutoff_time)}` },
     { label: "This week", value: Math.round(attendanceRate(weekTotals) ?? 0), suffix: "%", caption: weekTotals.school_days ? `Attendance over ${weekTotals.school_days} student-days` : "No school days yet" },
   ];
+  // Quiet check-in notes, for this class's own teacher only (child safety on).
+  const checkins = user.id === cls.class_teacher_id && (await schoolHas(createAdminClient(), user.schoolId, "child_safety"))
+    ? await teacherCheckins(createAdminClient(), user.schoolId, user.id, id) : [];
   const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-NG", { weekday: "short", timeZone: "UTC" });
 
   return (
@@ -118,6 +125,7 @@ export default async function ClassTodayPage({ params }: { params: Promise<{ id:
       </div>
 
       <KpiStrip items={kpis} />
+      {checkins.length > 0 && <Checkins items={checkins} />}
 
       <section className="motion-rise mt-6 overflow-hidden surface rounded-xl" style={{ "--d": "150ms" } as React.CSSProperties} aria-labelledby="list">
         <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 pb-2 pt-4">

@@ -18,10 +18,11 @@ export const HELP_BUTTON_MS = 6000;
 /** A help request must follow the child's own tap on the same device within this long. */
 export const HELP_AFTER_TAP_MS = 3 * 60_000;
 
-export type SafetyAlertKind = "help" | "escalated" | "incident" | "call";
+export type SafetyAlertKind = "help" | "escalated" | "incident" | "call" | "raised";
 const ALERT_WHAT: Record<SafetyAlertKind, string> = {
   help: "A child asked for help", escalated: "A help request hasn't been opened yet",
   incident: "An incident was reported", call: "A parent asked to be rung about an incident",
+  raised: "A teacher raised a check-in with you",
 };
 
 /** The WhatsApp to the safety leads (or the principal): no names, no details, only where to look. */
@@ -50,4 +51,18 @@ export function incidentNotice(template: string, first: string): string {
 /** A parent replying CALL (to be rung about an incident). */
 export function isCallReply(text: string): boolean {
   return /^\s*(please\s+)?call(\s+me)?(\s+please)?\s*[.!]?\s*$/i.test(text);
+}
+
+// ------------------------------------------------------------------ early warning signs
+
+export type WellbeingSign = "food" | "late_absent" | "missed_subject" | "out_of_class" | "help";
+/** For the safety leads only (the class teacher sees just the note, never the signs). */
+export const SIGN_LABEL: Record<WellbeingSign, string> = {
+  food: "Buying much less food", late_absent: "Late or absent much more", missed_subject: "Missing the same subject",
+  out_of_class: "Out of class much more", help: "Used \"I need to talk\"",
+};
+export const DEFAULT_WELLBEING_NOTE = "{first_name}'s pattern has changed this week. Worth a check-in.";
+/** The class teacher's quiet note. */
+export function wellbeingNote(template: string, first: string): string {
+  return template.replace(/\{first_name\}/g, first).replace(/\s+/g, " ").trim();
 }

@@ -14,6 +14,8 @@ const ACTION: Record<string, string> = {
   "incident.reported": "An incident was reported", "incident.list": "Opened the incidents list", "incident.view": "Opened an incident",
   "incident.notice_sent": "Sent an incident notice to parents", "incident.closed": "Closed an incident", "incident.call_requested": "A parent asked for a call",
   "student.history": "Opened a child's safety history",
+  "checkin.view": "A class teacher saw a check-in note", "checkin.fine": "A class teacher checked in: fine", "checkin.raised": "A class teacher raised a check-in",
+  "checkin.list": "Opened the pattern changes",
 };
 
 /** The insert-only record of every view and action. For the principal (viewing it is recorded too). */

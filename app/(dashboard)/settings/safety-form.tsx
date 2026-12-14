@@ -13,6 +13,7 @@ export type SafetyFormValues = {
   openWithin: number;
   affectedTemplate: string;
   involvedTemplate: string;
+  wellbeing: { enabled: boolean; minSigns: number; dropPercent: number; note: string };
 };
 
 /** The principal and the safety leads (in escalation order), with WhatsApp numbers. */
@@ -55,6 +56,22 @@ export function SafetyPeopleForm({ values }: { values: SafetyFormValues }) {
           </div>
         ))}
         <p className="text-xs text-muted-foreground">Use {"{first_name}"} for the family&apos;s own child. Never name other children or use labels like &quot;bullying&quot;.</p>
+      </fieldset>
+      <fieldset className="space-y-3">
+        <legend className="text-sm font-medium text-ink">Early warning signs (each morning, from each child&apos;s own last four weeks)</legend>
+        <label className="flex items-center gap-2 text-sm text-ink">
+          <input type="checkbox" name="wellbeing_enabled" defaultChecked={values.wellbeing.enabled} className="size-4" /> Look for changes in a child&apos;s pattern
+        </label>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field name="wellbeing_min_signs" label="Signs in a week before a check-in" type="number" min={1} max={5} inputMode="numeric" defaultValue={values.wellbeing.minSigns} error={e.wellbeing_min_signs} />
+          <Field name="wellbeing_drop_percent" label="Buying food counts as a drop at (% less)" type="number" min={20} max={90} inputMode="numeric" defaultValue={values.wellbeing.dropPercent} error={e.wellbeing_drop_percent} />
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor="wellbeing_note" className="text-sm text-ink">Note to the class teacher</label>
+          <textarea id="wellbeing_note" name="wellbeing_note" rows={2} maxLength={200} defaultValue={values.wellbeing.note} className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm" />
+          {e.wellbeing_note && <p className="text-sm text-red-700">{e.wellbeing_note}</p>}
+        </div>
+        <p className="text-xs text-muted-foreground">Signs: buying much less food, late or absent more, missing the same subject, out of class more, using &quot;I need to talk&quot;. The teacher sees only the note, never the signs.</p>
       </fieldset>
       <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save child safety"}</Button>
     </form>

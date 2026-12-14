@@ -30,3 +30,12 @@ describe("incidents", () => {
     expect(safetyAlertVars({ school: "S", time: "1:10 PM", place: "WhatsApp", kind: "call" }, "https://x.test").text).toMatch(/A parent asked to be rung about an incident/);
   });
 });
+
+describe("early warning signs", () => {
+  it("the class teacher's note says only that the pattern changed", async () => {
+    const { wellbeingNote, DEFAULT_WELLBEING_NOTE } = await import("@/lib/safety");
+    const note = wellbeingNote(DEFAULT_WELLBEING_NOTE, "Ada");
+    expect(note).toBe("Ada's pattern has changed this week. Worth a check-in.");
+    expect(note.toLowerCase()).not.toMatch(/bully|help|talk/);
+  });
+});

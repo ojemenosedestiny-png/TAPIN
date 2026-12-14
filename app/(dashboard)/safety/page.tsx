@@ -4,7 +4,8 @@ import { ShieldAlert } from "lucide-react";
 import { requireSafetyPerson } from "@/lib/safety-guard";
 import { listHelpRequests } from "@/lib/safety-server";
 import { listIncidents } from "@/lib/incidents-server";
-import { HELP_WORD_LABEL, INCIDENT_LABEL } from "@/lib/safety";
+import { listWellbeingFlags } from "@/lib/wellbeing-server";
+import { HELP_WORD_LABEL, INCIDENT_LABEL, SIGN_LABEL } from "@/lib/safety";
 import { AutoRefresh } from "@/components/dashboard/auto-refresh";
 import { EmptyState, PageHeader } from "@/components/dashboard/page-header";
 import { StatusPill } from "@/components/dashboard/status-pill";
@@ -14,10 +15,11 @@ export const metadata: Metadata = { title: "Safety" };
 /** Help requests for the safety leads and the principal. Opening the page is recorded in the safety audit. */
 export default async function SafetyPage() {
   const { user, role, db } = await requireSafetyPerson();
-  const [{ data: school }, rows, incidents] = await Promise.all([
+  const [{ data: school }, rows, incidents, flags] = await Promise.all([
     db.from("schools").select("timezone").eq("id", user.schoolId).single(),
     listHelpRequests(db, user.schoolId, user.id),
     listIncidents(db, user.schoolId, user.id),
+    listWellbeingFlags(db, user.schoolId, user.id),
   ]);
   const tz = (school?.timezone as string) ?? "Africa/Lagos";
   const when = (iso: string) => new Date(iso).toLocaleString("en-NG", { timeZone: tz, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -72,6 +74,27 @@ export default async function SafetyPage() {
                 </li>
               );
             })}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="flags" className="surface mt-8 overflow-hidden rounded-xl">
+        <h2 id="flags" className="px-5 pt-4 text-base font-semibold text-ink">Pattern changes</h2>
+        <p className="px-5 pb-2 text-sm text-muted-foreground">Two or more early warning signs in a week. The class teacher got a quiet note to check in (without these details); parents aren&apos;t told.</p>
+        {flags.length === 0 ? <p className="px-5 pb-4 text-sm text-muted-foreground">None.</p> : (
+          <ul className="divide-y divide-border">
+            {flags.map((f) => (
+              <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm">
+                <span>
+                  <Link href={`/safety/child/${f.studentId}`} className="font-medium text-ink hover:underline">{f.child}{f.className ? ` · ${f.className}` : ""}</Link>
+                  <span className="block text-xs text-muted-foreground">{f.signs.map((s) => SIGN_LABEL[s]).join(" · ")}</span>
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  Week of {new Date(`${f.week}T12:00:00Z`).toLocaleDateString("en-NG", { day: "numeric", month: "short", timeZone: "UTC" })} ·{" "}
+                  {f.answer === "raised" ? <StatusPill tone="amber">Raised by {f.answeredBy ?? "the teacher"}</StatusPill> : f.answer === "checked_fine" ? `checked, fine (${f.answeredBy ?? "teacher"})` : f.hasTeacher ? "waiting for the class teacher" : "no class teacher login: please check in"}
+                </span>
+              </li>
+            ))}
           </ul>
         )}
       </section>

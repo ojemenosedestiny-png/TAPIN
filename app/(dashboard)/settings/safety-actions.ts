@@ -33,6 +33,11 @@ export async function saveSafetyPeople(_prev: ActionState, fd: FormData): Promis
     return v;
   };
   const affectedTpl = tpl("incident_affected_template");
+  const wellbeingNote = tpl("wellbeing_note");
+  const minSigns = z.coerce.number().int().min(1).max(5).safeParse(fd.get("wellbeing_min_signs"));
+  if (!minSigns.success) errors.wellbeing_min_signs = "Between 1 and 5.";
+  const drop = z.coerce.number().int().min(20).max(90).safeParse(fd.get("wellbeing_drop_percent"));
+  if (!drop.success) errors.wellbeing_drop_percent = "Between 20 and 90.";
   const involvedTpl = tpl("incident_involved_template");
 
   const pick = (u: FormDataEntryValue | null, p: FormDataEntryValue | null, key: string) => {
@@ -63,6 +68,7 @@ export async function saveSafetyPeople(_prev: ActionState, fd: FormData): Promis
   if (error) return { errors: { _form: "Could not save. Please try again." } };
   await db.from("safety_settings").upsert({
     school_id: user.schoolId, open_within_minutes: within.data!, incident_affected_template: affectedTpl, incident_involved_template: involvedTpl,
+    wellbeing_enabled: fd.get("wellbeing_enabled") === "on", wellbeing_min_signs: minSigns.data!, wellbeing_drop_percent: drop.data!, wellbeing_note: wellbeingNote,
     updated_by: user.id, updated_at: new Date().toISOString(),
   }, { onConflict: "school_id" });
   await safetyAudit(db, { schoolId: user.schoolId, actorId: user.id, action: "people.saved", entity: "settings" });
