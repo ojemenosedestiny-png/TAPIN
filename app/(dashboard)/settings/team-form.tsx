@@ -30,6 +30,7 @@ export function TeamForm({ org = false }: { org?: boolean }) {
         ) : (
           <SelectField name="role" label="Role" defaultValue="teacher" error={e.role}>
             <option value="teacher">Teacher</option>
+            <option value="nurse">Nurse (sick bay only)</option>
             <option value="school_admin">School admin</option>
           </SelectField>
         )}

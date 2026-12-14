@@ -36,7 +36,7 @@ const CHASE = {
   to: "All linked guardians · no reply by the call time goes to the office",
 } as const;
 
-export function AlertSettingsForm({ settings, schoolName, features, today }: { settings: AlertSettings; schoolName: string; features: { chase: boolean; wrapup: boolean; missing: boolean; pattern: boolean }; today: string }) {
+export function AlertSettingsForm({ settings, schoolName, features, today }: { settings: AlertSettings; schoolName: string; features: { chase: boolean; wrapup: boolean; missing: boolean; pattern: boolean; outings: boolean; updates: boolean }; today: string }) {
   const [state, action, pending] = useActionState(saveAlertSettings, {});
   useActionFeedback(state);
   const e = state.errors ?? {};
@@ -51,6 +51,8 @@ export function AlertSettingsForm({ settings, schoolName, features, today }: { s
   const [summary, setSummary] = useState(settings.summary_mode);
   const [parentTemplate, setParentTemplate] = useState(settings.missing_parent_template);
   const [tellParents, setTellParents] = useState(settings.missing_parent_enabled);
+  const [sickTemplate, setSickTemplate] = useState(settings.sick_bay_template ?? "");
+  const [tellSick, setTellSick] = useState(settings.sick_bay_parent_enabled ?? true);
   const [patternTemplate, setPatternTemplate] = useState(settings.pattern_template);
   const termFrom = effectiveTermStart(settings.term_start, today);
 
@@ -178,6 +180,43 @@ export function AlertSettingsForm({ settings, schoolName, features, today }: { s
               <div className="rounded-2xl rounded-tl-sm bg-muted px-4 py-3 text-sm text-ink">{renderTemplate(parentTemplate, { ...SAMPLE_VARS, school: schoolName })}</div>
             </div>
           </div>
+        </fieldset>
+      )}
+
+      {features.outings && (
+        <fieldset className="surface rounded-xl p-5 shadow-sm">
+          <legend className="font-semibold text-ink">Out of class</legend>
+          <p className="text-sm text-muted-foreground">
+            When a child taps out of a lesson, the class reader times them. Past the limit for their reason, the teacher&apos;s screen shows it in red. Still not back after the extra minutes, the admins get an alert here and the director gets a WhatsApp. Sick bay has no timer: the child goes on the Sick bay list.
+          </p>
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <Field name="out_toilet_minutes" label="Toilet (min)" type="number" min={1} max={120} inputMode="numeric" defaultValue={settings.out_toilet_minutes ?? 10} error={e.out_toilet_minutes} />
+            <Field name="out_library_minutes" label="Library (min)" type="number" min={1} max={120} inputMode="numeric" defaultValue={settings.out_library_minutes ?? 20} error={e.out_library_minutes} />
+            <Field name="out_office_minutes" label="Office (min)" type="number" min={1} max={120} inputMode="numeric" defaultValue={settings.out_office_minutes ?? 20} error={e.out_office_minutes} />
+            <Field name="out_other_minutes" label="Other (min)" type="number" min={1} max={120} inputMode="numeric" defaultValue={settings.out_other_minutes ?? 15} error={e.out_other_minutes} />
+            <Field name="out_office_after_minutes" label="Then tell the office after (min)" type="number" min={0} max={120} inputMode="numeric" defaultValue={settings.out_office_after_minutes ?? 10} error={e.out_office_after_minutes} />
+          </div>
+          {features.updates && (
+            <>
+              <div className="mt-5 flex items-center gap-3 border-t border-border pt-4">
+                <Switch name="sick_bay_parent_enabled" defaultChecked={settings.sick_bay_parent_enabled ?? true} label="Tell parents about sick bay visits" onChange={setTellSick} />
+                <span className="text-sm text-ink">Tell parents when their child goes to the sick bay (one message per visit)</span>
+              </div>
+              <div className={cn("mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2", !tellSick && "opacity-60")}>
+                <div className="space-y-1.5">
+                  <Label htmlFor="sick_bay_template">Message to parents</Label>
+                  <textarea id="sick_bay_template" name="sick_bay_template" rows={3} value={sickTemplate} maxLength={480} onChange={(ev) => setSickTemplate(ev.target.value)}
+                    aria-invalid={!!e.sick_bay_template}
+                    className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50" />
+                  {e.sick_bay_template && <p className="text-sm text-red-700">{e.sick_bay_template}</p>}
+                </div>
+                <div>
+                  <p className="mb-1.5 text-sm font-medium text-ink">Preview</p>
+                  <div className="rounded-2xl rounded-tl-sm bg-muted px-4 py-3 text-sm text-ink">{renderTemplate(sickTemplate, { ...SAMPLE_VARS, time: "10:40 AM", school: schoolName })}</div>
+                </div>
+              </div>
+            </>
+          )}
         </fieldset>
       )}
 

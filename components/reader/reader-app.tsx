@@ -183,7 +183,7 @@ function Reader({ token }: { token: string }) {
     const r = setInterval(() => void refresh(), REFRESH_MS);
     const p = setInterval(() => void refresh(true), PHOTOS_MS);
     const f = setInterval(() => void flush(), FLUSH_MS);
-    const c = setInterval(() => setClock(new Date()), 30_000);
+    const c = setInterval(() => setClock(new Date()), 15_000);
     const onOnline = () => { void refresh(true); void flush(); };
     const onOffline = () => setOnline(false);
     window.addEventListener("online", onOnline);
@@ -425,6 +425,14 @@ function Reader({ token }: { token: string }) {
   }
 
   const groups = groupClass(data.students, data.lesson?.startedAt ?? null);
+  // Out past the limit for their reason (sick bay has no timer: the nurse has them).
+  const overBy = (s: { state: ClassState }) => {
+    const r = s.state.reason as OutReason;
+    if (r === "sick_bay" || !(r in (data.limits ?? {}))) return 0;
+    const min = Math.floor((clock.getTime() - new Date(s.state.at).getTime()) / 60_000);
+    return Math.max(0, min - data.limits[r as keyof typeof data.limits]);
+  };
+  const overdue = groups.out.filter((s) => overBy(s) > 0);
   const markButton = "h-9 rounded-lg border border-border px-3 text-sm font-medium text-ink hover:bg-muted";
 
   return (
@@ -455,6 +463,12 @@ function Reader({ token }: { token: string }) {
       </header>
       {nfcError && <p role="alert" className="bg-red-50 px-5 py-2 text-sm text-red-800">{NFC_ERROR_MESSAGES[nfcError]}</p>}
 
+      {overdue.length > 0 && (
+        <p role="alert" className="flex items-center gap-2 bg-red-700 px-5 py-3 font-semibold text-white">
+          <AlertTriangle className="size-5" aria-hidden />
+          {overdue.map((s) => `${shortName(s)} (${OUT_LABEL[s.state.reason as OutReason].toLowerCase()}, ${overBy(s)} min over)`).join(", ")} not back yet. Please check.
+        </p>
+      )}
       {!data.class ? (
         <p className="p-8 text-center text-lg text-muted-foreground">No class in this room yet. Teacher: tap your card, choose the class and the lesson.</p>
       ) : (
@@ -503,7 +517,9 @@ function Reader({ token }: { token: string }) {
                         <span className="flex items-center gap-2 text-ink">
                           <Face s={s} photo={photos[s.id]} />
                           <span className="font-medium">{shortName(s)}</span>
-                          <span className="text-sm text-muted-foreground">{OUT_LABEL[s.state.reason as OutReason] ?? "Out"} · {lessonRunning(s.state.at, clock)}</span>
+                          <span className={cn("text-sm", overBy(s) > 0 ? "font-semibold text-red-800" : "text-muted-foreground")}>
+                            {OUT_LABEL[s.state.reason as OutReason] ?? "Out"}{s.state.reason === "sick_bay" ? " (the nurse has them)" : ` · ${lessonRunning(s.state.at, clock)}`}{overBy(s) > 0 ? ` · ${overBy(s)} min over` : ""}
+                          </span>
                         </span>
                         <button type="button" onClick={() => void mark(s, "with_me")} className={markButton}>Back, with me</button>
                       </li>

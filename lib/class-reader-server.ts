@@ -11,6 +11,7 @@ import {
   type ClassState, type ClearReason, type OutReason, type ReaderLesson, type ReaderStudent, type TeacherMark,
 } from "@/lib/class-reader";
 import type { KioskDevice } from "@/lib/kiosk-auth";
+import { closeOuting, closeSickBayVisit, openOuting, openSickBayVisit, outLimits, DEFAULT_OUT_LIMITS, type OutLimits } from "@/lib/sick-bay-server";
 
 type Db = SupabaseClient;
 type Device = Pick<KioskDevice, "id" | "classId" | "sharedRoom" | "school">;
@@ -75,6 +76,8 @@ export type ReaderBoot = {
   class: { id: string; name: string } | null;
   lesson: ReaderLesson | null;
   students: ReaderStudent[];
+  /** Minutes a child may be out for each reason before the teacher is alerted on this screen. */
+  limits: OutLimits;
   /** Short-lived photo links by student id, only when asked for (never kept on the device). */
   photos?: Record<string, string>;
   now: string;
@@ -85,7 +88,7 @@ export async function readerBoot(db: Db, device: Device & { name: string }, opts
   const date = localDate(new Date(), school.timezone);
   const lesson = await openLesson(db, device, date);
   const classId = expectedClass(device, lesson);
-  const base = { school: { name: school.name, logo_url: school.logo_url }, device: { name: device.name }, room: device.sharedRoom ? device.name : null, now: new Date().toISOString() };
+  const base = { school: { name: school.name, logo_url: school.logo_url }, device: { name: device.name }, room: device.sharedRoom ? device.name : null, limits: DEFAULT_OUT_LIMITS, now: new Date().toISOString() };
   if (!classId) return device.sharedRoom ? { ...base, class: null, lesson: null, students: [] } : null;
   const { data: cls } = await db.from("classes").select("id, name").eq("id", classId).eq("school_id", school.id).maybeSingle();
   if (!cls) return device.sharedRoom ? { ...base, class: null, lesson: null, students: [] } : null;
@@ -114,6 +117,7 @@ export async function readerBoot(db: Db, device: Device & { name: string }, opts
   }
   return {
     ...base,
+    limits: await outLimits(db, school.id),
     class: { id: cls.id as string, name: cls.name as string },
     lesson: lesson ? asLesson(lesson) : null,
     students: (students ?? []).map((s) => {
@@ -200,13 +204,25 @@ export async function readerTap(
   const reason = action === "out" ? input.outReason! : null;
 
   if (action === "in" || action === "out") {
-    const { error } = await db.from("class_taps").insert({
+    const { data: row, error } = await db.from("class_taps").insert({
       school_id: school.id, class_id: classId, student_id: st.id, device_id: device.id, lesson_id: lesson?.id ?? null,
       date, tapped_at: tappedAt.toISOString(), client_id: input.clientId, offline: input.offline,
       direction: action, reason, source: "tap",
-    });
+    }).select("id").single();
     if (error && error.code !== "23505") throw new Error(`class tap failed: ${error.code}`);
-    if (!error && action === "in") await resolveMissing(db, { schoolId: school.id, studentId: st.id as string, date, reason: "in_class", deviceId: device.id, userId: null });
+    if (row) {
+      const ref = { schoolId: school.id, studentId: st.id as string };
+      const tapId = row.id as number;
+      if (action === "in") {
+        await resolveMissing(db, { ...ref, date, reason: "in_class", deviceId: device.id, userId: null });
+        await closeOuting(db, { ...ref, at: tappedAt, by: "tap", tapId });
+        await closeSickBayVisit(db, { ...ref, outcome: "back_to_class", at: tappedAt });
+      } else if (reason === "sick_bay") {
+        await openSickBayVisit(db, { ...ref, classId, from: "tap", tapId, date, at: tappedAt });
+      } else if (reason) {
+        await openOuting(db, { ...ref, classId, lessonId: lesson?.id ?? null, tapId, reason, date, at: tappedAt });
+      }
+    }
   }
 
   const [{ data: att }, photo] = await Promise.all([
@@ -235,13 +251,19 @@ export async function markStudent(db: Db, device: Device, studentId: string, mar
   if (!classId) return { ok: false, error: "Start a lesson here first." };
   const { data: st } = await db.from("students").select("id").eq("id", studentId).eq("school_id", school.id).eq("class_id", classId).eq("status", "active").maybeSingle();
   if (!st) return { ok: false, error: "This child isn't in this class." };
-  const { error } = await db.from("class_taps").insert({
+  const { data: row, error } = await db.from("class_taps").insert({
     school_id: school.id, class_id: classId, student_id: studentId, device_id: device.id, lesson_id: lesson?.id ?? null,
     date, tapped_at: now.toISOString(), client_id: newMarkId(), offline: false,
     direction: markDirection(mark), reason: mark, source: "teacher", marked_by: lesson?.staff_id ?? null,
-  });
+  }).select("id").single();
   if (error) { console.error("teacher mark", error.code); return { ok: false, error: "Couldn't save that. Try again." }; }
   if (mark !== "absent") await resolveMissing(db, { schoolId: school.id, studentId, date, reason: mark, deviceId: device.id, userId: null });
+  if (mark === "with_me") {
+    await closeOuting(db, { schoolId: school.id, studentId, at: now, by: "teacher", tapId: row.id as number });
+    await closeSickBayVisit(db, { schoolId: school.id, studentId, outcome: "back_to_class", at: now });
+  } else if (mark === "sick_bay") {
+    await openSickBayVisit(db, { schoolId: school.id, studentId, classId, from: "teacher", tapId: row.id as number, date, at: now });
+  }
   return { ok: true };
 }
 

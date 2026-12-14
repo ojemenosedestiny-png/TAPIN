@@ -56,6 +56,13 @@ export type AlertSettings = {
   pattern_spend_enabled: boolean;
   pattern_spend_drop: number;
   pattern_template: string;
+  out_toilet_minutes: number;
+  out_library_minutes: number;
+  out_office_minutes: number;
+  out_other_minutes: number;
+  out_office_after_minutes: number;
+  sick_bay_parent_enabled: boolean;
+  sick_bay_template: string;
 };
 
 /** Same rules as the SQL render_template(): unknown {fields} are left as typed. */

@@ -17,6 +17,7 @@ const ROLE_LABEL: Record<Role, string> = {
   super_admin: "Super admin",
   school_admin: "School admin",
   teacher: "Teacher",
+  nurse: "Nurse",
 };
 
 export function Sidebar({ role, name, schoolName, kind = "school", features }: { role: Role; name: string; schoolName: string | null; kind?: OrgKind | null; features?: Record<Feature, boolean> }) {

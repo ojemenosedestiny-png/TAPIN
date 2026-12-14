@@ -10,7 +10,7 @@ import { ALERT_TYPES, processOutbox, SAMPLE_VARS, testAlertMessage, whatsappData
 import { messagingApi, sendSms, sendWhatsAppTemplate, termiiConfig, whatsappTemplateFor } from "@/lib/termii";
 import { formatNgPhone, normaliseNgPhone } from "@/lib/phone";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { alertSettingsSchema, chaseSettingsSchema, fieldErrors, idSchema, missingSettingsSchema, patternSettingsSchema, wrapupSettingsSchema } from "@/lib/validation";
+import { alertSettingsSchema, chaseSettingsSchema, fieldErrors, idSchema, missingSettingsSchema, outingSettingsSchema, patternSettingsSchema, sickBaySettingsSchema, wrapupSettingsSchema } from "@/lib/validation";
 import { schoolHas } from "@/lib/plans";
 import type { ActionState } from "@/components/forms/field";
 
@@ -20,8 +20,8 @@ export async function saveAlertSettings(_prev: ActionState, formData: FormData):
   const parsed = alertSettingsSchema.safeParse(fields);
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const admin = createAdminClient();
-  const [chaseOn, wrapupOn, missingOn, patternOn] = await Promise.all(
-    (["absence_chase", "wrapup", "missing_child", "pattern_alerts"] as const).map((f) => schoolHas(admin, user.schoolId, f)));
+  const [chaseOn, wrapupOn, missingOn, patternOn, classOn, updatesOn] = await Promise.all(
+    (["absence_chase", "wrapup", "missing_child", "pattern_alerts", "class_mode", "class_updates"] as const).map((f) => schoolHas(admin, user.schoolId, f)));
   const chase = chaseOn ? chaseSettingsSchema.safeParse(fields) : null;
   const wrapup = wrapupOn ? wrapupSettingsSchema.safeParse(fields) : null;
   if (chase && !chase.success) return { errors: fieldErrors(chase.error) };
@@ -30,8 +30,12 @@ export async function saveAlertSettings(_prev: ActionState, formData: FormData):
   if (missing && !missing.success) return { errors: fieldErrors(missing.error) };
   const pattern = patternOn ? patternSettingsSchema.safeParse(fields) : null;
   if (pattern && !pattern.success) return { errors: fieldErrors(pattern.error) };
+  const outing = classOn ? outingSettingsSchema.safeParse(fields) : null;
+  if (outing && !outing.success) return { errors: fieldErrors(outing.error) };
+  const sickBay = classOn && updatesOn ? sickBaySettingsSchema.safeParse(fields) : null;
+  if (sickBay && !sickBay.success) return { errors: fieldErrors(sickBay.error) };
   const values = {
-    ...parsed.data, ...(chase?.data ?? {}), ...(wrapup?.data ?? {}), ...(missing?.data ?? {}), ...(pattern?.data ?? {}),
+    ...parsed.data, ...(chase?.data ?? {}), ...(wrapup?.data ?? {}), ...(missing?.data ?? {}), ...(pattern?.data ?? {}), ...(outing?.data ?? {}), ...(sickBay?.data ?? {}),
     // The wrap-up replaces the evening summary: arrival and departure alerts go out as they happen again.
     ...(wrapup?.data?.wrapup_enabled ? { summary_mode: false } : {}),
   };

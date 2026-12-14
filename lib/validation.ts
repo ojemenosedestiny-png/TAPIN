@@ -169,6 +169,18 @@ export const missingSettingsSchema = z.object({
   missing_parent_template: template,
 });
 
+const outMinutes = z.coerce.number().int().min(1, "At least 1 minute.").max(120, "At most 120 minutes.");
+/** Time limits out of class (schools with class readers). */
+export const outingSettingsSchema = z.object({
+  out_toilet_minutes: outMinutes,
+  out_library_minutes: outMinutes,
+  out_office_minutes: outMinutes,
+  out_other_minutes: outMinutes,
+  out_office_after_minutes: z.coerce.number().int().min(0, "Can't be negative.").max(120, "At most 120 minutes."),
+});
+/** The sick bay message to parents (schools with class updates). */
+export const sickBaySettingsSchema = z.object({ sick_bay_parent_enabled: checkbox, sick_bay_template: template });
+
 /** Pattern alerts (only for schools whose package has them). An empty term start means "use the guess". */
 export const patternSettingsSchema = z.object({
   term_start: z.preprocess((v) => (v === "" || v == null ? null : v),

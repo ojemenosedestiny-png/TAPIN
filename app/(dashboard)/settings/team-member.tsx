@@ -8,7 +8,7 @@ import { Field, FormError, SelectField, useActionFeedback } from "@/components/f
 import { ConfirmDelete } from "@/components/forms/confirm-delete";
 import { removeTeamMember, updateTeamMember } from "./actions";
 
-type Member = { id: string; name: string; email: string; role: "school_admin" | "teacher"; staff_id: string | null };
+type Member = { id: string; name: string; email: string; role: "school_admin" | "teacher" | "nurse"; staff_id: string | null };
 
 /** Edit name/role and remove a dashboard login. You can edit your own name but not remove yourself. */
 export function TeamMemberActions({ member, isSelf, staff }: { member: Member; isSelf: boolean; staff: { id: string; name: string }[] }) {
@@ -34,6 +34,7 @@ export function TeamMemberActions({ member, isSelf, staff }: { member: Member; i
             <SelectField name="role" label="Role" defaultValue={member.role} error={e.role} disabled={isSelf}>
               <option value="school_admin">School admin</option>
               <option value="teacher">Teacher</option>
+              <option value="nurse">Nurse (sick bay only)</option>
             </SelectField>
             {isSelf && <input type="hidden" name="role" value={member.role} />}
             <SelectField name="staff_id" id={`staff-${member.id}`} label="Staff profile" defaultValue={member.staff_id ?? ""} error={e.staff_id}>

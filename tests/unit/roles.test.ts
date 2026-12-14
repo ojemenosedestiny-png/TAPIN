@@ -82,3 +82,17 @@ describe("organisations (staff only)", () => {
     expect(navFor("school_admin", "school").map((i) => i.href)).toContain("/students");
   });
 });
+
+describe("the nurse", () => {
+  it("sees the sick bay and nothing else about the children", async () => {
+    expect(isRole("nurse")).toBe(true);
+    expect(homePath("nurse")).toBe("/sick-bay");
+    expect(areaForPath("/sick-bay")).toBe("sick-bay");
+    expect(canAccess("nurse", "sick-bay")).toBe(true);
+    for (const a of ["today", "students", "classes", "reports", "alerts", "settings", "wallet", "fees", "emergency"] as const) expect(canAccess("nurse", a)).toBe(false);
+    expect(canAccess("school_admin", "sick-bay")).toBe(true);
+    expect(canAccess("teacher", "sick-bay")).toBe(false);
+    const { navFor } = await import("@/components/dashboard/nav");
+    expect(navFor("nurse", "school").map((i) => i.href).filter((h) => h !== "/help")).toEqual(["/sick-bay"]);
+  });
+});

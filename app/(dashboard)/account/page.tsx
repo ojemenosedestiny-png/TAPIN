@@ -6,7 +6,7 @@ import { TwoFactor } from "./two-factor";
 
 export const metadata: Metadata = { title: "Account" };
 
-const ROLE = { super_admin: "Super admin", school_admin: "School admin", teacher: "Teacher" } as const;
+const ROLE = { super_admin: "Super admin", school_admin: "School admin", teacher: "Teacher", nurse: "Nurse" } as const;
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ setup?: string }> }) {
   const [user, sp] = await Promise.all([requireArea("account"), searchParams]);

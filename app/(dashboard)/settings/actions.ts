@@ -39,7 +39,7 @@ export async function createTeamLogin(_prev: ActionState, formData: FormData): P
 const teamEditSchema = z.object({
   id: idSchema,
   name: z.string().trim().min(2, "Enter a name.").max(120),
-  role: z.enum(["school_admin", "teacher"], { message: "Choose a role." }),
+  role: z.enum(["school_admin", "teacher", "nurse"], { message: "Choose a role." }),
   staff_id: idSchema.or(z.literal("")).optional(),
 });
 

@@ -196,7 +196,7 @@ export default async function SettingsPage() {
                   <p className="truncate text-muted-foreground">{m.email}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <StatusPill tone={m.role === "school_admin" ? "teal" : "slate"} dot={false}>{m.role === "school_admin" ? (org ? "Admin" : "School admin") : "Teacher"}</StatusPill>
+                  <StatusPill tone={m.role === "school_admin" ? "teal" : "slate"} dot={false}>{m.role === "school_admin" ? (org ? "Admin" : "School admin") : m.role === "nurse" ? "Nurse" : "Teacher"}</StatusPill>
                   <TeamMemberActions member={{ ...(m as { id: string; name: string; email: string; role: "school_admin" | "teacher" }), staff_id: staffOf.get(m.id) ?? null }} isSelf={m.id === user.id} staff={staffList ?? []} />
                 </div>
               </li>
