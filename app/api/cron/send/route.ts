@@ -5,6 +5,7 @@ import { processOutbox, type ProcessResult } from "@/lib/alerts";
 import { processPortalDeliveries } from "@/lib/portal-link";
 import { expireHandovers, latePickupSweep } from "@/lib/handover-server";
 import { sweepTopups } from "@/lib/topups-server";
+import { sweepFeePayments } from "@/lib/fees-server";
 
 export const maxDuration = 60;
 
@@ -14,6 +15,7 @@ export async function GET(req: NextRequest) {
   const db = createAdminClient();
   // Wallet top-ups whose OPay callback didn't arrive (their receipts then go out in the batch below).
   const topups = await sweepTopups(db).catch((e) => ({ error: (e as Error).message }));
+  const fees = await sweepFeePayments(db).catch((e) => ({ error: (e as Error).message }));
   const total: ProcessResult = { sent: 0, failed: 0, retrying: 0, skipped: 0, held: 0, notConfigured: false };
   // Drain in batches, up to ~500 messages per run.
   for (let i = 0; i < 10; i++) {
@@ -27,5 +29,5 @@ export async function GET(req: NextRequest) {
   const latePickups = await latePickupSweep(db).catch((e) => ({ error: (e as Error).message }));
   // Taps waiting for a school's own portal (retries after a network failure or portal downtime).
   const portal = await processPortalDeliveries(db, { limit: 100 }).catch((e) => ({ error: (e as Error).message }));
-  return NextResponse.json({ ...total, portal, handovers, latePickups, topups });
+  return NextResponse.json({ ...total, portal, handovers, latePickups, topups, fees });
 }

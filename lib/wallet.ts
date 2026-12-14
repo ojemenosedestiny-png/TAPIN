@@ -10,8 +10,8 @@ import { assertKobo, type LedgerLine } from "@/lib/money";
 
 export { assertKobo, formatKobo, parseNairaToKobo, transfer } from "@/lib/money";
 
-export type WalletKind = "student" | "vendor" | "clearing" | "tapin_fees" | "school_commission";
-export type LedgerKind = "topup" | "purchase" | "refund" | "payout" | "fee" | "commission" | "adjustment" | "reversal";
+export type WalletKind = "student" | "vendor" | "clearing" | "tapin_fees" | "school_commission" | "school_fees";
+export type LedgerKind = "topup" | "purchase" | "refund" | "payout" | "fee" | "commission" | "adjustment" | "reversal" | "fee_payment";
 export type { LedgerLine } from "@/lib/money";
 export type DeclineReason = "insufficient_funds" | "wallet_frozen" | "wallet_closed" | "wallet_not_found";
 export type PostResult =

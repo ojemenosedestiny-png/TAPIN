@@ -8,6 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
 import { feeAdjustSchema, feeDiscountSchema, feeItemSchema, feePaymentSchema, feeTermSchema, fieldErrors, idSchema } from "@/lib/validation";
 import { formatKobo } from "@/lib/money";
+import { sendBills } from "@/lib/fees-server";
 import type { ActionState } from "@/components/forms/field";
 
 /** Every fee action: a school admin of a school with fees. Writes go through the server client, scoped to the school. */
@@ -71,6 +72,19 @@ export async function createBills(_prev: ActionState, fd: FormData): Promise<Act
   const n = Number(data);
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "fees.bills_create", entity: "fee_terms", entityId: id.data, details: { bills: n } });
   return done(n ? `${n} bill${n === 1 ? "" : "s"} created.` : "Every child already has a bill for this term (or no fees match their class).");
+}
+
+/** Sends each unsent, unpaid bill of the term to the child's parents on WhatsApp, with its pay link. */
+export async function sendTermBills(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const { user, db } = await feeAdmin();
+  const id = idSchema.safeParse(fd.get("term_id"));
+  if (!id.success) return fail("Invalid term.");
+  const { data: term } = await db.from("fee_terms").select("id").eq("id", id.data).eq("school_id", user.schoolId).maybeSingle();
+  if (!term) return fail("Term not found.");
+  const r = await sendBills(db, { schoolId: user.schoolId, termId: id.data });
+  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "fees.bills_send", entity: "fee_terms", entityId: id.data, details: r });
+  if (!r.bills) return done("Every unpaid bill has already been sent.");
+  return done(`${r.bills} bill${r.bills === 1 ? "" : "s"} sent to ${r.messages} parent${r.messages === 1 ? "" : "s"}.`);
 }
 
 /** Cash, bank transfer or POS paid at the office. Never more than is outstanding. */

@@ -12,12 +12,13 @@ import { KpiStrip, type Kpi } from "@/components/dashboard/today-blocks";
 import { ConfirmAction } from "@/components/forms/confirm-action";
 import { Button } from "@/components/ui/button";
 import { AdjustDialog, DiscountDialog, ItemDialog, PaymentDialog, TermDialog, type TermRow } from "./dialogs";
-import { cancelBill, createBills, removeDiscount, removeItem, voidPayment } from "./actions";
+import { cancelBill, createBills, removeDiscount, removeItem, sendTermBills, voidPayment } from "./actions";
+import { payUrl } from "@/lib/fees";
 
 export const metadata: Metadata = { title: "Fees" };
 
 type Bill = {
-  id: string; student_id: string; class_id: string | null; total_kobo: number; paid_kobo: number; status: "open" | "paid" | "cancelled";
+  id: string; student_id: string; class_id: string | null; total_kobo: number; paid_kobo: number; status: "open" | "paid" | "cancelled"; code: string; sent_at: string | null;
   students: { first_name: string; last_name: string; admission_no: string | null } | null;
 };
 type Line = { id: number; bill_id: string; kind: string; label: string; amount_kobo: number };
@@ -61,7 +62,7 @@ export default async function FeesPage({ searchParams }: { searchParams: Promise
 
   const [{ data: items }, { data: billData }] = await Promise.all([
     supabase.from("fee_items").select("id, class_id, kind, label, amount_kobo").eq("term_id", term.id).order("kind", { ascending: false }).order("created_at"),
-    supabase.from("fee_bills").select("id, student_id, class_id, total_kobo, paid_kobo, status, students(first_name, last_name, admission_no)").eq("term_id", term.id).limit(2000),
+    supabase.from("fee_bills").select("id, student_id, class_id, total_kobo, paid_kobo, status, code, sent_at, students(first_name, last_name, admission_no)").eq("term_id", term.id).limit(2000),
   ]);
   const bills = ((billData ?? []) as unknown as Bill[]).sort((a, b) =>
     (className.get(a.class_id ?? "") ?? "~").localeCompare(className.get(b.class_id ?? "") ?? "~") || (a.students?.last_name ?? "").localeCompare(b.students?.last_name ?? ""));
@@ -70,6 +71,7 @@ export default async function FeesPage({ searchParams }: { searchParams: Promise
   const billed = live.reduce((a, b) => a + Number(b.total_kobo), 0);
   const collected = live.reduce((a, b) => a + Number(b.paid_kobo), 0);
   const outstanding = live.reduce((a, b) => a + owing(b), 0);
+  const unsent = live.filter((b) => b.status === "open" && !b.sent_at && owing(b) > 0).length;
   const shown = bills.filter((b) => (classFilter ? b.class_id === classFilter : true) && (
     show === "all" ? b.status !== "cancelled" : show === "owing" ? b.status === "open" : show === "paid" ? b.status === "paid" : b.status === "cancelled"));
   const shownIds = shown.slice(0, 300).map((b) => b.id);
@@ -154,7 +156,14 @@ export default async function FeesPage({ searchParams }: { searchParams: Promise
 
       <section aria-labelledby="bills" className="mt-6 overflow-hidden surface rounded-xl">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-2 pt-4">
-          <h2 id="bills" className="text-base font-semibold text-ink">Bills</h2>
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 id="bills" className="text-base font-semibold text-ink">Bills</h2>
+            {unsent > 0 && (
+              <ConfirmAction action={sendTermBills} fields={{ term_id: term.id }} destructive={false}
+                trigger={<Button size="sm">Send {unsent} bill{unsent === 1 ? "" : "s"} to parents</Button>} title={`Send ${unsent} bill${unsent === 1 ? "" : "s"} on WhatsApp?`} confirmLabel="Send bills"
+                description={`Each child's parents get the amount owing, the due date and a link to pay any amount online.${term.reminders ? " Bills that are sent and still owing get reminders 7 days before the due date, on the day, then weekly." : ""}`} />
+            )}
+          </div>
           <div className="flex flex-wrap items-center gap-2 text-sm">
             {(Object.keys(FILTERS) as Filter[]).map((f) => (
               <Link key={f} href={href({ show: f })} aria-current={f === show ? "page" : undefined}
@@ -216,7 +225,11 @@ export default async function FeesPage({ searchParams }: { searchParams: Promise
                         </tbody>
                       </table>
                       <div>
-                        <p className="font-medium text-ink">Payments</p>
+                        <p className="text-muted-foreground">
+                          {b.sent_at ? `Sent to parents ${when(b.sent_at)}.` : "Not sent to parents yet."}{" "}
+                          {b.status !== "cancelled" && <a href={payUrl(b.code)} target="_blank" rel="noreferrer" className="text-brand underline-offset-2 hover:underline">Pay link</a>}
+                        </p>
+                        <p className="mt-2 font-medium text-ink">Payments</p>
                         {paysFor(b.id).length === 0 ? <p className="text-muted-foreground">None yet.</p> : (
                           <ul>
                             {paysFor(b.id).map((p) => (

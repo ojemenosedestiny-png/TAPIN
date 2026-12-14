@@ -16,6 +16,8 @@ import { balanceLine, howMuchQuestion, parseTopupAmount, topupAmountProblem, top
 import { startTopup, topupLimits, walletBalances, type TopupDeps } from "@/lib/topups-server";
 import { isAll, isYes, payoutProblem, withdrawAmountQuestion, withdrawConfirmText, withdrawRequestedText } from "@/lib/payouts";
 import { requestWithdrawal } from "@/lib/payouts-server";
+import { latestBills } from "@/lib/fees-server";
+import { feeStatusLine, payUrl } from "@/lib/fees";
 import { freezeWallets, unfreezeWallets } from "@/lib/pos-server";
 import { PARENT_VOICE, NOTE_HELP, typedNote } from "@/lib/teacher-notes";
 import { handleTeacherNote, type NoteAi } from "@/lib/teacher-notes-server";
@@ -167,8 +169,15 @@ async function guardiansFor(db: Db, kids: Child[]): Promise<string> {
 
 async function fees(db: Db, kids: Child[]): Promise<string> {
   const lines: string[] = [];
+  // School fees billed through TapIn, with the link to pay any amount.
+  const bills = await latestBills(db, kids.map((k) => k.id));
   for (const k of kids) {
-    if (!k.fee) { lines.push(`${k.first}: ${k.school} has no TapIn fee set.`); continue; }
+    const b = bills.get(k.id);
+    if (b) lines.push(feeStatusLine({ first: k.first, term: b.term, totalKobo: b.totalKobo, paidKobo: b.paidKobo, dueOn: b.dueOn, url: payUrl(b.code), cancelled: b.status === "cancelled" }));
+  }
+  // TapIn's own parent fee, where a school charges one.
+  for (const k of kids) {
+    if (!k.fee) { if (!bills.has(k.id)) lines.push(`${k.first}: no fees to show. For school fees, please contact the school office.`); continue; }
     const { data } = await db.from("parent_payments").select("amount, paid_at").eq("student_id", k.id).eq("status", "paid").order("paid_at", { ascending: false }).limit(1).maybeSingle();
     lines.push(data?.paid_at
       ? `${k.first}: last paid ${naira(Number(data.amount))} on ${new Date(data.paid_at).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}.`
@@ -575,7 +584,8 @@ ${NOTE_HELP}` : staffMenuText(staff[0]!.first), command: "staff_menu", schoolId,
   }
   if (isNumber && !command) command = null;
 
-  const feesOn = mine.some((k) => k.fee);
+  const feesFeature = await Promise.all([...new Set(mine.map((k) => k.schoolId))].map((id) => schoolHas(db, id, "fees")));
+  const feesOn = mine.some((k) => k.fee) || feesFeature.some(Boolean);
   switch (command) {
     case "attendance": return done(await attendanceToday(db, pickChildren(text, mine) ?? mine, now), "attendance");
     case "absences": return done(await absences(db, pickChildren(text, mine) ?? mine, now), "absences");
