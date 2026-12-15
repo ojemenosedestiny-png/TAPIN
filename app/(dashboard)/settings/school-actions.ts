@@ -12,6 +12,7 @@ import type { ActionState } from "@/components/forms/field";
 import { normaliseNgPhone } from "@/lib/phone";
 import { checkRateLimitShared } from "@/lib/rate-limit-shared";
 import { processOutbox } from "@/lib/alerts";
+import { lastServiceDay, queueSummary } from "@/lib/church-alerts-server";
 import { queueBriefing } from "@/lib/briefing-server";
 
 export async function saveSchoolDay(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -212,6 +213,42 @@ const briefingSchema = z.object({
   phone_1: phoneOrEmpty,
   phone_2: phoneOrEmpty,
 });
+
+const churchAlertSchema = z.object({ head_phone: phoneOrEmpty, pastor_phone: phoneOrEmpty, tell_parents: z.boolean(), summary_enabled: z.boolean() });
+
+/** Who a church tells after its services: the children's church head (a child still waiting) and the pastor (the summary). */
+export async function saveChurchAlerts(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireSchoolArea("settings");
+  const db = createAdminClient();
+  if (user.schoolKind !== "church" || !(await schoolHas(db, user.schoolId, "church_checkin"))) return { errors: { _form: "Children's check-in isn't switched on." } };
+  const parsed = churchAlertSchema.safeParse({
+    head_phone: formData.get("head_phone") ?? "", pastor_phone: formData.get("pastor_phone") ?? "",
+    tell_parents: formData.get("tell_parents") === "on", summary_enabled: formData.get("summary_enabled") === "on",
+  });
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const { head_phone, tell_parents, pastor_phone, summary_enabled } = parsed.data;
+  // Without the pastor's part in the package, its fields aren't on the form: leave them as they are.
+  const reports = await schoolHas(db, user.schoolId, "church_reports");
+  const { error } = await db.from("church_alert_settings").upsert({ school_id: user.schoolId, head_phone, tell_parents, ...(reports ? { pastor_phone, summary_enabled } : {}), updated_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "school_id" });
+  if (error) return { errors: { _form: "Could not save. Please try again." } };
+  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "church.alerts", entity: "church_alert_settings", entityId: user.schoolId, details: { head: !!head_phone, tell_parents, ...(reports ? { pastor: !!pastor_phone, summary_enabled } : {}) } });
+  revalidatePath("/settings");
+  return { ok: "Saved." };
+}
+
+/** Sends the last service day's summary to the pastor now, to see what it looks like. */
+export async function sendSummaryTest(): Promise<ActionState> {
+  const user = await requireSchoolArea("settings");
+  const db = createAdminClient();
+  if (user.schoolKind !== "church" || !(await schoolHas(db, user.schoolId, "church_reports"))) return { errors: { _form: "The summary isn't part of your package." } };
+  if (!(await checkRateLimitShared(`church-summary-test:${user.schoolId}`, { max: 3, windowMs: 60 * 60_000 })).ok) return { errors: { _form: "You've sent 3 tests this hour. Please try later." } };
+  const day = await lastServiceDay(db, user.schoolId);
+  if (!day) return { errors: { _form: "No child has been checked in yet, so there is nothing to sum up." } };
+  if (!(await queueSummary(db, user.schoolId, day, new Date(), true))) return { errors: { _form: "Save the pastor's WhatsApp number first." } };
+  await processOutbox(db, { schoolId: user.schoolId, limit: 5 }).catch(() => undefined);
+  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "church.summary_test", entity: "church_alert_settings", entityId: user.schoolId });
+  return { ok: "Test summary on its way to the pastor." };
+}
 
 /** The morning briefing: on or off, the time, weekends, and up to two numbers besides the director's. */
 export async function saveBriefing(_prev: ActionState, formData: FormData): Promise<ActionState> {

@@ -9,7 +9,7 @@ import { ConfirmAction } from "@/components/forms/confirm-action";
 import { Button } from "@/components/ui/button";
 import { TeamForm } from "./team-form";
 import { TeamMemberActions } from "./team-member";
-import { BriefingForm, ChurchDeskForm, HandoverForm, HolidayForm, PhotoSnapForm, RetentionForm, SchoolDayForm, StaffSecurityForm, WalletSettingsForm } from "./school-forms";
+import { BriefingForm, ChurchAlertsForm, ChurchDeskForm, HandoverForm, HolidayForm, PhotoSnapForm, RetentionForm, SchoolDayForm, StaffSecurityForm, WalletSettingsForm } from "./school-forms";
 import { briefingSettings } from "@/lib/briefing-server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { schoolHas } from "@/lib/plans";
@@ -23,6 +23,7 @@ import Link from "next/link";
 import { removeHoliday } from "./school-actions";
 import { SafetyPeopleForm } from "./safety-form";
 import { MomentsSettingsForm } from "./moments-settings";
+import { churchAlertSettings } from "@/lib/church-alerts-server";
 import { momentsSettings } from "@/lib/moments-server";
 import { safetyPeople } from "@/lib/safety-server";
 
@@ -70,6 +71,8 @@ export default async function SettingsPage() {
   const moments = user.role === "school_admin" && (await schoolHas(createAdminClient(), user.schoolId, "moments")) ? await momentsSettings(createAdminClient(), user.schoolId) : null;
   const desk = user.schoolKind === "church" && (await schoolHas(createAdminClient(), user.schoolId, "wristband_print"))
     ? { parentTag: (await supabase.from("church_desk_settings").select("parent_tag").eq("school_id", user.schoolId).maybeSingle()).data?.parent_tag === true } : null;
+  const afterService = user.schoolKind === "church" && (await schoolHas(createAdminClient(), user.schoolId, "church_checkin"))
+    ? { values: await churchAlertSettings(createAdminClient(), user.schoolId), reports: await schoolHas(createAdminClient(), user.schoolId, "church_reports") } : null;
   const withPin = new Set(((pins ?? []) as { staff_id: string }[]).map((p) => p.staff_id));
   const staffWithoutPin = (staffList ?? []).filter((s) => !withPin.has(s.id)).length;
   const plan = ((mySub ?? []) as { plan_name: string; renews_on: string; status: string }[])[0] ?? null;
@@ -113,6 +116,12 @@ export default async function SettingsPage() {
           <h2 id="church-desk" className="text-lg font-semibold text-ink">Children&apos;s check-in desk</h2>
           <p className="mb-4 mt-1 text-sm text-muted-foreground">Each child gets a wristband. Set up the printer on the tablet itself: Printer and settings.</p>
           <ChurchDeskForm parentTag={desk.parentTag} />
+        </section>}
+
+        {afterService && <section className="surface rounded-xl p-6 shadow-sm" aria-labelledby="after-service">
+          <h2 id="after-service" className="text-lg font-semibold text-ink">After a service</h2>
+          <p className="mb-4 mt-1 text-sm text-muted-foreground">{afterService.reports ? "Who hears about a child still waiting, and who gets the day's numbers. The summary has counts only, never children's names." : "Who hears about a child still waiting."}</p>
+          <ChurchAlertsForm values={afterService.values} reports={afterService.reports} />
         </section>}
 
         {!org && <section className="surface rounded-xl p-6 shadow-sm xl:col-span-2" aria-labelledby="handover">

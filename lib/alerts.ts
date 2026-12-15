@@ -19,9 +19,12 @@ type Db = SupabaseClient;
 
 /** Receipts for money, and messages a child's safety depends on: sent whatever the hour and the month's allowance. */
 export const TRANSACTIONAL_TYPES = new Set(["topup", "withdrawal", "refund", "vendor_paid", "safety_alert",
-  "church_checkin", "church_pickup", "church_call"]); // a vigil's pickup codes can't wait for morning
-/** "Please come now" is wrong half an hour later. */
-const CALL_TTL_MS = 20 * 60_000;
+  "church_checkin", "church_pickup", "church_call", "church_uncollected"]); // a vigil's pickup codes can't wait for morning
+/** When a waiting message is no longer worth sending. "Please come now" is wrong half an hour later; a church's summary after an evening service waits for the morning. */
+function keepFor(type: string, vars: Record<string, unknown> | null): number {
+  if (type === "church_call" || type === "church_uncollected") return 20 * 60_000;
+  return type === "briefing" && vars?.summary ? 18 * 3_600_000 : MESSAGE_TTL_MS;
+}
 
 /**
  * Queues the guardian SMS for a student's tap. Called by /api/tap; the dedupe key
@@ -169,7 +172,7 @@ export async function processOutbox(db: Db, { limit = 50, send = sendSms, sendWa
 
     if (!school || !s) { await update({ status: "skipped", last_error: "School not found" }); result.skipped++; continue; }
 
-    if (t.getTime() - new Date(row.created_at).getTime() > (row.type === "church_call" ? CALL_TTL_MS : MESSAGE_TTL_MS)) {
+    if (t.getTime() - new Date(row.created_at).getTime() > keepFor(row.type, row.vars)) {
       await update({ status: "skipped", last_error: "Expired: too old to be useful" });
       result.skipped++;
       continue;

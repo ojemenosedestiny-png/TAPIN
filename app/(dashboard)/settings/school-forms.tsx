@@ -4,7 +4,7 @@ import { useActionState, useRef } from "react";
 import { CalendarPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, FormError, SelectField, useActionFeedback } from "@/components/forms/field";
-import { addHolidays, saveBriefing, saveChurchDesk, saveHandover, savePhotoSnap, saveRetention, saveSchoolDay, saveStaffSecurity, saveWalletSettings, sendBriefingTest } from "./school-actions";
+import { addHolidays, saveBriefing, saveChurchAlerts, saveChurchDesk, saveHandover, savePhotoSnap, saveRetention, saveSchoolDay, saveStaffSecurity, saveWalletSettings, sendBriefingTest, sendSummaryTest } from "./school-actions";
 import { ConfirmAction } from "@/components/forms/confirm-action";
 
 type School = { resumption_time: string; absence_cutoff_time: string; closing_time: string; timezone: string; sms_sender_name: string | null };
@@ -78,6 +78,38 @@ export function ChurchDeskForm({ parentTag }: { parentTag: boolean }) {
       </label>
       <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
     </form>
+  );
+}
+
+export function ChurchAlertsForm({ values, reports }: { values: { headPhone: string | null; tellParents: boolean; pastorPhone: string | null; summaryEnabled: boolean }; reports: boolean }) {
+  const [state, action, pending] = useActionState(saveChurchAlerts, {});
+  useActionFeedback(state);
+  const e = state.errors ?? {};
+  return (
+    <div className="space-y-4">
+      <form action={action} className="space-y-4" noValidate>
+        <FormError state={state} />
+        <Field name="head_phone" label="Children's church head, WhatsApp number" inputMode="tel" defaultValue={values.headPhone ?? ""} error={e.head_phone} placeholder="0803 123 4567"
+          hint="Gets a message if a child is still waiting 15 minutes after a service." className="max-w-md" />
+        <label className="flex items-start gap-3 rounded-lg bg-muted/60 p-4 text-sm">
+          <input type="checkbox" name="tell_parents" defaultChecked={values.tellParents} className="mt-0.5 size-4 accent-[var(--brand)]" />
+          <span>
+            <span className="block font-medium text-ink">Tell the child&apos;s parents too</span>
+            <span className="text-muted-foreground">Only once your desk marks every child as collected. Otherwise a parent already at home would be told their child is waiting.</span>
+          </span>
+        </label>
+        {reports && <>
+          <Field name="pastor_phone" label="Pastor, WhatsApp number" inputMode="tel" defaultValue={values.pastorPhone ?? ""} error={e.pastor_phone} placeholder="0805 765 4321"
+            hint="Gets one summary, half an hour after the day's last service." className="max-w-md" />
+          <label className="flex items-center gap-2 text-sm text-ink">
+            <input type="checkbox" name="summary_enabled" defaultChecked={values.summaryEnabled} className="size-4 accent-[var(--brand)]" /> Send the pastor a summary after the last service
+          </label>
+        </>}
+        <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
+      </form>
+      {reports && values.pastorPhone && <ConfirmAction action={sendSummaryTest} fields={{}} destructive={false} title="Send a test summary now?" confirmLabel="Send test"
+        description={`The numbers of your last service day go to ${values.pastorPhone} on WhatsApp.`} trigger={<Button variant="ghost" size="sm">Send a test now</Button>} />}
+    </div>
   );
 }
 

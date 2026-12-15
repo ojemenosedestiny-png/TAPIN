@@ -3,6 +3,7 @@ import { HousePlus } from "lucide-react";
 import type { SchoolUser } from "@/lib/auth/session";
 import type { createClient } from "@/lib/supabase/server";
 import { clock, serviceDay } from "@/lib/church";
+import { collectState } from "@/lib/church-room";
 import { fetchAllPages } from "@/lib/reports";
 import { localDate } from "@/lib/time";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ export async function ChurchToday({ supabase, school, now }: { user: SchoolUser;
   const head = { count: "exact" as const, head: true };
   const [{ data: rows }, { data: sessions }, families, children, firstTimers, waiting, rooms] = await Promise.all([
     supabase.from("services").select("id, name, weekday, on_date, checkin_opens_at, starts_at, ends_at").eq("active", true).order("starts_at"),
-    supabase.from("service_sessions").select("id, service_id, name, status").or(`date.eq.${today},status.eq.open`),
+    supabase.from("service_sessions").select("id, service_id, name, status, ends_at").or(`date.eq.${today},status.eq.open`),
     supabase.from("families").select("id", head),
     supabase.from("students").select("id", head).eq("status", "active"),
     supabase.from("families").select("id", head).eq("first_timer", true),
@@ -95,7 +96,7 @@ export async function ChurchToday({ supabase, school, now }: { user: SchoolUser;
               <h2 className="text-lg font-semibold text-ink">Children in now: {s.name}</h2>
               <p className="text-sm tabular-nums text-muted-foreground"><span className="font-medium text-ink">{here.length}</span> in now, <span className="font-medium text-ink">{collected}</span> collected</p>
             </div>
-            {s.status === "closed" && (
+            {here.length > 0 && collectState(s.ends_at as string, now) === "late" && (
               <p role="alert" className="mb-3 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-900 ring-1 ring-red-200">
                 This service is over and {here.length === 1 ? "1 child has" : `${here.length} children have`} not been collected.
               </p>

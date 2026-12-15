@@ -7,6 +7,7 @@ import { expireHandovers, latePickupSweep } from "@/lib/handover-server";
 import { sweepTopups } from "@/lib/topups-server";
 import { sweepFeePayments } from "@/lib/fees-server";
 import { queueDueBriefings } from "@/lib/briefing-server";
+import { churchAfterServices } from "@/lib/church-alerts-server";
 import { queueClassUpdates } from "@/lib/class-updates-server";
 import { escalateHelpRequests } from "@/lib/safety-server";
 import { cleanupMoments } from "@/lib/moments-server";
@@ -22,6 +23,8 @@ export async function GET(req: NextRequest) {
   const fees = await sweepFeePayments(db).catch((e) => ({ error: (e as Error).message }));
   // Morning briefings whose time has come (sent in the batch below).
   const briefings = await queueDueBriefings(db).catch((e) => ({ error: (e as Error).message }));
+  // Churches: children still waiting 15 minutes after a service, and the pastor's summary after the last one.
+  const church = await churchAfterServices(db).catch((e) => ({ error: (e as Error).message }));
   // Lesson updates for parents who chose them (grouped; sent in the batch below).
   const classUpdates = await queueClassUpdates(db).catch((e) => ({ error: (e as Error).message }));
   // Help requests nobody opened in time go to the principal.
@@ -41,5 +44,5 @@ export async function GET(req: NextRequest) {
   const latePickups = await latePickupSweep(db).catch((e) => ({ error: (e as Error).message }));
   // Taps waiting for a school's own portal (retries after a network failure or portal downtime).
   const portal = await processPortalDeliveries(db, { limit: 100 }).catch((e) => ({ error: (e as Error).message }));
-  return NextResponse.json({ ...total, portal, handovers, latePickups, topups, fees, briefings, classUpdates, helpEscalated, moments });
+  return NextResponse.json({ ...total, portal, handovers, latePickups, topups, fees, briefings, church, classUpdates, helpEscalated, moments });
 }

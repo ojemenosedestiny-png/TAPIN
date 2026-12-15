@@ -22,7 +22,7 @@ export const metadata: Metadata = { title: "Alerts" };
 const STATUS: Record<string, [PillTone, string]> = {
   queued: ["slate", "Queued"], sending: ["teal", "Sending"], sent: ["green", "Sent"], failed: ["red", "Failed"], skipped: ["amber", "Skipped"],
 };
-const KIND_ICON = { unknown_card: CreditCard, no_card: CreditCard, device_offline: WifiOff, late_arrival: Bell, sms_failed: MessageSquare, allowance: AlertTriangle, attendance_watch: Eye, absence_chase: PhoneCall, missing_child: AlertTriangle, pattern: TrendingDown, teacher_note: MessageSquare, fees: Receipt, out_of_class: DoorOpen, church_code: AlertTriangle } as const;
+const KIND_ICON = { unknown_card: CreditCard, no_card: CreditCard, device_offline: WifiOff, late_arrival: Bell, sms_failed: MessageSquare, allowance: AlertTriangle, attendance_watch: Eye, absence_chase: PhoneCall, missing_child: AlertTriangle, pattern: TrendingDown, teacher_note: MessageSquare, fees: Receipt, out_of_class: DoorOpen, church_code: AlertTriangle, church_waiting: AlertTriangle } as const;
 const FILTERS = ["all", "failed", "queued", "sent", "skipped"] as const;
 
 export default async function AlertsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
