@@ -32,12 +32,15 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return null;
 
-  const { data: profile } = await supabase
+  const { data: profile, error } = await supabase
     .from("users")
-    .select("id, email, name, role, school_id, schools(name, kind)")
+    // The link is named because safety_people also joins users to schools.
+    .select("id, email, name, role, school_id, schools!users_school_id_fkey(name, kind)")
     .eq("id", auth.user.id)
     .maybeSingle();
 
+  // A failed lookup is not "signed out": treating it so would bounce a signed-in person between pages for ever.
+  if (error) throw new Error(`Could not load the signed-in user (${error.code})`);
   if (!profile || !isRole(profile.role)) return null;
 
   // Read from the session token: no network call.
