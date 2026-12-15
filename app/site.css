@@ -138,7 +138,7 @@
 .site .plan .blurb { margin: 0; font-size: 15px; color: var(--slate); }
 .site .plan ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 15px; color: var(--slate-3); }
 .site .plan.featured ul { color: #e2f2ef; }
-.site .popular { margin: 0; font-size: 12px; font-weight: 800; color: var(--ink); background: var(--gold-2); padding: 5px 10px; border-radius: 999px; }
+.site .popular { margin: 0; font-size: 12px; font-weight: 800; color: #0f172a; background: var(--gold-2); padding: 5px 10px; border-radius: 999px; }
 
 /* FAQ */
 .site details { border-top: 1px solid var(--line); padding: 22px 0; }

@@ -239,7 +239,7 @@ export default async function Home() {
             <div className="bubble warn" data-reveal style={d(6)}>TapIn: David has not arrived at school today. Please contact the school if you were not expecting this.</div>
           </div>
           <div style={{ flex: "1 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 20 }} data-reveal>
-            <p className="eyebrow" style={{ color: "var(--mint)" }}>For parents</p>
+            <p className="eyebrow" style={{ color: "#ccfbf1" }}>For parents</p>
             <h2 id="par-h" className="big">Peace of mind, every school day.</h2>
             <p style={{ margin: 0, fontSize: 18, color: "#D5F3EE" }}>You&apos;ll know your child got to school safely, and when they left. No app to install. Just a message on the phone you already have.</p>
           </div>
