@@ -105,7 +105,7 @@ export async function ChurchToday({ supabase, school, now }: { user: SchoolUser;
                 const n = here.filter((x) => x.room_id === r.id).length;
                 return (
                   <li key={r.id as string} className="flex items-center justify-between gap-3 px-4 py-3">
-                    <p className="min-w-0 truncate font-medium text-ink">{r.name}</p>
+                    <Link href={`/room?room=${r.id}`} className="min-w-0 truncate font-medium text-ink hover:underline">{r.name}</Link>
                     <p className="flex shrink-0 items-center gap-3 text-sm tabular-nums">
                       {n >= r.capacity && <StatusPill tone="amber">Full</StatusPill>}
                       <span className={n >= r.capacity ? "font-medium text-amber-800" : "text-muted-foreground"}>{n} of {r.capacity}</span>

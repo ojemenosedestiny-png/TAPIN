@@ -92,7 +92,7 @@ describe("registering a family", () => {
 
 describe("a church sees church pages only", () => {
   it("no school page, whatever the link; and a school or office never sees church pages", () => {
-    for (const a of ["students", "classes", "lessons", "wallet", "fees", "moments", "safety", "incident-report", "sick-bay", "pickup", "enroll", "notes", "reports", "emergency"] as const) {
+    for (const a of ["students", "classes", "lessons", "wallet", "fees", "moments", "safety", "incident-report", "sick-bay", "pickup", "enroll", "notes", "reports"] as const) {
       expect(canAccessAs("school_admin", a, "church")).toBe(false);
     }
     for (const a of ["families", "rooms", "services"] as const) {

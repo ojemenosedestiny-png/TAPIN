@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { broadcastParents, markPerson, setEmergencyPin, startRollCall } from "./actions";
 
-export function StartRollCall({ needsPin }: { needsPin: boolean }) {
+export function StartRollCall({ needsPin, church = false }: { needsPin: boolean; church?: boolean }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState<ActionState, FormData>(startRollCall, {});
   useActionFeedback(state, () => setOpen(false));
@@ -22,7 +22,7 @@ export function StartRollCall({ needsPin }: { needsPin: boolean }) {
         <form action={action} className="space-y-4" noValidate>
           <DialogHeader>
             <DialogTitle>Start a roll call?</DialogTitle>
-            <DialogDescription>Everyone tapped in today goes on the list. Every kiosk switches to the assembly screen and marks people safe as they tap.</DialogDescription>
+            <DialogDescription>{church ? "Every child still checked in goes on the list, by room. Leaders tick them safe on their phones." : "Everyone tapped in today goes on the list. Every kiosk switches to the assembly screen and marks people safe as they tap."}</DialogDescription>
           </DialogHeader>
           <FormError state={state} />
           <div className="grid grid-cols-2 gap-2">

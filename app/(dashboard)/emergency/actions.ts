@@ -37,7 +37,7 @@ export async function startRollCall(_prev: ActionState, fd: FormData): Promise<A
   if (!started) return { errors: { _form: "Could not start the roll call. Please try again." } };
   if (started.created) await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "emergency.start", entity: "emergencies", entityId: started.id, details: { kind } });
   revalidatePath("/emergency");
-  return { ok: started.created ? "Roll call started. Every kiosk now marks people safe." : "A roll call is already running." };
+  return { ok: started.created ? user.schoolKind === "church" ? "Roll call started. Tick each child as you see them." : "Roll call started. Every kiosk now marks people safe." : "A roll call is already running." };
 }
 
 const markSchema = z.object({ id: idSchema, safe: z.enum(["1", "0"]) });

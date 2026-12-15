@@ -44,10 +44,10 @@ export function groupRoll(people: readonly RollPerson[]): RollGroup[] {
     }));
 }
 
-export function defaultBroadcast(kind: "real" | "drill", school: string): string {
+export function defaultBroadcast(kind: "real" | "drill", school: string, church = false): string {
   return kind === "drill"
     ? `${school}: we held an emergency drill today. All children took part safely. No action is needed.`
-    : `${school}: there was an emergency at school today. Your child is safe and accounted for. We will share more information soon.`;
+    : `${school}: there was an emergency at ${church ? "church" : "school"} today. Your child is safe and accounted for. We will share more information soon.`;
 }
 
 /** "12 min" / "1h 05m" between two instants. */

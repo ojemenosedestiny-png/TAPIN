@@ -10,7 +10,9 @@ import { saveRoom } from "./actions";
 
 const AGES = Array.from({ length: MAX_CHILD_AGE + 1 }, (_, i) => i);
 
-export function RoomDialog({ existing }: { existing?: Room }) {
+export type Leader = { id: string; name: string };
+
+export function RoomDialog({ existing, people, leading = [] }: { existing?: Room; people: Leader[]; leading?: string[] }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState<ActionState, FormData>(saveRoom, {});
   useActionFeedback(state, () => setOpen(false));
@@ -38,6 +40,19 @@ export function RoomDialog({ existing }: { existing?: Room }) {
             <SelectField id={`room-to-${key}`} name="to" label="Oldest" defaultValue={years.to} error={e.to}>{AGES.map((a) => <option key={a} value={a}>Age {a}</option>)}</SelectField>
             <Field id={`room-cap-${key}`} name="capacity" label="Most children" type="number" inputMode="numeric" min={1} max={1000} defaultValue={existing?.capacity ?? 20} error={e.capacity} required />
           </div>
+          <fieldset className="space-y-1.5">
+            <legend className="text-sm font-medium text-ink">Leaders</legend>
+            {people.length > 0 && (
+              <div className="max-h-44 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+                {people.map((p) => (
+                  <label key={p.id} className="flex min-h-11 cursor-pointer items-center gap-3 px-3 text-sm text-ink">
+                    <input type="checkbox" name="leader" value={p.id} defaultChecked={leading.includes(p.id)} className="size-4 accent-brand" /> {p.name}
+                  </label>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">{people.length ? "They see this room's children, with allergy and medical notes, on their own phone." : "To choose a leader, first add a Room leader login in Settings, under Team."}</p>
+          </fieldset>
           <DialogFooter><Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save room"}</Button></DialogFooter>
         </form>
       </DialogContent>

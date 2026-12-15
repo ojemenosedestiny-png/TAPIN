@@ -107,6 +107,7 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "church_settings", order: "school_id" },
   { name: "family_signups", order: "id" },
   { name: "rooms", order: "id" },
+  { name: "room_leaders", order: "id" },
   { name: "services", order: "id" },
   { name: "service_sessions", order: "id" },
   { name: "church_desk_settings", order: "school_id" },
@@ -115,6 +116,7 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "church_worker_sessions", order: "started_at" },
   { name: "church_pickups", order: "created_at" },
   { name: "church_checkins", order: "id" },
+  { name: "parent_calls", order: "created_at" },
   { name: "church_audit", order: "id" },
 ];
 

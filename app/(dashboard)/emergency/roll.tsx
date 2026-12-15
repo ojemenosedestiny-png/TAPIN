@@ -7,7 +7,7 @@ import { MarkButton } from "./forms";
 /** The roll, by class: missing people first. `live` adds the tick buttons. */
 export function RollList({ people, tz, live }: { people: RollPerson[]; tz: string; live: boolean }) {
   const groups = groupRoll(people);
-  if (!groups.length) return <p className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">Nobody was tapped in when the roll call started.</p>;
+  if (!groups.length) return <p className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">Nobody was in when the roll call started.</p>;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       {groups.map((g) => (

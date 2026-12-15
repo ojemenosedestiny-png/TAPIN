@@ -176,6 +176,18 @@ export function inSession(lastInboundAt: Date | null, now = new Date()): boolean
 /** One incoming message. A voice note has empty text and the Meta media id of the recording. */
 export type Incoming = { phone: string; text: string; id: string | null; audio?: { id: string; mime: string } };
 
+/** Meta's receipts for messages we sent: which were read, and which could not be delivered after all. */
+export function parseReceipts(body: unknown): { read: string[]; failed: string[] } {
+  const out = { read: [] as string[], failed: [] as string[] };
+  const entries = body && typeof body === "object" ? (body as { entry?: unknown }).entry : null;
+  for (const e of Array.isArray(entries) ? (entries as { changes?: { value?: { statuses?: { id?: unknown; status?: unknown }[] } }[] }[]) : []) {
+    for (const s of (e?.changes ?? []).flatMap((c) => c.value?.statuses ?? [])) {
+      if (typeof s.id === "string" && (s.status === "read" || s.status === "failed")) out[s.status].push(s.id);
+    }
+  }
+  return out;
+}
+
 /**
  * Pulls the sender, text and message id out of a webhook body. Understands Meta's WhatsApp Cloud API
  * format and the flat formats used by Termii and similar providers.

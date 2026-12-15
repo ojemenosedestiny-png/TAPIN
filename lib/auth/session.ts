@@ -67,7 +67,7 @@ export async function requireArea(area: Area): Promise<CurrentUser> {
   if (!user) redirect("/login");
   if (user.needsMfa) redirect("/auth/mfa");
   if (user.needsMfaSetup && area !== "account") redirect("/account?setup=2fa");
-  if (!canAccessAs(user.role, area, user.schoolKind)) redirect(homePath(user.role));
+  if (!canAccessAs(user.role, area, user.schoolKind)) redirect(homePath(user.role, user.schoolKind));
   return user;
 }
 
@@ -76,7 +76,7 @@ export type SchoolUser = CurrentUser & { schoolId: string };
 /** For school-scoped pages/actions: a school admin (or teacher, if allowed) with a school. */
 export async function requireSchoolArea(area: Area): Promise<SchoolUser> {
   const user = await requireArea(area);
-  if (!user.schoolId) redirect(homePath(user.role));
+  if (!user.schoolId) redirect(homePath(user.role, user.schoolKind));
   return user as SchoolUser;
 }
 

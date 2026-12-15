@@ -60,7 +60,7 @@ export default function PrivacyPage() {
         </ul>
 
         <h2>Churches: children&apos;s check-in</h2>
-        <p>A church that uses TapIn keeps each family&apos;s name, the parents&apos; names and WhatsApp numbers, and each child&apos;s name, date of birth and any allergy or medical note a parent gives. A child&apos;s photo is kept only if a parent says yes. The church uses this to place children in the right room and return them to the right family. It records who collected each child, when, and which worker released them; that record can't be changed. If you register from the church&apos;s poster, the church checks your form first; forms nobody answers are deleted after 60 days. A church can delete a family and everything about it at any time: ask the church.</p>
+        <p>A church that uses TapIn keeps each family&apos;s name, the parents&apos; names and WhatsApp numbers, and each child&apos;s name, date of birth and any allergy or medical note a parent gives. A child&apos;s photo is kept only if a parent says yes. The church uses this to place children in the right room and return them to the right family. A child&apos;s allergy and medical notes are shown to the leader of the room they are in, and to no other leader. It records who collected each child, when, and which worker released them; that record can&apos;t be changed. If you register from the church&apos;s poster, the church checks your form first; forms nobody answers are deleted after 60 days. A church can delete a family and everything about it at any time: ask the church.</p>
 
         <h2>Who can see it</h2>
         <ul>

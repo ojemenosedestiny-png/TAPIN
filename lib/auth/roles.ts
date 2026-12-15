@@ -31,14 +31,15 @@ export type Area =
   | "incident-report" // any teacher or admin reports an incident (it goes to the safety leads)
   | "families" // church: families, their cards and the registration poster
   | "rooms" // church: rooms by age
+  | "room" // church: the children in a room now, for its leader
   | "services" // church: services and each time one is held
   | "safety"; // help requests and incidents: only the school's safety leads and principal (checked on each page)
 
 const ACCESS: Record<Role, readonly Area[]> = {
   // No routine access to student records.
   super_admin: ["platform", "help", "account", "invoices", "activity"],
-  school_admin: ["today", "setup", "students", "staff", "lessons", "pickup", "emergency", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "orders", "wallet", "notes", "fees", "sick-bay", "safety", "incident-report", "moments", "families", "rooms", "services"],
-  teacher: ["today", "students", "reports", "my-report", "emergency", "help", "account", "safety", "incident-report", "moments"],
+  school_admin: ["today", "setup", "students", "staff", "lessons", "pickup", "emergency", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "orders", "wallet", "notes", "fees", "sick-bay", "safety", "incident-report", "moments", "families", "rooms", "room", "services"],
+  teacher: ["today", "room", "students", "reports", "my-report", "emergency", "help", "account", "safety", "incident-report", "moments"],
   // The nurse sees the sick bay list and nothing else about the children.
   nurse: ["sick-bay", "help", "account", "safety"],
 };
@@ -54,14 +55,18 @@ export type OrgKind = "school" | "organisation" | "church";
 export const ORG_HIDDEN: readonly Area[] = ["students", "classes", "lessons", "pickup", "my-report", "enroll", "wallet", "notes", "fees", "sick-bay", "safety", "incident-report", "moments"];
 
 /** Only a church has these. */
-export const CHURCH_ONLY: readonly Area[] = ["families", "rooms", "services"];
+export const CHURCH_ONLY: readonly Area[] = ["families", "rooms", "room", "services"];
 
-/** A church sees church pages only. Reports and the roll call come back once they have church versions. */
-export const CHURCH_HIDDEN: readonly Area[] = [...ORG_HIDDEN, "reports", "emergency"];
+/** A church sees church pages only. Reports come back once they have a church version. */
+export const CHURCH_HIDDEN: readonly Area[] = [...ORG_HIDDEN, "reports"];
+
+/** A church's "teacher" login is a room leader: their rooms and the roll call, and nothing else about families. */
+export const ROOM_LEADER_AREAS: readonly Area[] = ["room", "emergency", "account"];
 
 /** canAccess, also hiding pupil areas from organisations and churches, and church areas from everyone else. */
 export function canAccessAs(role: Role, area: Area, kind: OrgKind | null | undefined): boolean {
   if (!canAccess(role, area)) return false;
+  if (kind === "church" && role === "teacher") return ROOM_LEADER_AREAS.includes(area);
   if (kind === "church") return !CHURCH_HIDDEN.includes(area);
   return !CHURCH_ONLY.includes(area) && !(kind === "organisation" && ORG_HIDDEN.includes(area));
 }
@@ -71,7 +76,8 @@ export function isOrgKind(v: unknown): v is OrgKind {
 }
 
 /** Where a user lands after logging in. */
-export function homePath(role: Role): string {
+export function homePath(role: Role, kind?: OrgKind | null): string {
+  if (kind === "church" && role === "teacher") return "/room";
   return role === "super_admin" ? "/platform" : role === "nurse" ? "/sick-bay" : "/today";
 }
 
@@ -79,7 +85,7 @@ export function homePath(role: Role): string {
 export function areaForPath(pathname: string): Area | null {
   const first = pathname.split("/").filter(Boolean)[0] ?? "";
   const areas: readonly string[] = [
-    "platform", "today", "setup", "students", "staff", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "lessons", "my-report", "pickup", "emergency", "orders", "wallet", "notes", "fees", "sick-bay", "safety", "incident-report", "moments", "families", "rooms", "services",
+    "platform", "today", "setup", "students", "staff", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "lessons", "my-report", "pickup", "emergency", "orders", "wallet", "notes", "fees", "sick-bay", "safety", "incident-report", "moments", "families", "rooms", "room", "services",
   ];
   return areas.includes(first) ? (first as Area) : null;
 }

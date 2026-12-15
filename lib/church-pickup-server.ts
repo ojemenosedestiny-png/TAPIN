@@ -13,6 +13,7 @@ import { checkRateLimitShared } from "@/lib/rate-limit-shared";
 import { tryStaffPin } from "@/lib/staff-security-server";
 import { staffPinLocked } from "@/lib/staff-security";
 import { messagingApi, sendSms, sendWhatsAppTemplate, termiiConfig, whatsappTemplateFor } from "@/lib/termii";
+import { markCollected } from "@/lib/emergency-server";
 import { friendlyTime, localDate } from "@/lib/time";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -283,6 +284,7 @@ export async function releaseChildren(db: Db, device: KioskDevice, req: ReleaseR
   if (error) throw new Error(`church release (${error.code})`);
   const out = data as { result: ReleaseAnswer["result"]; person_id: string | null; code_id: string | null; children: { child_id: string; state: "released" | "again" | "gone" | "not_linked" | "wrong_code"; checkin_id?: string; family_id?: string }[] };
   if (out.result !== "ok") return { result: out.result };
+  await markCollected(db, device.school.id, out.children.filter((c) => c.state === "released").map((c) => c.child_id), at);
   await queueCollected(db, device, out, at).catch((e) => console.error("church pickup message", (e as Error).message));
   return { result: "ok", children: out.children.map(({ child_id, state }) => ({ child_id, state })) };
 }

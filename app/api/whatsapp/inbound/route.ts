@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { runAfter } from "@/lib/background";
-import { parseInbound } from "@/lib/whatsapp-assistant";
+import { parseInbound, parseReceipts } from "@/lib/whatsapp-assistant";
 import { handleInbound } from "@/lib/whatsapp-assistant-server";
 import { validMetaSignature } from "@/lib/meta-whatsapp";
 
@@ -57,6 +57,14 @@ export async function POST(req: NextRequest) {
   }
   const messages = parseInbound(body).slice(0, 10);
   console.info(`[whatsapp inbound] accepted: ${messages.length} message(s)`);
+  const receipts = parseReceipts(body);
+  if (receipts.read.length || receipts.failed.length) {
+    // "Seen" on a room leader's phone. Receipts for any other message change nothing.
+    runAfter("whatsapp receipts", async () => {
+      const { error } = await createAdminClient().rpc("church_call_receipts", { p_read: receipts.read, p_failed: receipts.failed });
+      if (error) console.error("whatsapp receipts", error.code);
+    });
+  }
   if (messages.length) {
     const db = createAdminClient();
     runAfter("whatsapp assistant", async () => {

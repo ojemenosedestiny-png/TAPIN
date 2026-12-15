@@ -2,12 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { requireSchoolArea } from "@/lib/auth/session";
+import type { OrgKind } from "@/lib/auth/roles";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
 import { createStaffUserSchema, fieldErrors } from "@/lib/validation";
 import type { ActionState } from "@/components/forms/field";
 import { idSchema } from "@/lib/validation";
 import { z } from "zod";
+
+/** An office has admins only. A church has admins and room leaders (saved as "teacher"). */
+function roleAllowed(kind: OrgKind | null, role: string): boolean {
+  return kind === "school" || role === "school_admin" || (kind === "church" && role === "teacher");
+}
 
 /** School admin creates a login for a teacher (or another school admin) in their own school. */
 export async function createTeamLogin(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -16,8 +22,7 @@ export async function createTeamLogin(_prev: ActionState, formData: FormData): P
   const parsed = createStaffUserSchema.safeParse({ ...Object.fromEntries(formData), school_id: user.schoolId });
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const input = parsed.data;
-  // Organisations have admins only: teachers see classes and pupils, which an office doesn't have.
-  if (user.schoolKind !== "school" && input.role !== "school_admin") return { errors: { role: "Only admin logins for now." } };
+  if (!roleAllowed(user.schoolKind, input.role)) return { errors: { role: "Choose a role from the list." } };
 
   const db = createAdminClient();
   const { data: created, error } = await db.auth.admin.createUser({ email: input.email, password: input.password, email_confirm: true });
@@ -51,7 +56,7 @@ export async function updateTeamMember(_prev: ActionState, formData: FormData): 
   const { id, name, role } = parsed.data;
   const staffId = parsed.data.staff_id || null;
   if (id === user.id && role !== "school_admin") return { errors: { role: "You can't remove your own admin role. Ask another admin." } };
-  if (user.schoolKind !== "school" && role !== "school_admin") return { errors: { role: "Only admin logins for now." } };
+  if (!roleAllowed(user.schoolKind, role)) return { errors: { role: "Choose a role from the list." } };
   const db = createAdminClient();
   if (staffId) {
     const { data: st } = await db.from("staff").select("id").eq("id", staffId).eq("school_id", user.schoolId).maybeSingle();
