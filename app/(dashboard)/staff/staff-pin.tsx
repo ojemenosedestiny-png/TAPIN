@@ -5,7 +5,7 @@ import { KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FormError, useActionFeedback } from "@/components/forms/field";
-import { changeStaffPin, setStaffPin } from "./actions";
+import { changeStaffPin, setChurchWorker, setStaffPin } from "./actions";
 
 /** Set or change a staff member's 4-digit kiosk PIN. The admin chooses it and tells the person privately. */
 export function StaffPinDialog({ staffId, name, hasPin }: { staffId: string; name: string; hasPin: boolean }) {
@@ -32,6 +32,19 @@ export function StaffPinDialog({ staffId, name, hasPin }: { staffId: string; nam
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Churches: may this person release children at pickup? */
+export function ChurchWorkerButton({ staffId, on }: { staffId: string; on: boolean }) {
+  const [state, action, pending] = useActionState(setChurchWorker, {});
+  useActionFeedback(state);
+  return (
+    <form action={action}>
+      <input type="hidden" name="staff_id" value={staffId} />
+      <input type="hidden" name="on" value={on ? "0" : "1"} />
+      <Button type="submit" variant={on ? "ghost" : "outline"} disabled={pending}>{on ? "Stop" : "Allow to release children"}</Button>
+    </form>
   );
 }
 

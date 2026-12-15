@@ -147,10 +147,10 @@ export function readQueue(storage: Pick<Storage, "getItem"> | undefined): Checki
 }
 
 /**
- * Sends saved check-ins oldest first. A child is already in a room, so one is only let go when the server has it or
+ * Sends saved check-ins (or releases) oldest first. A child is already in a room, so one is only let go when the server has it or
  * says it can never take it (400, 404, 422): no connection, a switched-off tablet or a busy server all keep it.
  */
-export async function sendQueue(queue: readonly CheckinRequest[], send: (r: CheckinRequest) => Promise<number | null>): Promise<{ left: CheckinRequest[]; refused: number }> {
+export async function sendQueue<T>(queue: readonly T[], send: (r: T) => Promise<number | null>): Promise<{ left: T[]; refused: number }> {
   const left = [...queue];
   let refused = 0;
   while (left.length) {

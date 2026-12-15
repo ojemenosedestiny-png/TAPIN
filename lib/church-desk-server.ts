@@ -33,16 +33,19 @@ export async function deskData(db: Db, church: Church, deviceId: string, print: 
   };
 }
 
-/** Today's and last night's services, and who is checked in: every few seconds, so two desks agree. */
+/**
+ * Today's and last night's services, and who is still in: every few seconds, so two desks agree. A child waiting after
+ * their service has closed is still in.
+ */
 export async function deskStatus(db: Db, church: Church, now = new Date()): Promise<{ sessions: DeskSession[]; in: DeskIn[] }> {
   const since = localDate(new Date(now.getTime() - 86_400_000), church.timezone);
   const { data, error } = await db.from("service_sessions").select("id, service_id, date, status").eq("school_id", church.id).gte("date", since);
   if (error) throw new Error(`desk status (${error.code})`);
   const sessions = (data ?? []) as DeskSession[];
-  const open = sessions.filter((s) => s.status === "open").map((s) => s.id);
-  const rows = open.length
+  const ids = sessions.map((s) => s.id);
+  const rows = ids.length
     ? await fetchAllPages<{ session_id: string; child_id: string; family_id: string; code: string; room_id: string | null }>((a, b) =>
-      db.from("church_checkins").select("session_id, child_id, family_id, code, room_id").in("session_id", open).is("released_at", null).order("id").range(a, b))
+      db.from("church_checkins").select("session_id, child_id, family_id, code, room_id").in("session_id", ids).is("released_at", null).order("id").range(a, b))
     : [];
   return { sessions, in: rows.map((r) => ({ session_id: r.session_id, child: r.child_id, family: r.family_id, code: r.code, room: r.room_id })) };
 }

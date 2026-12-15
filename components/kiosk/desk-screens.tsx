@@ -12,10 +12,10 @@ export type Tone = "green" | "amber" | "red";
 export type DoneKid = { id: string; first: string; allergy: boolean; code: string; room: string | null };
 export type PrintState = { is: "off" | "printing" | "printed" } | { is: "failed"; error: string };
 
-const pad = { padding: "40px 56px 32px" };
-const heading = "[font-family:inherit] font-extrabold tracking-[-1.5px]";
+export const pad = { padding: "40px 56px 32px" };
+export const heading = "[font-family:inherit] font-extrabold tracking-[-1.5px]";
 
-function BigButton({ children, onClick, disabled, quiet, className }: { children: React.ReactNode; onClick: () => void; disabled?: boolean; quiet?: boolean; className?: string }) {
+export function BigButton({ children, onClick, disabled, quiet, className }: { children: React.ReactNode; onClick: () => void; disabled?: boolean; quiet?: boolean; className?: string }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled}
       className={cn("inline-flex h-[72px] items-center justify-center gap-3 rounded-[14px] px-9 text-[24px] font-bold transition-transform active:scale-[0.98] disabled:opacity-40", className)}
@@ -29,7 +29,7 @@ function AllergyMark() {
   return <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-[15px] font-bold" style={{ background: "#DC2626", color: "#fff" }}><AlertTriangle className="size-4" aria-hidden /> Allergy</span>;
 }
 
-function TilePhoto({ path, first }: { path: string | null; first: string }) {
+export function TilePhoto({ path, first }: { path: string | null; first: string }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let on = true;
@@ -58,6 +58,8 @@ export function ChooseScreen({ data, person, options, rowsFor, busy, error, chur
   const kids = data.children.filter((c) => person.children.includes(c.id));
   const inRow = new Map(rows.map((r) => [r.child, r]));
   const free = kids.filter((k) => !inRow.has(k.id));
+  // Everyone is in: this tap is probably to collect them.
+  const collecting = !free.length;
   const [picked, setPicked] = useState<string[]>(() => (kids.length === 1 ? kids.map((k) => k.id) : []));
   const going = picked.filter((id) => free.some((k) => k.id === id));
   const already = kids.flatMap((k) => inRow.get(k.id) ?? []);
@@ -78,7 +80,7 @@ export function ChooseScreen({ data, person, options, rowsFor, busy, error, chur
           ) : <div className="max-w-[420px] shrink-0 truncate text-[18px] font-semibold" style={{ color: C.soft }}>{service.service.name}</div>}
         </div>
         <h1 className={cn(heading, "mt-5 truncate text-[46px] leading-[1.15]")}>Hello, {person.first}</h1>
-        <p className="mt-1 text-[22px]" style={{ color: C.soft }}>{free.length ? "Choose the children with you today." : "Everyone on this card is checked in."}</p>
+        <p className="mt-1 text-[22px]" style={{ color: C.soft }}>{collecting ? "Everyone on this card is checked in. Collecting them? See the worker at pickup." : "Choose the children with you today."}</p>
 
         <ul className="mt-5 grid min-h-0 flex-1 auto-rows-min grid-cols-4 gap-5 overflow-y-auto pb-2">
           {kids.map((k) => {

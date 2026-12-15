@@ -135,6 +135,11 @@ export function menuText(name: string | null, feesOn: boolean, walletOn = false)
   ].filter(Boolean).join("\n");
 }
 
+/** The only thing a church parent can ask for. */
+export function churchMenuText(name: string | null, churches: readonly string[]): string {
+  return `${name ? `Hello ${name}` : "Hello"}, this is TapIn for ${churches.join(" and ")}. Is someone else collecting your child today? Reply 6 and I'll send a one-day pickup code to give them.`;
+}
+
 /** A staff member asking for a (new) kiosk check-in PIN. "ping" too: it's how many people type it. */
 export function isPinRequest(text: string): boolean {
   return /\b(pins?|pings?)\b/.test(clean(text));

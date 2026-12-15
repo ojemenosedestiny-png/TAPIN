@@ -3,7 +3,8 @@ import { runAfter } from "@/lib/background";
 import { z } from "zod";
 import { authenticateKiosk, type KioskDevice } from "@/lib/kiosk-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { NO_CARD_UID, cardKey, normaliseUid } from "@/lib/nfc";
+import { NO_CARD_UID, normaliseUid } from "@/lib/nfc";
+import { misreadCard } from "@/lib/cards-server";
 import { noCardNotes } from "@/lib/no-card";
 import { decideTap, resolveTapTime } from "@/lib/attendance";
 import { greetingForHour } from "@/lib/greeting";
@@ -491,25 +492,6 @@ async function confirmNoCard(db: Db, schoolId: string, nc: { student_id: string;
   const { data: staff } = await db.from("staff").select("name, status").eq("id", staffCard.holder_id).maybeSingle();
   if (!staff || staff.status !== "active") return null;
   return { studentId: student.id as string, staffName: staff.name as string };
-}
-
-type CardRow = { id: string; holder_type: string; holder_id: string; status: string };
-
-/**
- * The card a misread UID belongs to: same length, same maker byte and the same last 3 bytes (cardKey), and the
- * only such card in the school. Anything less certain stays "not recognised".
- */
-async function misreadCard(db: Db, schoolId: string, uid: string): Promise<CardRow | null> {
-  const key = cardKey(uid);
-  if (key === uid) return null;
-  const { data } = await db.from("cards").select("id, uid, holder_type, holder_id, status").eq("school_id", schoolId).like("uid", `%${key}`).limit(5);
-  const same = (data ?? []).filter((c) => c.uid.length === uid.length && c.uid.slice(0, 2) === uid.slice(0, 2));
-  // A student's old, replaced card has the same ending as their new one: the one active card is the match.
-  const active = same.filter((c) => c.status === "active");
-  const pick = active.length === 1 ? active[0] : same.length === 1 ? same[0] : null;
-  if (!pick) return null;
-  const { id, holder_type, holder_id, status } = pick;
-  return { id, holder_type, holder_id, status };
 }
 
 /** What applyTap needs to decide: the last tap, today's attendance row and any early release. Read-only. */

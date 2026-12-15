@@ -767,7 +767,7 @@ function Kiosk({ token }: { token: string }) {
         <QrScan key={screen.error ?? "qr"} error={screen.error} onCancel={() => show({ kind: "idle" })} onCode={(t) => void submitQr(t)} onCodeEntry={() => show({ kind: "code" })} />
       )}
       {screen.kind === "code" && (
-        <CodeEntry key={screen.error ?? "code"} error={screen.error} onActivity={() => show(screen)} onCancel={() => show({ kind: "idle" })} onSubmit={(c) => void submitCode(c)} />
+        <CodeEntry key={screen.error ?? "code"} error={screen.error} onActivity={() => show(screen)} onCancel={() => show({ kind: "idle" })} onSubmit={(c) => submitCode(c)} />
       )}
       {screen.kind === "staff" && (
         <StaffCheck key={`${screen.uid}:${screen.error ?? ""}`} data={screen.data} error={screen.error}
@@ -1297,20 +1297,23 @@ function PickupConfirm({ data, error, onActivity, onCancel, onConfirm }: {
   );
 }
 
-function CodeEntry({ error, onActivity, onCancel, onSubmit }: { error?: string; onActivity: () => void; onCancel: () => void; onSubmit: (code: string) => void }) {
+/** A number keypad: a 6-digit pickup code, or (church desk) a phone number and the code sent to it. */
+export function CodeEntry({ error, title = "Pickup code", text = "Enter the 6-digit code the parent sent you.", length = 6, onActivity, onCancel, onSubmit }: {
+  error?: string; title?: string; text?: string; length?: number; onActivity: () => void; onCancel: () => void; onSubmit: (code: string) => void | Promise<void>;
+}) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const press = (d: string) => setCode((c) => (c.length < 6 ? c + d : c));
+  const press = (d: string) => setCode((c) => (c.length < length ? c + d : c));
   const key = "flex h-20 items-center justify-center rounded-2xl bg-white/10 text-4xl font-semibold ring-1 ring-white/20 active:scale-95 active:bg-white/20";
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-gradient-to-br from-[#03201e] via-[#073b37] to-[#0f766e] px-6 py-8 text-white"
-      role="dialog" aria-modal="true" aria-label="Enter pickup code" onPointerDown={onActivity}>
+      role="dialog" aria-modal="true" aria-label={title} onPointerDown={onActivity}>
       <KeyRound className="size-12 text-teal-200" aria-hidden />
-      <p className="text-4xl font-semibold">Pickup code</p>
-      <p className="max-w-md text-center text-xl text-white/75">Enter the 6-digit code the parent sent you.</p>
-      <div className="flex gap-2" aria-live="polite" aria-label={`${code.length} of 6 digits entered`}>
-        {Array.from({ length: 6 }, (_, i) => (
-          <span key={i} className={cn("flex h-16 w-12 items-center justify-center rounded-xl text-4xl font-semibold tabular-nums ring-2", code[i] ? "bg-white text-ink ring-white" : "ring-white/30")}>{code[i] ?? ""}</span>
+      <p className="text-4xl font-semibold">{title}</p>
+      <p className="max-w-md text-center text-xl text-white/75">{text}</p>
+      <div className="flex gap-2" aria-live="polite" aria-label={`${code.length} of ${length} digits entered`}>
+        {Array.from({ length }, (_, i) => (
+          <span key={i} className={cn("flex h-16 items-center justify-center rounded-xl text-4xl font-semibold tabular-nums ring-2", length > 6 ? "w-10" : "w-12", code[i] ? "bg-white text-ink ring-white" : "ring-white/30")}>{code[i] ?? ""}</span>
         ))}
       </div>
       {error && <p role="alert" className="max-w-md rounded-2xl bg-red-600/90 px-5 py-3 text-center text-xl">{error}</p>}
@@ -1318,7 +1321,11 @@ function CodeEntry({ error, onActivity, onCancel, onSubmit }: { error?: string; 
         {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => <button key={d} type="button" className={key} onClick={() => press(d)}>{d}</button>)}
         <button type="button" className={key} onClick={() => setCode((c) => c.slice(0, -1))} aria-label="Delete"><Delete className="size-8" /></button>
         <button type="button" className={key} onClick={() => press("0")}>0</button>
-        <button type="button" disabled={code.length !== 6 || busy} onClick={() => { setBusy(true); onSubmit(code); }}
+        <button type="button" disabled={code.length !== length || busy} onClick={() => {
+            setBusy(true);
+            // Ready for another try, even when the same thing goes wrong twice.
+            void Promise.resolve(onSubmit(code)).finally(() => { setBusy(false); setCode(""); });
+          }}
           className={cn(key, "bg-white text-brand disabled:opacity-40")} aria-label="Check code"><Check className="size-9" /></button>
       </div>
       <button type="button" onClick={onCancel} className="rounded-full px-6 py-3 text-xl text-white/75 hover:bg-white/10">Cancel</button>
@@ -1483,7 +1490,7 @@ function PinEntry({ error, onActivity, onCancel, onSubmit }: { error?: string; o
 }
 
 /** Camera + a QR reader (the browser's own, or jsQR). Nothing is recorded or sent except the code read. */
-function QrScan({ error, onCancel, onCode, onCodeEntry }: { error?: string; onCancel: () => void; onCode: (text: string) => void; onCodeEntry: () => void }) {
+export function QrScan({ error, onCancel, onCode, onCodeEntry }: { error?: string; onCancel: () => void; onCode: (text: string) => void; onCodeEntry: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [problem, setProblem] = useState<string | null>(() =>
     typeof navigator !== "undefined" && !navigator.mediaDevices?.getUserMedia ? "This kiosk has no camera access. Use the pickup code instead." : null);

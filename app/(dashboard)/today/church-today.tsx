@@ -36,12 +36,13 @@ export async function ChurchToday({ supabase, school, now }: { user: SchoolUser;
   const next = [...services].filter((s) => daysAway(s) !== Infinity).sort((a, b) => daysAway(a) - daysAway(b) || a.starts_at.localeCompare(b.starts_at))[0];
   const dateLine = new Intl.DateTimeFormat("en-NG", { weekday: "long", day: "numeric", month: "long", timeZone: tz }).format(now);
   const forms = waiting.count ?? 0;
-  // Who is in each room now, for every service with check-in open.
-  const openNow = (sessions ?? []).filter((s) => s.status === "open");
-  const inside = openNow.length
-    ? await fetchAllPages<{ session_id: string; room_id: string | null }>((from, to) => supabase.from("church_checkins").select("session_id, room_id")
-      .in("session_id", openNow.map((s) => s.id as string)).is("released_at", null).order("id").range(from, to))
+  // Who is in each room now, for every service with check-in open, or finished with children still waiting.
+  const came = sessions?.length
+    ? await fetchAllPages<{ session_id: string; room_id: string | null; released_at: string | null }>((from, to) => supabase.from("church_checkins").select("session_id, room_id, released_at")
+      .in("session_id", sessions.map((s) => s.id as string)).order("id").range(from, to))
     : [];
+  const inside = came.filter((c) => !c.released_at);
+  const showNow = (sessions ?? []).filter((s) => s.status === "open" || inside.some((c) => c.session_id === s.id));
 
   return (
     <>
@@ -84,15 +85,21 @@ export async function ChurchToday({ supabase, school, now }: { user: SchoolUser;
         )}
       </section>
 
-      {openNow.map((s) => {
+      {showNow.map((s) => {
         const here = inside.filter((r) => r.session_id === s.id);
         const without = here.filter((r) => !r.room_id).length;
+        const collected = came.filter((r) => r.session_id === s.id && r.released_at).length;
         return (
           <section key={s.id as string} aria-label={`Rooms, ${s.name}`} className="mb-8">
             <div className="mb-3 flex items-baseline justify-between gap-3">
               <h2 className="text-lg font-semibold text-ink">Children in now: {s.name}</h2>
-              <p className="text-sm tabular-nums text-muted-foreground"><span className="font-medium text-ink">{here.length}</span> checked in</p>
+              <p className="text-sm tabular-nums text-muted-foreground"><span className="font-medium text-ink">{here.length}</span> in now, <span className="font-medium text-ink">{collected}</span> collected</p>
             </div>
+            {s.status === "closed" && (
+              <p role="alert" className="mb-3 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-900 ring-1 ring-red-200">
+                This service is over and {here.length === 1 ? "1 child has" : `${here.length} children have`} not been collected.
+              </p>
+            )}
             <ul className="surface divide-y divide-border rounded-xl">
               {(rooms.data ?? []).map((r) => {
                 const n = here.filter((x) => x.room_id === r.id).length;

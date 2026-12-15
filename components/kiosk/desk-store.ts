@@ -8,6 +8,7 @@
  */
 import { cardKey, normaliseUid } from "@/lib/nfc";
 import { CHECKIN_QUEUE_KEY, readQueue, type CheckinRequest, type DeskData, type DeskPerson, type DeskStatus } from "@/lib/church-desk";
+import { RELEASE_QUEUE_KEY, readReleases, type ReleaseRequest } from "@/lib/church-pickup";
 import { syncPhotos } from "./roster";
 
 type Fetcher = (path: string, init?: RequestInit) => Promise<Response>;
@@ -80,6 +81,11 @@ export const loadCheckins = () => { try { return readQueue(localStorage); } catc
 /** False when the tablet can't save: the desk must say so, because the check-in exists nowhere else. */
 export function saveCheckins(q: readonly CheckinRequest[]): boolean {
   try { localStorage.setItem(CHECKIN_QUEUE_KEY, JSON.stringify(q)); return true; } catch { return false; }
+}
+
+export const loadReleases = () => { try { return readReleases(localStorage); } catch { return []; } };
+export function saveReleases(q: readonly ReleaseRequest[]): boolean {
+  try { localStorage.setItem(RELEASE_QUEUE_KEY, JSON.stringify(q)); return true; } catch { return false; }
 }
 
 /** Codes this tablet gave out, per service and day, so it never repeats one, even after a child has left. */

@@ -21,7 +21,7 @@ import { deleteStaff } from "./actions";
 import { ConfirmDelete } from "@/components/forms/confirm-delete";
 import { ReleaseButton } from "@/components/enroll/release-button";
 import { friendlyTime, localDate } from "@/lib/time";
-import { StaffPinButton, StaffPinDialog } from "./staff-pin";
+import { ChurchWorkerButton, StaffPinButton, StaffPinDialog } from "./staff-pin";
 import { daysAgoIso, staffPinLockedNow } from "@/lib/staff-security";
 
 export const metadata: Metadata = { title: "Staff" };
@@ -155,13 +155,15 @@ async function StaffDrawer({ id, user, closeHref }: { id: string; user: SchoolUs
 async function StaffSecuritySection({ staffId, name, tz }: { staffId: string; name: string; tz: string }) {
   const supabase = await createClient();
   const since = daysAgoIso(7);
-  const [{ data: pins }, { data: school }, { data: taps }] = await Promise.all([
+  const [{ data: pins }, { data: school }, { data: taps }, { data: worker }] = await Promise.all([
     supabase.rpc("staff_pin_status"),
-    supabase.from("schools").select("staff_pin_required, staff_photo").single(),
+    supabase.from("schools").select("staff_pin_required, staff_photo, kind").single(),
     supabase.from("tap_events").select("id, result, tapped_at, pin_checked, photo_path, devices(name)")
       .eq("holder_type", "staff").eq("holder_id", staffId).gte("tapped_at", since)
       .in("result", ["signed_in", "signed_out", "menu", "lesson_ended", "staff_refused"]).order("tapped_at", { ascending: false }).limit(20),
+    supabase.from("church_workers").select("staff_id").eq("staff_id", staffId).maybeSingle(),
   ]);
+  const church = school?.kind === "church";
   const pin = ((pins ?? []) as { staff_id: string; locked_until: string | null }[]).find((p) => p.staff_id === staffId) ?? null;
   const locked = staffPinLockedNow(pin?.locked_until);
   const photos = await signPhotos(supabase, (taps ?? []).map((t) => t.photo_path));
@@ -170,11 +172,20 @@ async function StaffSecuritySection({ staffId, name, tz }: { staffId: string; na
 
   return (
     <section className="border-t border-border py-6" aria-labelledby="checkin-sec">
-      <h3 id="checkin-sec" className="mb-3 text-base font-semibold text-ink">Check-in security</h3>
+      <h3 id="checkin-sec" className="mb-3 text-base font-semibold text-ink">{church ? "Children's church" : "Check-in security"}</h3>
+      {church && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4 text-sm">
+          <p className="min-w-0 flex-1 text-ink">
+            {worker ? "May release children at pickup" : "May not release children"}
+            <span className="block text-xs text-muted-foreground">{worker && !pin ? "Set a PIN below first: they sign in on the tablet with their staff card and PIN." : "They sign in on the tablet with their staff card and PIN. Every release is recorded under their name."}</span>
+          </p>
+          <ChurchWorkerButton staffId={staffId} on={!!worker} />
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4 text-sm">
         <p className="text-ink">
           {pin ? <>PIN set{locked && <span className="ml-2 font-medium text-red-700">Locked after wrong PINs</span>}</> : "No PIN yet"}
-          {!school?.staff_pin_required && <span className="block text-xs text-muted-foreground">PINs are off for your school (Settings → Staff check-in security).</span>}
+          {!school?.staff_pin_required && !church && <span className="block text-xs text-muted-foreground">PINs are off for your school (Settings → Staff check-in security).</span>}
           {school?.staff_pin_required && <span className="block text-xs text-muted-foreground">They can also get a new PIN themselves: WhatsApp “PIN” to TapIn from the phone number on this staff record. You&apos;ll get an alert when they do.</span>}
         </p>
         <div className="flex flex-wrap gap-2">

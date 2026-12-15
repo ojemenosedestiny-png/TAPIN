@@ -92,6 +92,25 @@ export async function setStaffPin(_prev: ActionState, formData: FormData): Promi
   return { ok: `PIN set for ${s.name}. Tell them privately.` };
 }
 
+/** A church says who may release children at pickup. Taking someone off signs them out of every tablet at once. */
+export async function setChurchWorker(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const id = idSchema.safeParse(formData.get("staff_id"));
+  const on = formData.get("on") === "1";
+  if (!id.success) return { errors: { _form: "Invalid request." } };
+  const s = await ownStaff(id.data);
+  if (!s) return { errors: { _form: "Staff member not found." } };
+  const db = createAdminClient();
+  const { data: church } = await db.from("schools").select("kind").eq("id", s.schoolId).single();
+  if (church?.kind !== "church") return { errors: { _form: "Only a church has children's church workers." } };
+  const { error } = on
+    ? await db.from("church_workers").upsert({ staff_id: s.id, school_id: s.schoolId, added_by: s.userId }, { onConflict: "staff_id", ignoreDuplicates: true })
+    : await db.from("church_workers").delete().eq("staff_id", s.id);
+  if (error) return { errors: { _form: "Could not save." } };
+  await writeAudit({ schoolId: s.schoolId, actorId: s.userId, action: on ? "church.worker_add" : "church.worker_remove", entity: "staff", entityId: s.id, details: { name: s.name } });
+  revalidatePath("/staff");
+  return { ok: on ? `${s.name} can release children.` : `${s.name} can no longer release children.` };
+}
+
 /** Removes a PIN, or lifts a wrong-PIN lockout. */
 export async function changeStaffPin(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const id = idSchema.safeParse(formData.get("staff_id"));

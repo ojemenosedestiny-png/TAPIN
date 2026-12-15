@@ -48,22 +48,11 @@ export async function staffGate(db: Db, device: KioskDevice, o: { staffId: strin
     if (!o.fresh) pinChecked = false; // offline tap: nobody could be asked
     else {
       if (!row) pinChecked = false; // no PIN set yet: let through, flagged for the admin
-      else if (!validStaffPin(o.pin) || !checkPin(o.pin, row.pin_hash)) {
-        const next = afterWrongStaffPin(row.failures, now);
-        await db.from("staff_pins").update({ failures: next.failures, locked_until: next.lockedUntil }).eq("staff_id", o.staffId);
-        if (next.lockedUntil) {
-          if (sec.alerts) {
-            await db.from("notifications").insert({
-              school_id: school.id, kind: "staff_pin", dedupe_key: `staff-pin:${o.staffId}:${next.lockedUntil}`,
-              message: `${o.name}: 5 wrong PINs at ${device.name}, ${friendlyTime(now, school.timezone)}. Locked for 15 minutes. Someone may be using their card.`,
-            }).then(() => {});
-          }
-          return { ok: false, ask: false, reason: "Too many wrong PINs. Locked for 15 minutes. The admin has been told." };
-        }
-        return { ok: false, ask: true, needsPin: true, needsPhoto: sec.photo, error: `Wrong PIN. ${next.triesLeft} ${next.triesLeft === 1 ? "try" : "tries"} left.` };
-      } else {
+      else {
+        const tried = await tryStaffPin(db, device, row, { ...o, alert: sec.alerts }, now);
+        if (tried.locked) return { ok: false, ask: false, reason: tried.error };
+        if (!tried.ok) return { ok: false, ask: true, needsPin: true, needsPhoto: sec.photo, error: tried.error };
         pinChecked = true;
-        if (row.failures || row.locked_until) await db.from("staff_pins").update({ failures: 0, locked_until: null }).eq("staff_id", o.staffId);
       }
     }
   }
@@ -76,6 +65,27 @@ export async function staffGate(db: Db, device: KioskDevice, o: { staffId: strin
     else console.error("staff photo upload", error.message);
   }
   return { ok: true, pinChecked, photoPath };
+}
+
+type PinRow = { pin_hash: string; failures: number; locked_until: string | null };
+type PinTry = { ok: true; locked?: undefined } | { ok: false; locked: boolean; error: string };
+
+/** One try at a staff PIN (the caller has checked it isn't locked). Five wrong ones lock it for 15 minutes. */
+export async function tryStaffPin(db: Db, device: KioskDevice, row: PinRow, o: { staffId: string; name: string; pin?: string; alert: boolean }, now: Date): Promise<PinTry> {
+  if (validStaffPin(o.pin) && checkPin(o.pin, row.pin_hash)) {
+    if (row.failures || row.locked_until) await db.from("staff_pins").update({ failures: 0, locked_until: null }).eq("staff_id", o.staffId);
+    return { ok: true };
+  }
+  const next = afterWrongStaffPin(row.failures, now);
+  await db.from("staff_pins").update({ failures: next.failures, locked_until: next.lockedUntil }).eq("staff_id", o.staffId);
+  if (!next.lockedUntil) return { ok: false, locked: false, error: `Wrong PIN. ${next.triesLeft} ${next.triesLeft === 1 ? "try" : "tries"} left.` };
+  if (o.alert) {
+    await db.from("notifications").insert({
+      school_id: device.school.id, kind: "staff_pin", dedupe_key: `staff-pin:${o.staffId}:${next.lockedUntil}`,
+      message: `${o.name}: 5 wrong PINs at ${device.name}, ${friendlyTime(now, device.school.timezone)}. Locked for 15 minutes. Someone may be using their card.`,
+    }).then(() => {});
+  }
+  return { ok: false, locked: true, error: "Too many wrong PINs. Locked for 15 minutes. The admin has been told." };
 }
 
 /** Late arrival / early leave notices for the school admin, when the school has staff alerts on. */
