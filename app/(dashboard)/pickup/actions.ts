@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireSchoolArea } from "@/lib/auth/session";
+import { requireSchoolAreaAny } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
 import { fieldErrors, idSchema } from "@/lib/validation";
@@ -13,6 +13,10 @@ import { localDate } from "@/lib/time";
 import { processOutbox } from "@/lib/alerts";
 import { PHOTO_BUCKET, pathInSchool } from "@/lib/photos";
 import type { ActionState } from "@/components/forms/field";
+
+// A school manages these on Safe pickup; a church on its Families pages (family cards and approved collectors).
+const requirePickup = () => requireSchoolAreaAny(["pickup", "families"]);
+const refresh = () => { revalidatePath("/pickup"); revalidatePath("/families", "layout"); };
 
 const personSchema = z.object({
   name: z.string().trim().min(2, "Enter their full name.").max(120),
@@ -32,7 +36,7 @@ function readPerson(fd: FormData) {
 
 /** Adds someone who may collect children. Active straight away when the parent has approved them. */
 export async function savePickupPerson(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const user = await requireSchoolArea("pickup");
+  const user = await requirePickup();
   const parsed = readPerson(fd);
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const v = parsed.data;
@@ -64,7 +68,7 @@ export async function savePickupPerson(_prev: ActionState, fd: FormData): Promis
     .upsert(kids.map((sid) => ({ person_id: personId, student_id: sid, school_id: user.schoolId })), { onConflict: "person_id,student_id", ignoreDuplicates: true });
   if (linkErr) return { errors: { _form: "Saved, but the children couldn't be linked. Please try again." } };
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: id ? "pickup.edit" : "pickup.add", entity: "pickup_people", entityId: personId, details: { name: v.name, children: kids.length } });
-  revalidatePath("/pickup");
+  refresh();
   return { ok: id ? "Saved." : `${v.name} added. Link a pickup card next.` };
 }
 
@@ -72,7 +76,7 @@ const idForm = z.object({ id: idSchema });
 
 /** Approve, revoke or restore a pickup person. */
 export async function setPickupStatus(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const user = await requireSchoolArea("pickup");
+  const user = await requirePickup();
   const parsed = idForm.extend({ status: z.enum(["active", "revoked"]) }).safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: { _form: "Invalid request." } };
   const db = createAdminClient();
@@ -80,13 +84,13 @@ export async function setPickupStatus(_prev: ActionState, fd: FormData): Promise
     .eq("id", parsed.data.id).eq("school_id", user.schoolId).select("name").maybeSingle();
   if (!data) return { errors: { _form: "That person wasn't found." } };
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: `pickup.${parsed.data.status === "active" ? "approve" : "revoke"}`, entity: "pickup_people", entityId: parsed.data.id });
-  revalidatePath("/pickup");
+  refresh();
   return { ok: parsed.data.status === "active" ? `${data.name} can collect children.` : `${data.name} is no longer allowed. Their card now shows "Not authorised".` };
 }
 
 /** Links a pickup card (typed by a USB reader, or read with this phone's NFC). */
 export async function linkPickupCard(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const user = await requireSchoolArea("pickup");
+  const user = await requirePickup();
   const parsed = idForm.safeParse(Object.fromEntries(fd));
   const uid = normaliseUid(String(fd.get("uid") ?? ""));
   if (!parsed.success) return { errors: { _form: "Invalid person." } };
@@ -99,13 +103,13 @@ export async function linkPickupCard(_prev: ActionState, fd: FormData): Promise<
   if (error?.code === "23505") return { errors: { uid: "This card is already linked to someone. Use a new card." } };
   if (error || !data) return { errors: { _form: "Could not link the card." } };
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "pickup.card", entity: "pickup_people", entityId: parsed.data.id, details: { uid_tail: uid.slice(-4) } });
-  revalidatePath("/pickup");
+  refresh();
   return { ok: `Card linked to ${data.name}.` };
 }
 
 /** Block a lost card (it then shows "Not authorised"), or unblock it. */
 export async function setPickupCardBlocked(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const user = await requireSchoolArea("pickup");
+  const user = await requirePickup();
   const parsed = idForm.extend({ blocked: z.enum(["1", "0"]) }).safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: { _form: "Invalid request." } };
   const blocked = parsed.data.blocked === "1";
@@ -114,12 +118,12 @@ export async function setPickupCardBlocked(_prev: ActionState, fd: FormData): Pr
     .eq("id", parsed.data.id).eq("school_id", user.schoolId).not("card_uid", "is", null).select("name").maybeSingle();
   if (!data) return { errors: { _form: "No card to change." } };
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: blocked ? "pickup.card_block" : "pickup.card_unblock", entity: "pickup_people", entityId: parsed.data.id });
-  revalidatePath("/pickup");
+  refresh();
   return { ok: blocked ? `${data.name}'s card is blocked.` : `${data.name}'s card works again.` };
 }
 
 export async function deletePickupPerson(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const user = await requireSchoolArea("pickup");
+  const user = await requirePickup();
   const parsed = idForm.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: { _form: "Invalid person." } };
   const db = createAdminClient();
@@ -127,7 +131,7 @@ export async function deletePickupPerson(_prev: ActionState, fd: FormData): Prom
   if (!data) return { errors: { _form: "That person wasn't found." } };
   if (data.photo_url && pathInSchool(data.photo_url, user.schoolId)) await db.storage.from(PHOTO_BUCKET).remove([data.photo_url]);
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "pickup.delete", entity: "pickup_people", entityId: parsed.data.id, details: { name: data.name } });
-  revalidatePath("/pickup");
+  refresh();
   return { ok: `${data.name} removed. The pickup log keeps their name.` };
 }
 
@@ -140,7 +144,7 @@ const codeSchema = z.object({
 
 /** A one-day code for someone collecting once. Shown once; texted to them if a phone is given. */
 export async function createPickupCode(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const user = await requireSchoolArea("pickup");
+  const user = await requirePickup();
   const parsed = codeSchema.safeParse({ ...Object.fromEntries(fd), student_ids: fd.getAll("student_ids").map(String) });
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const v = parsed.data;
@@ -171,7 +175,7 @@ export async function createPickupCode(_prev: ActionState, fd: FormData): Promis
       await processOutbox(db, { limit: 5, schoolId: user.schoolId });
     }
     await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "pickup.code", entity: "pickup_codes", entityId: data.id, details: { person: v.person_name, date: validDate, children: kids.length } });
-    revalidatePath("/pickup");
+    refresh();
     return { ok: phone ? "Code created and texted." : "Code created.", data: { code, qr: `${QR_CODE_PREFIX}${code}`, person: v.person_name, date: validDate } };
   }
   return { errors: { _form: "Could not create a code. Please try again." } };
@@ -179,7 +183,7 @@ export async function createPickupCode(_prev: ActionState, fd: FormData): Promis
 
 /** A QR pickup pass for a person (on paper or their phone). A new pass cancels the old one. */
 export async function issuePickupQr(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const user = await requireSchoolArea("pickup");
+  const user = await requirePickup();
   const parsed = idForm.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: { _form: "Invalid person." } };
   const token = newQrToken();
@@ -188,19 +192,19 @@ export async function issuePickupQr(_prev: ActionState, fd: FormData): Promise<A
     .eq("id", parsed.data.id).eq("school_id", user.schoolId).select("name").maybeSingle();
   if (!data) return { errors: { _form: "That person wasn't found." } };
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "pickup.qr", entity: "pickup_people", entityId: parsed.data.id });
-  revalidatePath("/pickup");
+  refresh();
   return { ok: "QR pass ready. Print it or send it to them now: it won't be shown again.", data: { qr: `${QR_PASS_PREFIX}${token}`, name: data.name } };
 }
 
 export async function cancelPickupCode(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const user = await requireSchoolArea("pickup");
+  const user = await requirePickup();
   const parsed = idForm.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: { _form: "Invalid code." } };
   const db = createAdminClient();
   const { data } = await db.from("pickup_codes").delete().eq("id", parsed.data.id).eq("school_id", user.schoolId).is("used_at", null).select("person_name").maybeSingle();
   if (!data) return { errors: { _form: "That code was already used or removed." } };
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "pickup.code_cancel", entity: "pickup_codes", entityId: parsed.data.id });
-  revalidatePath("/pickup");
+  refresh();
   return { ok: `Code for ${data.person_name} cancelled.` };
 }
 
@@ -211,7 +215,7 @@ const parentForm = z.object({ guardian_id: idSchema });
  * drop-off and pickup handover. They are linked to all their children; one entry per parent.
  */
 export async function addParentHolder(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const user = await requireSchoolArea("pickup");
+  const user = await requirePickup();
   const parsed = parentForm.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: { guardian_id: "Choose a parent." } };
   const db = createAdminClient();
@@ -229,6 +233,6 @@ export async function addParentHolder(_prev: ActionState, fd: FormData): Promise
     await db.from("pickup_people_students").upsert(kids.map((k) => ({ person_id: person.id, student_id: k.student_id, school_id: user.schoolId })), { onConflict: "person_id,student_id", ignoreDuplicates: true });
   }
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "pickup.add", entity: "pickup_people", entityId: person.id, details: { name: g.name, parent: true, children: kids?.length ?? 0 } });
-  revalidatePath("/pickup");
+  refresh();
   return { ok: `${g.name} added as a parent. Give them a card with Card, and add their photo.` };
 }

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { canAccessAs, homePath, isOrgKind, isRole, type Area, type OrgKind, type Role } from "./roles";
+import { PROFILE_COLUMNS, canAccessAs, homePath, isOrgKind, isRole, type Area, type OrgKind, type Role } from "./roles";
 
 export type CurrentUser = {
   id: string;
@@ -9,7 +9,7 @@ export type CurrentUser = {
   role: Role;
   schoolId: string | null;
   schoolName: string | null;
-  /** "organisation" = staff only: pupil areas are hidden. */
+  /** "organisation" = staff only: pupil areas are hidden. "church" = church pages only. */
   schoolKind: OrgKind | null;
   /** Has two-factor on but hasn't entered the code in this session yet. */
   needsMfa: boolean;
@@ -34,8 +34,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
 
   const { data: profile, error } = await supabase
     .from("users")
-    // The link is named because safety_people also joins users to schools.
-    .select("id, email, name, role, school_id, schools!users_school_id_fkey(name, kind)")
+    .select(PROFILE_COLUMNS)
     .eq("id", auth.user.id)
     .maybeSingle();
 
@@ -79,6 +78,13 @@ export async function requireSchoolArea(area: Area): Promise<SchoolUser> {
   const user = await requireArea(area);
   if (!user.schoolId) redirect(homePath(user.role));
   return user as SchoolUser;
+}
+
+/** For actions shared by school and church pages (e.g. pickup cards): any one of these areas will do. */
+export async function requireSchoolAreaAny(areas: readonly [Area, ...Area[]]): Promise<SchoolUser> {
+  const user = await getCurrentUser();
+  const area = areas.find((a) => user && canAccessAs(user.role, a, user.schoolKind)) ?? areas[0];
+  return requireSchoolArea(area);
 }
 
 /** For route handlers: returns the school admin or null (caller responds 401/403). */

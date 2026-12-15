@@ -15,6 +15,7 @@ export const FEATURES = [
   "attendance", "pickup", "whatsapp_assistant", "monthly_reports",
   "lessons", "emergency", "photo_snap", "class_mode", "missing_child", "wrapup", "absence_chase", "pattern_alerts", "teacher_notes",
   "wallet", "fees", "briefing", "class_updates", "child_safety", "moments",
+  "church_checkin",
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 
@@ -24,7 +25,15 @@ export const FEATURE_PLAN: Record<Feature, Plan> = {
   lessons: "standard", emergency: "standard", photo_snap: "standard", class_mode: "standard", missing_child: "standard",
   wrapup: "standard", absence_chase: "standard", pattern_alerts: "standard", teacher_notes: "standard",
   wallet: "premium", fees: "premium", briefing: "premium", class_updates: "standard", child_safety: "standard", moments: "premium",
+  church_checkin: "basic",
 };
+
+/** Features only churches have, and the school ones a church may use too. Matches features.kinds in the database. */
+export const CHURCH_FEATURES: readonly Feature[] = ["church_checkin"];
+const CHURCH_SHARED: readonly Feature[] = ["attendance", "photo_snap", "emergency"];
+export function featureForKind(feature: Feature, kind: string | null | undefined): boolean {
+  return CHURCH_FEATURES.includes(feature) ? kind === "church" : kind !== "church" || CHURCH_SHARED.includes(feature);
+}
 
 export const FEATURE_LABEL: Record<Feature, string> = {
   attendance: "Gate tap in and out",
@@ -46,6 +55,7 @@ export const FEATURE_LABEL: Record<Feature, string> = {
   class_updates: "Class updates for parents",
   child_safety: "Child safety",
   moments: "Moments",
+  church_checkin: "Children's check-in",
 };
 
 export const PLAN_LABEL: Record<Plan, string> = { basic: "Basic", standard: "Standard", premium: "Premium" };

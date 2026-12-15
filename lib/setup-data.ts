@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { OrgSetupCounts, SetupCounts } from "@/lib/setup";
+import type { ChurchSetupCounts, OrgSetupCounts, SetupCounts } from "@/lib/setup";
 
 /** Counts for the getting-started checklist. Runs as the school admin (RLS keeps it to their school). */
 export async function loadSetupCounts(db: SupabaseClient): Promise<SetupCounts> {
@@ -47,4 +47,20 @@ export async function loadOrgSetupCounts(db: SupabaseClient): Promise<OrgSetupCo
     db.from("audit_logs").select("id", head).eq("action", "school.staff_security"),
   ]);
   return { settingsSaved: n(settings) > 0, holidays: n(holidays), staff: n(staff), staffPhotos: n(photos), staffCards: n(cards), kiosks: n(kiosks), securitySaved: n(security) > 0 };
+}
+
+/** Counts for a church's checklist. */
+export async function loadChurchSetupCounts(db: SupabaseClient): Promise<ChurchSetupCounts> {
+  const head = { count: "exact" as const, head: true };
+  const n = (r: { count: number | null }) => r.count ?? 0;
+  const [rooms, services, families, parents, cards, poster, kiosks] = await Promise.all([
+    db.from("rooms").select("id", head),
+    db.from("services").select("id", head).eq("active", true),
+    db.from("families").select("id", head),
+    db.from("guardians").select("id", head).not("family_id", "is", null),
+    db.from("pickup_people").select("id", head).not("guardian_id", "is", null).not("card_uid", "is", null),
+    db.from("church_settings").select("school_id", head),
+    db.from("devices").select("id", head).is("revoked_at", null),
+  ]);
+  return { rooms: n(rooms), services: n(services), families: n(families), parents: n(parents), familyCards: n(cards), poster: n(poster) > 0, kiosks: n(kiosks) };
 }

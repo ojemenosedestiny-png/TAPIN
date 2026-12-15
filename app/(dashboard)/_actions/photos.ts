@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireSchoolArea } from "@/lib/auth/session";
+import { requireSchoolArea, requireSchoolAreaAny } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { writeAudit } from "@/lib/audit";
 import { PHOTO_BUCKET, pathInSchool } from "@/lib/photos";
@@ -15,7 +15,7 @@ const setPhotoSchema = z.object({ holder_type: holderTypeSchema.or(z.literal("pi
  * The browser uploads the file itself (storage RLS only lets school admins write into their school's folder).
  */
 export async function setPhoto(input: z.infer<typeof setPhotoSchema>): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await requireSchoolArea("students");
+  const user = await requireSchoolAreaAny(["students", "families"]);
   if (user.role !== "school_admin") return { ok: false, error: "Only school admins can change photos." };
   const parsed = setPhotoSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid photo." };
@@ -39,6 +39,7 @@ export async function setPhoto(input: z.infer<typeof setPhotoSchema>): Promise<{
   }
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "photo.set", entity: table, entityId: holder_id });
   revalidatePath(holder_type === "student" ? "/students" : holder_type === "pickup" ? "/pickup" : "/staff");
+  if (holder_type !== "staff") revalidatePath("/families", "layout");
   return { ok: true };
 }
 

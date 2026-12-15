@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 
 // Same order as BACKUP_TABLES in lib/backup.ts (a unit test keeps them in step).
-const TABLES = ["schools", "users", "classes", "students", "guardians", "student_guardians", "staff", "staff_pins", "cards", "vendors", "products", "devices",
+const TABLES = ["schools", "users", "classes", "families", "students", "guardians", "student_guardians", "staff", "staff_pins", "cards", "vendors", "products", "devices",
   "alert_settings", "school_calendar", "attendance", "excusals", "tap_events", "sms_logs", "notifications", "audit_logs",
   "platform_settings", "demo_requests", "orders", "invoices", "school_orders", "invoice_payments", "parent_payments", "early_releases", "early_pickup_requests", "subjects", "lesson_settings",
   "teacher_assignments", "lessons", "pickup_people", "pickup_people_students", "pickup_codes", "pickup_code_students", "pickup_events", "handovers",
@@ -24,7 +24,7 @@ const TABLES = ["schools", "users", "classes", "students", "guardians", "student
   "packages", "features", "school_features", "photo_snap_settings",
   "spending_rules", "wallets", "ledger_transactions", "ledger_entries", "wallet_settings", "topups", "sales", "sale_items",
   "bank_accounts", "payouts", "reconciliations", "absence_replies", "class_taps", "missing_alerts", "pattern_alerts", "teacher_notes",
-  "fee_terms", "fee_items", "fee_discounts", "fee_bills", "fee_bill_lines", "fee_payments", "briefing_settings", "class_outings", "sick_bay_visits", "class_update_prefs", "lesson_notes", "safety_people", "safety_settings", "help_requests", "incidents", "incident_people", "wellbeing_flags", "moments_settings", "media_consents", "moments", "moment_tags", "moment_reports", "safety_audit"];
+  "fee_terms", "fee_items", "fee_discounts", "fee_bills", "fee_bill_lines", "fee_payments", "briefing_settings", "class_outings", "sick_bay_visits", "class_update_prefs", "lesson_notes", "safety_people", "safety_settings", "help_requests", "incidents", "incident_people", "wellbeing_flags", "moments_settings", "media_consents", "moments", "moment_tags", "moment_reports", "safety_audit", "church_settings", "family_signups", "rooms", "services", "service_sessions"];
 // Columns the database calculates itself, and tables whose row may already exist in the target.
 const SKIP_COLUMNS = { lessons: ["duration_minutes"] };
 const UPSERT = { alert_settings: "school_id", lesson_settings: "school_id", emergency_settings: "school_id", platform_settings: "id", packages: "key", features: "key" };

@@ -20,7 +20,8 @@ const FILTERS = [
 
 export default async function CardsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const { status } = await searchParams;
-  await requireSchoolArea("cards");
+  const user = await requireSchoolArea("cards");
+  const pupils = user.schoolKind === "school"; // offices and churches have staff cards here only
   const supabase = await createClient();
 
   let q = supabase.from("cards").select("id, uid, holder_type, holder_id, status, verified_at, created_at").order("created_at", { ascending: false }).limit(500);
@@ -40,11 +41,11 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHeader title="Cards" description="Every card linked in your school. Block lost cards here in one click.">
+      <PageHeader title="Cards" description={pupils ? "Every card linked in your school. Block lost cards here in one click." : user.schoolKind === "church" ? "Staff cards. Family cards are on each family's page." : "Every staff card. Block lost cards here in one click."}>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline"><Link href="/orders"><ShoppingCart className="size-4" /> Order more cards</Link></Button>
-          <Button asChild variant="outline"><Link href="/cards/print"><Printer className="size-4" /> Print ID cards</Link></Button>
-          <Button asChild><Link href="/enroll"><CreditCard className="size-4" /> Enrol cards</Link></Button>
+          <Button asChild variant="outline"><Link href={pupils ? "/cards/print" : "/cards/print?who=staff"}><Printer className="size-4" /> Print ID cards</Link></Button>
+          {pupils && <Button asChild><Link href="/enroll"><CreditCard className="size-4" /> Enrol cards</Link></Button>}
         </div>
       </PageHeader>
 
@@ -62,8 +63,8 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
 
       {(cards ?? []).length === 0 ? (
         <EmptyState icon={<CreditCard className="size-7" aria-hidden />} title={status ? "No cards match" : "No cards yet"}
-          body="Link cards to students and staff from class enrollment or from a person's profile."
-          action={<Button asChild><Link href="/enroll">Enrol cards</Link></Button>} />
+          body={pupils ? "Link cards to students and staff from class enrollment or from a person's profile." : "Link a card to each staff member from their profile."}
+          action={<Button asChild><Link href={pupils ? "/enroll" : "/staff"}>{pupils ? "Enrol cards" : "Go to staff"}</Link></Button>} />
       ) : (
         <div className="overflow-x-auto surface rounded-xl">
           <table className="w-full min-w-[640px] text-sm">

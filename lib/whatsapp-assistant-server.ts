@@ -81,7 +81,8 @@ async function issueStaffPin(db: Db, phone: string, staff: StaffMember[], now: D
 
 /** The parent's children, found only through the phone number the school has for them. */
 async function childrenFor(db: Db, phone: string): Promise<{ guardianIds: string[]; parentName: string | null; parentFull: string | null; kids: Child[]; former: Child[] }> {
-  const { data: guardians } = await db.from("guardians").select("id, name, school_id").eq("phone", phone);
+  // The assistant answers about school. A church's families aren't school parents, even with the same number.
+  const { data: guardians } = await db.from("guardians").select("id, name, school_id, schools!inner(kind)").eq("phone", phone).neq("schools.kind", "church");
   const guardianIds = (guardians ?? []).map((g) => g.id as string);
   if (!guardianIds.length) return { guardianIds, parentName: null, parentFull: null, kids: [], former: [] };
   const { data: links } = await db.from("student_guardians")

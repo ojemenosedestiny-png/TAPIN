@@ -25,7 +25,7 @@ export function Sidebar({ role, name, schoolName, kind = "school", features, saf
   const [open, setOpen] = useState(false);
   // A feature that's switched off for the school is hidden from the menu (TapIn staff see everything).
   const items = navFor(role, kind).filter((i) => (!i.feature || role === "super_admin" || !features || features[i.feature]) && (!i.safetyOnly || safety));
-  const roleLabel = role === "school_admin" && kind === "organisation" ? "Admin" : ROLE_LABEL[role];
+  const roleLabel = role === "school_admin" && (kind === "organisation" || kind === "church") ? "Admin" : ROLE_LABEL[role];
 
   const nav = (
     <nav aria-label="Main" className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-2">

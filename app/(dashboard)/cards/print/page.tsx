@@ -21,7 +21,7 @@ export default async function PrintCardsPage({ searchParams }: { searchParams: P
   const user = await requireSchoolArea("cards");
   const supabase = await createClient();
   const layout = sp.layout === "printer" ? "printer" : "a4";
-  const who = sp.who === "staff" ? "staff" : "students";
+  const who = sp.who === "staff" || user.schoolKind !== "school" ? "staff" : "students";
   const classId = sp.class && /^[0-9a-f-]{36}$/i.test(sp.class) ? sp.class : null;
 
   const [{ data: school }, { data: classes }] = await Promise.all([
@@ -72,7 +72,7 @@ export default async function PrintCardsPage({ searchParams }: { searchParams: P
           <label className="text-sm">
             <span className="mb-1 block text-muted-foreground">Who</span>
             <select name="who" defaultValue={who} className={cn(selectClass, "w-36")}>
-              <option value="students">Students</option>
+              {user.schoolKind === "school" && <option value="students">Students</option>}
               <option value="staff">Staff</option>
             </select>
           </label>

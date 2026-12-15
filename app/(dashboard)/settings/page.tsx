@@ -75,7 +75,7 @@ export default async function SettingsPage() {
   const logo = school.logo_url ? (await signPhotos(supabase, [school.logo_url])).get(school.logo_url) ?? null : null;
   const fmt = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
-  const org = user.schoolKind === "organisation";
+  const org = user.schoolKind !== "school";
   return (
     <>
       <PageHeader title="Settings" description={school.name} />
@@ -87,7 +87,7 @@ export default async function SettingsPage() {
           <SchoolDayForm school={school} />
         </section>
 
-        <section className="surface rounded-xl p-6 shadow-sm" aria-labelledby="calendar">
+        {user.schoolKind !== "church" && <section className="surface rounded-xl p-6 shadow-sm" aria-labelledby="calendar">
           <h2 id="calendar" className="text-lg font-semibold text-ink">{org ? "Calendar" : "School calendar"}</h2>
           <p className="mb-4 mt-1 text-sm text-muted-foreground">Holidays and breaks: no absence alerts, and nobody is counted absent. Weekends are skipped automatically.</p>
           <HolidayForm />
@@ -105,7 +105,7 @@ export default async function SettingsPage() {
               ))}
             </ul>
           )}
-        </section>
+        </section>}
 
         {!org && <section className="surface rounded-xl p-6 shadow-sm xl:col-span-2" aria-labelledby="handover">
           <h2 id="handover" className="text-lg font-semibold text-ink">Parent handover</h2>

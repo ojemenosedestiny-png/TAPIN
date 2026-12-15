@@ -702,7 +702,7 @@ function Kiosk({ token }: { token: string }) {
     );
   }
 
-  const pickups = scanning && school?.kind !== "organisation";
+  const pickups = scanning && (school?.kind ?? "school") === "school";
   const controls = (
     <>
       <FooterButton onClick={testSound}><Volume2 className="size-4" aria-hidden /> Test sound</FooterButton>
@@ -726,7 +726,7 @@ function Kiosk({ token }: { token: string }) {
       )}
       {screen.kind === "idle" && !emergency.active && (
         <WaitingScreen schoolName={school?.name ?? "TapIn"} logoUrl={school?.logo_url} deviceName={deviceName} timeZone={school?.timezone ?? "Africa/Lagos"}
-          today={today} handover={!!school?.handover && school.kind !== "organisation"} scanning={scanning}
+          today={today} handover={!!school?.handover && (school.kind ?? "school") === "school"} scanning={scanning}
           notice={scanning && !supported ? "USB card reader mode: tap cards on the reader." : undefined} error={nfcError} controls={controls}
           startButton={scanning ? undefined : (
             <button type="button" onClick={startScanning} className="inline-flex h-16 items-center gap-3 rounded-xl px-8 text-[22px] font-bold transition-transform active:scale-95" style={{ background: C.green, color: "#052E16" }}>

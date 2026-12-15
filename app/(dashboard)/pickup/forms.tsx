@@ -53,7 +53,8 @@ function ChildPicker({ students, selected, error }: { students: StudentOpt[]; se
 
 type PersonValues = { id: string; name: string; relationship: string | null; phone: string; student_ids: string[] };
 
-export function PersonDialog({ students, person }: { students: StudentOpt[]; person?: PersonValues }) {
+/** `church`: on a family's page. There is no parent portal, so whoever adds them has already asked a parent. */
+export function PersonDialog({ students, person, church = false }: { students: StudentOpt[]; person?: PersonValues; church?: boolean }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(savePickupPerson, {});
   useActionFeedback(state, () => setOpen(false));
@@ -64,13 +65,15 @@ export function PersonDialog({ students, person }: { students: StudentOpt[]; per
       <DialogTrigger asChild>
         {person
           ? <Button variant="ghost" size="sm" aria-label={`Edit ${person.name}`}><Pencil className="size-4" aria-hidden /></Button>
-          : <Button><UserPlus className="size-4" aria-hidden /> Add pickup person</Button>}
+          : church
+            ? <Button variant="outline" size="sm"><UserPlus className="size-4" aria-hidden /> Add someone</Button>
+            : <Button><UserPlus className="size-4" aria-hidden /> Add pickup person</Button>}
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <form action={action} className="space-y-4" noValidate>
           <DialogHeader>
             <DialogTitle>{person ? `Edit ${person.name}` : "Add a pickup person"}</DialogTitle>
-            <DialogDescription>A parent, relative or driver who may collect these children. Add their photo after saving, so staff can check their face.</DialogDescription>
+            <DialogDescription>{church ? "A relative or driver a parent has said may collect. Ask the parent first." : "A parent, relative or driver who may collect these children. Add their photo after saving, so staff can check their face."}</DialogDescription>
           </DialogHeader>
           {person && <input type="hidden" name="id" value={person.id} />}
           <FormError state={state} />
@@ -80,7 +83,8 @@ export function PersonDialog({ students, person }: { students: StudentOpt[]; per
             <Field name="phone" id={`pp-phone-${key}`} label="Phone (optional)" type="tel" inputMode="tel" placeholder="0803 123 4567" defaultValue={person?.phone} error={e.phone} />
           </div>
           <ChildPicker students={students} selected={person?.student_ids} error={e.student_ids} />
-          {!person && (
+          {!person && church && <input type="hidden" name="approved" value="on" />}
+          {!person && !church && (
             <label className="flex items-start gap-3 rounded-lg bg-muted/60 p-3 text-sm">
               <input type="checkbox" name="approved" defaultChecked className="mt-0.5 size-4 accent-[var(--brand)]" />
               <span><span className="font-medium text-ink">A parent has approved this person.</span> <span className="text-muted-foreground">Untick to wait for a parent to approve them in the parent portal.</span></span>
@@ -133,7 +137,7 @@ export function ParentDialog({ parents }: { parents: ParentOpt[] }) {
 const noop = () => () => {};
 
 /** Link a card: tap it on this phone (Android Chrome), or click the box and tap it on a USB reader. */
-export function CardDialog({ id, name, hasCard }: { id: string; name: string; hasCard: boolean }) {
+export function CardDialog({ id, name, hasCard, family = false }: { id: string; name: string; hasCard: boolean; family?: boolean }) {
   const [open, setOpen] = useState(false);
   const [uid, setUid] = useState("");
   const [nfcMsg, setNfcMsg] = useState<string | null>(null);
@@ -155,12 +159,12 @@ export function CardDialog({ id, name, hasCard }: { id: string; name: string; ha
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) { stop.current?.(); setUid(""); setNfcMsg(null); } }}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm"><CreditCard className="size-4" aria-hidden /> {hasCard ? "Replace card" : "Link card"}</Button>
+        <Button variant="outline" size="sm"><CreditCard className="size-4" aria-hidden /> {hasCard ? "Replace card" : family ? "Assign card" : "Link card"}</Button>
       </DialogTrigger>
       <DialogContent>
         <form action={action} className="space-y-4" noValidate>
           <DialogHeader>
-            <DialogTitle>Pickup card for {name}</DialogTitle>
+            <DialogTitle>{family ? "Family" : "Pickup"} card for {name}</DialogTitle>
             <DialogDescription>Use a new card. {hasCard ? "The old card stops working straight away." : "It works at the kiosk as soon as it's linked."}</DialogDescription>
           </DialogHeader>
           <input type="hidden" name="id" value={id} />

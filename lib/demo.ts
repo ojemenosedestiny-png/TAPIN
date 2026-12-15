@@ -6,7 +6,7 @@ export const demoRequestSchema = z.object({
   name: z.string().trim().min(2, "Enter your name.").max(120, "That name is too long."),
   school: z.string().trim().min(2, "Enter the name.").max(160, "That name is too long."),
   /** A school (pupils) or an office/company (staff). */
-  kind: z.enum(["school", "organisation"]).default("school"),
+  kind: z.enum(["school", "organisation", "church"]).default("school"),
   phone: z.string().transform((v, ctx) => {
     const p = normaliseNgPhone(v);
     if (!p) {

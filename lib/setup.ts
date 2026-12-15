@@ -60,6 +60,20 @@ export function setupSummary(steps: SetupStep[]) {
   };
 }
 
+/** A church: what children's check-in needs before the first service. */
+export type ChurchSetupCounts = { rooms: number; services: number; families: number; parents: number; familyCards: number; poster: boolean; kiosks: number };
+
+export function churchSetupSteps(c: ChurchSetupCounts): SetupStep[] {
+  return [
+    { id: "rooms", title: "Add your rooms", why: "Each child goes to the room for their age, for example Toddlers for ages 3 to 5.", href: "/rooms", action: "Add rooms", done: c.rooms > 0 },
+    { id: "services", title: "Add your services", why: "Check-in opens and closes by itself at the times you set.", href: "/services", action: "Add services", done: c.services > 0 },
+    { id: "poster", title: "Print the registration poster", why: "Families scan it at the welcome desk and fill in their own details.", href: "/families/poster", action: "Make the poster", done: c.poster, optional: true },
+    { id: "families", title: "Register your families", why: "Once only. Approve the poster's forms, or type the details in at the desk.", href: "/families", action: "Register families", done: c.families > 0 },
+    { id: "cards", title: "Give each parent a family card", why: "Open a family, choose Assign card, then tap a blank card.", href: "/families?show=no-card", action: "Assign cards", done: all(c.familyCards, c.parents), progress: c.parents ? { done: c.familyCards, of: c.parents } : undefined },
+    { id: "kiosk", title: "Register the check-in tablet", why: "Connect the tablet at the children's check-in desk. Its token is shown once.", href: "/devices", action: "Register a tablet", done: c.kiosks > 0 },
+  ];
+}
+
 /** An organisation (staff only): its own, shorter list. */
 export type OrgSetupCounts = { settingsSaved: boolean; holidays: number; staff: number; staffCards: number; staffPhotos: number; kiosks: number; securitySaved: boolean };
 

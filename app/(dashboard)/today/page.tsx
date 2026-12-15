@@ -15,6 +15,7 @@ import { AutoRefresh } from "@/components/dashboard/auto-refresh";
 import { PersonAvatar } from "@/components/dashboard/person-avatar";
 import { AttendancePill } from "@/components/dashboard/status-pill";
 import { HandoverBoard, NeedsAction, loadHandoverData } from "./handover";
+import { ChurchToday } from "./church-today";
 import { OrgToday } from "./org-today";
 import { CalledButton, MissingButtons } from "./chase-buttons";
 import { chaseStatusText, type ChaseReason, type ChaseStatus } from "@/lib/absence-chase";
@@ -35,6 +36,7 @@ export default async function TodayPage() {
   const { data: school } = await supabase
     .from("schools").select("name, timezone, resumption_time, absence_cutoff_time, closing_time, handover_enabled, staff_pin_required, staff_photo").eq("id", user.schoolId).single();
   if (!school) throw new Error("School not found.");
+  if (user.schoolKind === "church") return <ChurchToday user={user} supabase={supabase} school={school} now={new Date()} />;
   if (user.schoolKind === "organisation") return <OrgToday user={user} supabase={supabase} school={school} now={new Date()} />;
   const tz = school.timezone;
   const now = new Date();

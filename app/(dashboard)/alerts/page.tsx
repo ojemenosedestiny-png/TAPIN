@@ -56,7 +56,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
   const pct = allowance ? Math.min(100, Math.round((sent / allowance) * 100)) : 100;
   const unread = (notes ?? []).filter((n) => !n.read_at).length;
   const tz = school.timezone;
-  const org = user.schoolKind === "organisation"; // staff only: no parent messages
+  const org = user.schoolKind !== "school"; // staff only: no parent messages
   const [chaseOn, wrapupOn, missingOn, patternOn, classOn, updatesOn] = await Promise.all(
     (["absence_chase", "wrapup", "missing_child", "pattern_alerts", "class_mode", "class_updates"] as const).map((f) => schoolHas(createAdminClient(), user.schoolId, f)));
   const features = { chase: chaseOn!, wrapup: wrapupOn!, missing: missingOn!, pattern: patternOn!, outings: classOn!, updates: classOn! && updatesOn! };

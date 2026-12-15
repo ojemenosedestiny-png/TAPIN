@@ -89,17 +89,23 @@ function useResetOnSuccess(state: FormState) {
   return ref;
 }
 
-/** School (pupils, parents, staff) or Organisation (an office or company: staff only). */
-function KindChoice({ name, defaultValue, idPrefix }: { name: string; defaultValue: "school" | "organisation"; idPrefix: string }) {
+const KINDS = [
+  { key: "school", label: "School", hint: "Pupils, parents and staff" },
+  { key: "organisation", label: "Organisation", hint: "An office or company: staff only" },
+  { key: "church", label: "Church", hint: "Children's check-in: families, rooms, services" },
+] as const;
+type Kind = (typeof KINDS)[number]["key"];
+
+function KindChoice({ name, defaultValue, idPrefix }: { name: string; defaultValue: Kind; idPrefix: string }) {
   return (
     <div className="space-y-1.5">
       <span className="text-sm font-medium text-ink">Type</span>
-      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Type">
-        {(["school", "organisation"] as const).map((k) => (
-          <label key={k} htmlFor={`${idPrefix}-kind-${k}`} className="cursor-pointer rounded-lg border border-border px-3 py-2.5 text-sm has-[:checked]:border-brand has-[:checked]:bg-accent">
-            <input id={`${idPrefix}-kind-${k}`} type="radio" name={name} value={k} defaultChecked={defaultValue === k} className="sr-only" />
-            <span className="block font-medium text-ink">{k === "school" ? "School" : "Organisation"}</span>
-            <span className="block text-xs text-muted-foreground">{k === "school" ? "Pupils, parents and staff" : "An office or company: staff only"}</span>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Type">
+        {KINDS.map((k) => (
+          <label key={k.key} htmlFor={`${idPrefix}-kind-${k.key}`} className="cursor-pointer rounded-lg border border-border px-3 py-2.5 text-sm has-[:checked]:border-brand has-[:checked]:bg-accent">
+            <input id={`${idPrefix}-kind-${k.key}`} type="radio" name={name} value={k.key} defaultChecked={defaultValue === k.key} className="sr-only" />
+            <span className="block font-medium text-ink">{k.label}</span>
+            <span className="block text-xs text-muted-foreground">{k.hint}</span>
           </label>
         ))}
       </div>
@@ -133,7 +139,7 @@ export function CreateSchoolForm() {
 export function CreateUserForm({ schools }: { schools: { id: string; name: string; kind?: string | null }[] }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createSchoolUser, {});
   const [schoolId, setSchoolId] = useState("");
-  const org = schools.find((s) => s.id === schoolId)?.kind === "organisation";
+  const org = (schools.find((s) => s.id === schoolId)?.kind ?? "school") !== "school";
   const ref = useResetOnSuccess(state);
   const e = state.errors ?? {};
   const selectClass =
@@ -142,7 +148,7 @@ export function CreateUserForm({ schools }: { schools: { id: string; name: strin
     <form ref={ref} action={action} className="space-y-4" noValidate>
       <Status state={state} />
       <div className="space-y-1.5">
-        <Label htmlFor="school_id">School or organisation</Label>
+        <Label htmlFor="school_id">School, organisation or church</Label>
         <select id="school_id" name="school_id" className={selectClass} required value={schoolId} onChange={(ev) => setSchoolId(ev.target.value)}>
           <option value="" disabled>Choose one</option>
           {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -206,7 +212,7 @@ export function EditSchoolDialog({ school }: { school: SchoolRow }) {
           </DialogHeader>
           <input type="hidden" name="id" value={school.id} />
           <FormError state={state} />
-          <KindChoice name="kind" defaultValue={school.kind === "organisation" ? "organisation" : "school"} idPrefix={school.id} />
+          <KindChoice name="kind" defaultValue={school.kind === "organisation" || school.kind === "church" ? school.kind : "school"} idPrefix={school.id} />
           <FormField id={id("name")} name="name" label="Name" defaultValue={school.name} error={e.name} required />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <FormField id={id("res")} name="resumption_time" label="Resumption" type="time" defaultValue={school.resumption_time.slice(0, 5)} error={e.resumption_time} required />

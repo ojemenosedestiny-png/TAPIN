@@ -37,7 +37,7 @@ export async function createSchoolUser(_prev: FormState, formData: FormData): Pr
   const db = createAdminClient();
   const { data: school } = await db.from("schools").select("id, kind").eq("id", input.school_id).maybeSingle();
   if (!school) return { errors: { school_id: "School not found." } };
-  if (school.kind === "organisation" && input.role !== "school_admin") return { errors: { role: "Organisations have admin logins only." } };
+  if (school.kind !== "school" && input.role !== "school_admin") return { errors: { role: "Organisations and churches have admin logins only." } };
 
   const { data: created, error: authError } = await db.auth.admin.createUser({
     email: input.email,
@@ -91,6 +91,7 @@ export async function updateSchool(_prev: FormState, formData: FormData): Promis
   let { error } = await createAdminClient().from("schools").update(plan ? { ...parsed.data, plan } : parsed.data).eq("id", id.data);
   // Database not updated yet (no plan column): save everything else.
   if (error && plan && (error.code === "PGRST204" || error.code === "42703")) ({ error } = await createAdminClient().from("schools").update(parsed.data).eq("id", id.data));
+  if (error?.message.includes("has_children")) return { errors: { _form: "The type can't change to or from Church once there are children on record." } };
   if (error) return { errors: { _form: "Could not save the school." } };
   await writeAudit({ schoolId: id.data, actorId: actor.id, action: "school.edit", entity: "schools", entityId: id.data, details: { name: parsed.data.name, plan } });
   revalidatePath("/platform");
