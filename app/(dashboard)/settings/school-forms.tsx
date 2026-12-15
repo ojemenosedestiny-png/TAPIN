@@ -4,7 +4,7 @@ import { useActionState, useRef } from "react";
 import { CalendarPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, FormError, SelectField, useActionFeedback } from "@/components/forms/field";
-import { addHolidays, saveBriefing, saveHandover, savePhotoSnap, saveRetention, saveSchoolDay, saveStaffSecurity, saveWalletSettings, sendBriefingTest } from "./school-actions";
+import { addHolidays, saveBriefing, saveChurchDesk, saveHandover, savePhotoSnap, saveRetention, saveSchoolDay, saveStaffSecurity, saveWalletSettings, sendBriefingTest } from "./school-actions";
 import { ConfirmAction } from "@/components/forms/confirm-action";
 
 type School = { resumption_time: string; absence_cutoff_time: string; closing_time: string; timezone: string; sms_sender_name: string | null };
@@ -58,6 +58,24 @@ export function RetentionForm({ months }: { months: number }) {
       <FormError state={state} />
       <Field name="retention_months" label="Keep leavers' records for (months)" type="number" min={1} max={84} inputMode="numeric"
         defaultValue={months} error={state.errors?.retention_months} className="w-64" />
+      <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
+    </form>
+  );
+}
+
+export function ChurchDeskForm({ parentTag }: { parentTag: boolean }) {
+  const [state, action, pending] = useActionState(saveChurchDesk, {});
+  useActionFeedback(state);
+  return (
+    <form action={action} className="space-y-4" noValidate>
+      <FormError state={state} />
+      <label className="flex items-start gap-3 rounded-lg bg-muted/60 p-4 text-sm">
+        <input type="checkbox" name="parent_tag" defaultChecked={parentTag} className="mt-0.5 size-4 accent-[var(--brand)]" />
+        <span>
+          <span className="block font-medium text-ink">Print a tag for the parent too</span>
+          <span className="text-muted-foreground">It has the same pickup code as the child&apos;s wristband, for parents who may not see the WhatsApp.</span>
+        </span>
+      </label>
       <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
     </form>
   );

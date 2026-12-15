@@ -17,7 +17,8 @@ import { cn } from "@/lib/utils";
 import type { LessonChoice, TapResponse } from "@/app/api/tap/route";
 import { FLAG_LABEL, formatMinutes } from "@/lib/lessons";
 import { createQrReader } from "@/lib/qr-reader";
-import { readToken, subscribeToken, writeToken } from "./kiosk-store";
+import { readKind, readToken, subscribeToken, writeKind, writeToken } from "./kiosk-store";
+import { ChurchDesk } from "./church-desk";
 import { clearRoster, loadRoster, localPhoto, lookupCard, lookupStudent, rosterProgress, rosterSize, searchRoster, subscribeRoster, syncRoster, type RosterEntry } from "./roster";
 import { createSnapCamera, saveSnap, sendSnap, takeSnap, type SnapCamera } from "./snap";
 import { HelpButton } from "@/components/safety/help-button";
@@ -81,7 +82,7 @@ function preloadPhoto(url?: string | null, maxMs = 450): Promise<void> {
   });
 }
 
-async function api(path: string, token: string, init?: RequestInit): Promise<Response> {
+export async function api(path: string, token: string, init?: RequestInit): Promise<Response> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
   try {
@@ -98,12 +99,13 @@ async function api(path: string, token: string, init?: RequestInit): Promise<Res
 
 export function KioskApp() {
   const token = useSyncExternalStore(subscribeToken, readToken, () => null);
+  const kind = useSyncExternalStore(subscribeToken, readKind, () => null);
   const hydrated = useSyncExternalStore(noop, () => true, () => false);
   const preview = useSyncExternalStore(noop, previewParam, () => null);
   if (!hydrated) return <div className="min-h-dvh" style={{ background: C.bg }} />;
   if (preview) return <KioskPreview which={preview} />;
   if (!token) return <Setup />;
-  return <Kiosk token={token} />;
+  return kind === "church" ? <ChurchDesk key={token} token={token} /> : <Kiosk token={token} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -121,7 +123,10 @@ function Setup({ message }: { message?: string }) {
     setError(null);
     try {
       const res = await api("/api/kiosk", t);
-      if (res.ok) writeToken(t);
+      if (res.ok) {
+        writeKind((await res.json().catch(() => null))?.school?.kind ?? null); // a church's tablet opens the check-in desk
+        writeToken(t);
+      }
       else setError((await res.json().catch(() => ({}))).error ?? "That token didn't work.");
     } catch {
       setError("No connection to TapIn. Check the internet and try again.");
@@ -315,7 +320,7 @@ function Kiosk({ token }: { token: string }) {
       const sending = queueRef.current;
       const { remaining } = await flushQueue(sending, async (t) => {
         const res = await api("/api/tap", token, { method: "POST", body: JSON.stringify({ uid: t.uid, tapped_at: t.tapped_at, client_id: t.client_id }) });
-        if (res.status === 401 || res.status === 403) return 500; // keep taps until the kiosk is fixed
+        if (res.status === 401 || res.status === 403) return null; // keep taps until the kiosk is fixed
         // The photo taken at that tap goes up now that the tap is in (with its real tap time).
         if (res.ok) void takeSnap(t.client_id).then((photo) => { if (photo) void postSnap(t.client_id, photo); });
         return res.status;
@@ -541,6 +546,7 @@ function Kiosk({ token }: { token: string }) {
           if (!handleAuthFailure(res.status, body.error)) setOnline(false);
           return;
         }
+        writeKind(body.school.kind);
         const fresh = (body.school.logo_url as string | null) ?? null;
         if (!fresh) logo.current = { url: null, at: 0 };
         else if (!logo.current.url || Date.now() - logo.current.at > 50 * 60_000) logo.current = { url: fresh, at: Date.now() };
@@ -1324,7 +1330,7 @@ function CodeEntry({ error, onActivity, onCancel, onSubmit }: { error?: string; 
  * Staff check-in security: the person's own 4-digit PIN and/or a quick photo from the front camera.
  * The photo is taken when the PIN is entered (or after a moment, if there's no PIN), sent once, and kept 30 days.
  */
-function StaffCheck({ data, error, onActivity, onCancel, onSubmit }: { data: TapResponse; error?: string; onActivity: () => void; onCancel: () => void; onSubmit: (pin: string | undefined, photo: string) => void }) {
+export function StaffCheck({ data, error, onActivity, onCancel, onSubmit }: { data: TapResponse; error?: string; onActivity: () => void; onCancel: () => void; onSubmit: (pin: string | undefined, photo: string) => void }) {
   const needsPin = !!data.needs_pin;
   const needsPhoto = !!data.needs_photo;
   const [pin, setPin] = useState("");

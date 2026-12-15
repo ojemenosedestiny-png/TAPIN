@@ -115,6 +115,7 @@ export async function deleteFamily(_prev: ActionState, fd: FormData): Promise<Ac
   if (!id.success) return fail("Invalid family.");
   const photos = await photosOf(db, user.schoolId, id.data.id);
   const { data, error } = await db.rpc("church_delete_family", { p_school: user.schoolId, p_family: id.data.id });
+  if (error?.message.includes("checked_in")) return fail("One of these children is checked in right now. Delete the family after they've been collected.");
   if (error || !data) return fail("Could not delete the family. Please try again.");
   if (photos.length) await db.storage.from(PHOTO_BUCKET).remove(photos);
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "family.delete", entity: "families", entityId: id.data.id });

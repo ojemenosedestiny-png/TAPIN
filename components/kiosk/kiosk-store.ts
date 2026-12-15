@@ -26,6 +26,26 @@ export function readToken(): string | null {
   }
 }
 
+const KIND_KEY = "tapin.kiosk.kind";
+/** "church" shows the children's check-in desk instead of the gate. Remembered, so an offline start is right too. */
+export function readKind(): string | null {
+  try {
+    return localStorage.getItem(KIND_KEY);
+  } catch {
+    return null;
+  }
+}
+export function writeKind(kind: string | null | undefined) {
+  try {
+    if ((kind ?? null) === localStorage.getItem(KIND_KEY)) return;
+    if (kind) localStorage.setItem(KIND_KEY, kind);
+    else localStorage.removeItem(KIND_KEY);
+  } catch {
+    return; // storage blocked: the next check-in with the server says it again
+  }
+  emit();
+}
+
 export function writeToken(token: string | null) {
   try {
     if (token) localStorage.setItem(TOKEN_KEY, token);

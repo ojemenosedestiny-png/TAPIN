@@ -39,7 +39,7 @@ export const AUDIT_GROUPS: Record<string, { label: string; actions: Record<strin
       "family.signup_decline": "Declined a registration form", "family.form": "Changed the registration poster",
       "room.create": "Added a room", "room.update": "Edited a room", "room.delete": "Deleted a room",
       "service.create": "Added a service", "service.update": "Edited a service", "service.delete": "Deleted a service",
-      "service.open": "Opened check-in by hand", "service.close": "Closed check-in",
+      "service.open": "Opened check-in by hand", "service.close": "Closed check-in", "church.desk": "Changed the check-in desk settings",
     },
   },
   security: {

@@ -3,6 +3,7 @@ import { HousePlus } from "lucide-react";
 import type { SchoolUser } from "@/lib/auth/session";
 import type { createClient } from "@/lib/supabase/server";
 import { clock, serviceDay } from "@/lib/church";
+import { fetchAllPages } from "@/lib/reports";
 import { localDate } from "@/lib/time";
 import { Button } from "@/components/ui/button";
 import { AutoRefresh } from "@/components/dashboard/auto-refresh";
@@ -20,12 +21,12 @@ export async function ChurchToday({ supabase, school, now }: { user: SchoolUser;
   const head = { count: "exact" as const, head: true };
   const [{ data: rows }, { data: sessions }, families, children, firstTimers, waiting, rooms] = await Promise.all([
     supabase.from("services").select("id, name, weekday, on_date, checkin_opens_at, starts_at, ends_at").eq("active", true).order("starts_at"),
-    supabase.from("service_sessions").select("service_id, status").or(`date.eq.${today},status.eq.open`),
+    supabase.from("service_sessions").select("id, service_id, name, status").or(`date.eq.${today},status.eq.open`),
     supabase.from("families").select("id", head),
     supabase.from("students").select("id", head).eq("status", "active"),
     supabase.from("families").select("id", head).eq("first_timer", true),
     supabase.from("family_signups").select("id", head),
-    supabase.from("rooms").select("id", head),
+    supabase.from("rooms").select("id, name, capacity").order("min_age_months").order("name"),
   ]);
   const services = (rows ?? []) as Service[];
   const state = new Map((sessions ?? []).map((s) => [s.service_id as string, s.status as string]));
@@ -35,6 +36,12 @@ export async function ChurchToday({ supabase, school, now }: { user: SchoolUser;
   const next = [...services].filter((s) => daysAway(s) !== Infinity).sort((a, b) => daysAway(a) - daysAway(b) || a.starts_at.localeCompare(b.starts_at))[0];
   const dateLine = new Intl.DateTimeFormat("en-NG", { weekday: "long", day: "numeric", month: "long", timeZone: tz }).format(now);
   const forms = waiting.count ?? 0;
+  // Who is in each room now, for every service with check-in open.
+  const openNow = (sessions ?? []).filter((s) => s.status === "open");
+  const inside = openNow.length
+    ? await fetchAllPages<{ session_id: string; room_id: string | null }>((from, to) => supabase.from("church_checkins").select("session_id, room_id")
+      .in("session_id", openNow.map((s) => s.id as string)).is("released_at", null).order("id").range(from, to))
+    : [];
 
   return (
     <>
@@ -77,11 +84,43 @@ export async function ChurchToday({ supabase, school, now }: { user: SchoolUser;
         )}
       </section>
 
+      {openNow.map((s) => {
+        const here = inside.filter((r) => r.session_id === s.id);
+        const without = here.filter((r) => !r.room_id).length;
+        return (
+          <section key={s.id as string} aria-label={`Rooms, ${s.name}`} className="mb-8">
+            <div className="mb-3 flex items-baseline justify-between gap-3">
+              <h2 className="text-lg font-semibold text-ink">Children in now: {s.name}</h2>
+              <p className="text-sm tabular-nums text-muted-foreground"><span className="font-medium text-ink">{here.length}</span> checked in</p>
+            </div>
+            <ul className="surface divide-y divide-border rounded-xl">
+              {(rooms.data ?? []).map((r) => {
+                const n = here.filter((x) => x.room_id === r.id).length;
+                return (
+                  <li key={r.id as string} className="flex items-center justify-between gap-3 px-4 py-3">
+                    <p className="min-w-0 truncate font-medium text-ink">{r.name}</p>
+                    <p className="flex shrink-0 items-center gap-3 text-sm tabular-nums">
+                      {n >= r.capacity && <StatusPill tone="amber">Full</StatusPill>}
+                      <span className={n >= r.capacity ? "font-medium text-amber-800" : "text-muted-foreground"}>{n} of {r.capacity}</span>
+                    </p>
+                  </li>
+                );
+              })}
+              {without > 0 && (
+                <li className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-amber-800">
+                  <p className="font-medium">No room for their age</p><p className="tabular-nums">{without}</p>
+                </li>
+              )}
+            </ul>
+          </section>
+        );
+      })}
+
       <KpiStrip items={[
         { label: "Families", value: families.count ?? 0, caption: "registered", lead: true },
         { label: "Children", value: children.count ?? 0, caption: "registered" },
         { label: "First-timers", value: firstTimers.count ?? 0, caption: "families marked as new" },
-        { label: "Rooms", value: rooms.count ?? 0, caption: "for check-in" },
+        { label: "Rooms", value: rooms.data?.length ?? 0, caption: "for check-in" },
       ]} />
     </>
   );

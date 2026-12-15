@@ -34,7 +34,8 @@ export function classifyResponse(status: number | null): SendResult {
 }
 
 /**
- * Sends queued taps oldest first. Stops at the first "retry" so order is kept.
+ * Sends queued taps oldest first. Stops at the first "retry" so order is kept. Only a server that answers with an
+ * error uses up a tap's attempts; being offline never does.
  * Returns the queue that is left and how many were sent.
  */
 export async function flushQueue(
@@ -46,7 +47,10 @@ export async function flushQueue(
   const remaining = [...queue];
   while (remaining.length) {
     const tap = remaining[0]!;
-    const result = classifyResponse(await send(tap).catch(() => null));
+    const status = await send(tap).catch(() => null);
+    const result = classifyResponse(status);
+    // No connection says nothing about the tap: keep it however long the internet is away.
+    if (status === null) break;
     if (result === "retry") {
       remaining[0] = { ...tap, attempts: tap.attempts + 1 };
       if (remaining[0].attempts >= MAX_ATTEMPTS) {

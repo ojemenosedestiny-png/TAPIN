@@ -35,7 +35,7 @@ describe("offline queue", () => {
     expect(sentIds).toEqual([tap(1).client_id]);
     expect(r.sent).toBe(1);
     expect(r.remaining.map((t) => t.client_id)).toEqual([tap(2).client_id, tap(3).client_id]);
-    expect(r.remaining[0]!.attempts).toBe(1);
+    expect(r.remaining[0]!.attempts).toBe(0); // being offline never uses up a tap's attempts
   });
 
   it("drops taps the server refuses, and gives up after too many retries", async () => {
@@ -44,6 +44,12 @@ describe("offline queue", () => {
     expect(r.dropped).toBe(2);
     expect(r.sent).toBe(1);
     expect(r.remaining).toEqual([]);
+  });
+
+  it("keeps every tap through a long outage", async () => {
+    let q: QueuedTap[] = [tap(1), tap(2)].map((t) => ({ ...t, attempts: 0 }));
+    for (let i = 0; i < MAX_ATTEMPTS * 10; i++) q = (await flushQueue(q, async () => null)).remaining;
+    expect(q).toHaveLength(2);
   });
 
   it("treats a thrown send as a network error", async () => {

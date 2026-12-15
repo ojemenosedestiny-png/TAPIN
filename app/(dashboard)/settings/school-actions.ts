@@ -111,6 +111,19 @@ export async function saveHandover(_prev: ActionState, formData: FormData): Prom
   return { ok: parsed.data.handover_enabled ? "Parent handover is on at the gate." : "Parent handover is off: children tap in and out on their own." };
 }
 
+/** The church's check-in desk: whether parents get a printed tag that matches the wristband. */
+export async function saveChurchDesk(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireSchoolArea("settings");
+  const db = createAdminClient();
+  if (!(await schoolHas(db, user.schoolId, "wristband_print"))) return { errors: { _form: "Wristband printing isn't switched on." } };
+  const parent_tag = formData.get("parent_tag") === "on";
+  const { error } = await db.from("church_desk_settings").upsert({ school_id: user.schoolId, parent_tag, updated_by: user.id, updated_at: new Date().toISOString() });
+  if (error) return { errors: { _form: "Could not save. Please try again." } };
+  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "church.desk", entity: "church_desk_settings", entityId: user.schoolId, details: { parent_tag } });
+  revalidatePath("/settings");
+  return { ok: parent_tag ? "A parent tag prints with the wristbands. Tablets pick this up within 3 minutes." : "Only wristbands print. Tablets pick this up within 3 minutes." };
+}
+
 const hhmmOrEmpty = z.union([z.literal(""), z.string().regex(/^\d{2}:\d{2}$/, "Pick a time.")]).optional().transform((v) => v || null);
 const staffSecuritySchema = z.object({
   staff_pin_required: z.boolean(),

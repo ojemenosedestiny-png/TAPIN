@@ -17,8 +17,9 @@ import { alertForTap, chooseChannel, whatsappData, inQuietHours, quietEndsAt, re
 
 type Db = SupabaseClient;
 
-/** Receipts for money: sent whatever the hour and whatever the month's SMS allowance. */
-export const TRANSACTIONAL_TYPES = new Set(["topup", "withdrawal", "refund", "vendor_paid", "safety_alert"]);
+/** Receipts for money, and messages a child's safety depends on: sent whatever the hour and the month's allowance. */
+export const TRANSACTIONAL_TYPES = new Set(["topup", "withdrawal", "refund", "vendor_paid", "safety_alert",
+  "church_checkin"]); // a vigil's pickup codes can't wait for morning
 
 /**
  * Queues the guardian SMS for a student's tap. Called by /api/tap; the dedupe key

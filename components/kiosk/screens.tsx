@@ -118,7 +118,7 @@ function SchoolMark({ logoUrl, size }: { logoUrl?: string | null; size: number }
 }
 
 /** "[logo] School name · TapIn" along the top of the result screens. */
-function SchoolHeader({ schoolName, logoUrl }: { schoolName: string; logoUrl?: string | null }) {
+export function SchoolHeader({ schoolName, logoUrl }: { schoolName: string; logoUrl?: string | null }) {
   return (
     <div className="flex min-w-0 items-center gap-2.5 font-bold tracking-[0.5px]" style={{ color: "#E2E8F0" }}>
       {logoUrl ? <SchoolMark logoUrl={logoUrl} size={30} /> : null}
@@ -131,13 +131,15 @@ function SchoolHeader({ schoolName, logoUrl }: { schoolName: string; logoUrl?: s
 
 /* ------------------------------------------------------------------ waiting */
 
-export function WaitingScreen({ schoolName, logoUrl, deviceName, timeZone, today, handover, scanning, notice, error, controls, startButton }: {
+export function WaitingScreen({ schoolName, logoUrl, deviceName, timeZone, today, handover, scanning, notice, error, words, controls, startButton }: {
   schoolName: string; deviceName: string; timeZone: string;
   /** The school's own logo (Settings); the TapIn mark when there is none. */
   logoUrl?: string | null;
   today: { arrived: number; total: number } | null; handover: boolean; scanning: boolean;
   /** A short line under the hint, e.g. "USB card reader mode". */
   notice?: string; error?: string | null;
+  /** Other words for the same screen (a church's check-in desk). */
+  words?: { sub: string; badge: string; title: React.ReactNode; line: string; card: string; count: React.ReactNode };
   /** Small staff buttons (Test sound, Pickup code, …) along the bottom. */
   controls?: React.ReactNode;
   /** Shown instead of the hint until scanning has started. */
@@ -158,7 +160,7 @@ export function WaitingScreen({ schoolName, logoUrl, deviceName, timeZone, today
             {logoUrl ? (
               <div className="min-w-0">
                 <div className="max-w-[560px] truncate text-[22px] font-extrabold tracking-[-0.3px]">{schoolName}</div>
-                <div className="text-[14px]" style={{ color: C.muted }}>TapIn attendance</div>
+                <div className="text-[14px]" style={{ color: C.muted }}>{words?.sub ?? "TapIn attendance"}</div>
               </div>
             ) : (
               <div>
@@ -180,16 +182,16 @@ export function WaitingScreen({ schoolName, logoUrl, deviceName, timeZone, today
             <div className="k-fade inline-flex items-center gap-2.5 rounded-lg px-3.5 py-2 text-[14px] font-semibold tracking-[1.2px]"
               style={{ border: `1px solid ${C.border}`, background: "rgba(15,23,42,0.8)", color: C.soft }}>
               <span className="k-blink size-2 rounded-full" style={{ background: scanning ? C.green : C.amber }} />
-              {morning ? "MORNING ARRIVAL" : "AFTERNOON DEPARTURE"} · {scanning ? "READY" : "NOT STARTED"}
+              {words?.badge ?? (morning ? "MORNING ARRIVAL" : "AFTERNOON DEPARTURE")} · {scanning ? "READY" : "NOT STARTED"}
             </div>
             <h1 className="[font-family:inherit] k-fade k-f2 mt-[26px] text-[72px] font-extrabold leading-[1.02] tracking-[-2.5px]">
-              Tap your card<br />{morning ? "to sign in" : "to sign out"}
+              {words?.title ?? <>Tap your card<br />{morning ? "to sign in" : "to sign out"}</>}
             </h1>
             {startButton ? (
               <div className="k-fade k-f3 mt-8">{startButton}</div>
             ) : (
               <p className="k-fade k-f3 mt-[22px] max-w-[480px] text-[21px] leading-[1.55]" style={{ color: C.soft }}>
-                Hold your TapIn card flat on the reader until the screen changes.
+                {words?.line ?? "Hold your TapIn card flat on the reader until the screen changes."}
               </p>
             )}
             {error ? (
@@ -220,7 +222,7 @@ export function WaitingScreen({ schoolName, logoUrl, deviceName, timeZone, today
               <div className="h-[34px] w-11 rounded-md" style={{ background: "linear-gradient(135deg,#E5C77A,#B8923F)" }} />
               <div className="flex items-end justify-between gap-4">
                 <div className="min-w-0">
-                  <div className="text-[11px] font-semibold tracking-[1.5px]" style={{ color: C.muted }}>STUDENT ID</div>
+                  <div className="text-[11px] font-semibold tracking-[1.5px]" style={{ color: C.muted }}>{words?.card ?? "STUDENT ID"}</div>
                   <div className="mt-1 truncate text-[15px] font-semibold tracking-[1px]">{schoolName.toUpperCase()}</div>
                 </div>
                 <div className="text-[11px] font-semibold tracking-[1.5px]" style={{ color: C.green }}>TAPIN</div>
@@ -235,9 +237,11 @@ export function WaitingScreen({ schoolName, logoUrl, deviceName, timeZone, today
 
         <div className="flex items-center justify-between gap-6 pt-5 text-[15px]" style={{ color: C.muted, borderTop: `1px solid ${C.border}` }}>
           <div className="shrink-0">
-            Arrived today{" "}
-            <span className="ml-1.5 font-bold tabular-nums" style={{ color: C.text }}>{today ? today.arrived : "–"}</span>{" "}
-            <span style={{ color: "#64748B" }}>/ {today ? today.total : "–"}</span>
+            {words ? words.count : <>
+              Arrived today{" "}
+              <span className="ml-1.5 font-bold tabular-nums" style={{ color: C.text }}>{today ? today.arrived : "–"}</span>{" "}
+              <span style={{ color: "#64748B" }}>/ {today ? today.total : "–"}</span>
+            </>}
           </div>
           {controls && <div className="flex min-w-0 flex-wrap items-center justify-center gap-2">{controls}</div>}
           <div className="shrink-0 truncate">TapIn · {deviceName || "Kiosk"}</div>
@@ -342,7 +346,7 @@ function PhotoFill({ src }: { src: string }) {
   );
 }
 
-function Countdown({ ms, color }: { ms: number; color: string }) {
+export function Countdown({ ms, color }: { ms: number; color: string }) {
   return (
     <div aria-hidden className="absolute inset-x-0 bottom-0 h-[5px]" style={{ background: "rgba(255,255,255,0.06)" }}>
       <div className="k-bar h-[5px]" style={{ background: color, animationDuration: `${ms}ms` }} />

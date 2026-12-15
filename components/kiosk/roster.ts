@@ -97,7 +97,7 @@ export async function syncRoster(fetcher: Fetcher): Promise<void> {
     } else if (res.status !== 304) {
       return;
     }
-    await syncPhotos(fetcher);
+    await syncPhotos(fetcher, [...byUid.values()].map((e) => e.photo));
   } catch {
     // offline: keep what the device has
   } finally {
@@ -105,10 +105,11 @@ export async function syncRoster(fetcher: Fetcher): Promise<void> {
   }
 }
 
-async function syncPhotos(fetcher: Fetcher) {
+/** Keeps exactly these photos on the device: downloads the missing ones, deletes any that are no longer wanted. */
+export async function syncPhotos(fetcher: Fetcher, photos: (string | null)[]) {
   const c = await cache();
   if (!c) return;
-  const wanted = new Set([...byUid.values()].map((e) => e.photo).filter((p): p is string => !!p));
+  const wanted = new Set(photos.filter((p): p is string => !!p));
   const keys = await c.keys();
   const have = new Set<string>();
   for (const req of keys) {
