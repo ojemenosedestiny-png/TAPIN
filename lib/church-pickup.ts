@@ -42,6 +42,9 @@ export const REFUSED_TEXT: Record<RefusedReason, string> = {
   mismatch: "The wristband doesn't match. Keep the child with you and call a leader. The church office has been told.",
 };
 
+/** A first-timer's pass is for one service day. */
+export const PASS_ENDED = "This pass was for an earlier service. Go back and use their phone number.";
+
 /** "•••• 567": enough to know which phone to look at. */
 export const phoneTail = (phone: string) => `•••• ${phone.slice(-3)}`;
 
@@ -57,7 +60,7 @@ export function stillIn<T extends { child: string; code: string }>(rows: readonl
  * Who this card may collect, from what the tablet last heard and its own saved check-ins: used only when the server
  * can't be reached. A child in two services shows once, with the later service's code.
  */
-export function offlineOffer(data: DeskData, status: DeskStatus | null, queue: readonly CheckinRequest[], releases: readonly ReleaseRequest[], person: DeskPerson): PickupOffer | null {
+export function offlineOffer(data: DeskData, status: DeskStatus | null, queue: readonly CheckinRequest[], releases: readonly ReleaseRequest[], person: DeskPerson, method: "card" | "qr" = "card"): PickupOffer | null {
   const sessions = status?.sessions ?? [];
   const services = [...new Map([
     ...sessions.filter((s) => s.service_id).map((s) => ({ service: s.service_id!, date: s.date })),
@@ -74,7 +77,7 @@ export function offlineOffer(data: DeskData, status: DeskStatus | null, queue: r
       found.set(c.id, { id: c.id, first: c.first, code: r.code, room: room?.name ?? null, photo: c.photo });
     }
   }
-  return found.size ? { id: null, method: "card", name: person.first, relationship: null, photo_url: null, children: [...found.values()] } : null;
+  return found.size ? { id: null, method, name: person.first, relationship: null, photo_url: null, children: [...found.values()] } : null;
 }
 
 /** Releases waiting to be sent. Ids, card numbers and codes only: never a name. */

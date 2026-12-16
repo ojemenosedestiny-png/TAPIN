@@ -1,10 +1,12 @@
 "use server";
 
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { schoolHas } from "@/lib/plans";
 import { checkRateLimitShared } from "@/lib/rate-limit-shared";
 import { JOIN_CODE, parseFamilyForm } from "@/lib/church";
+import { newQrToken } from "@/lib/pickup";
 import { fieldErrors } from "@/lib/validation";
 import type { ActionState } from "@/components/forms/field";
 
@@ -36,7 +38,10 @@ export async function submitFamily(_prev: ActionState, fd: FormData): Promise<Ac
   if (!church?.join_open || !(await schoolHas(db, church.school_id, "church_checkin"))) return closed;
   const { count } = await db.from("family_signups").select("id", { count: "exact", head: true }).eq("school_id", church.school_id);
   if ((count ?? 0) >= MAX_WAITING) return closed;
-  const { error } = await db.from("family_signups").insert({ school_id: church.school_id, family: parsed.data });
+  const pass = parsed.data.first_timer ? newQrToken() : null;
+  const { error } = await db.from("family_signups").insert({ school_id: church.school_id, family: parsed.data, pass_token: pass });
   if (error) return { errors: { _form: "Something went wrong. Please try again, or ask at the welcome desk." } };
+  // First-timers get a pass on this phone instead of a card. It starts to work when the welcome desk registers them.
+  if (pass) redirect(`/pass/${pass}`);
   return { ok: THANKS };
 }

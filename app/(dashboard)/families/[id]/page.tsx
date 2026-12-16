@@ -6,6 +6,8 @@ import { requireSchoolArea } from "@/lib/auth/session";
 import { requireFeature } from "@/lib/feature-guard";
 import { createClient } from "@/lib/supabase/server";
 import { ageInMonths, ageText, roomForAge, type Room } from "@/lib/church";
+import { passDay } from "@/lib/church-pass-server";
+import { shortDay } from "@/lib/church-reports";
 import { formatNgPhone } from "@/lib/phone";
 import { signPhotos } from "@/lib/photos";
 import { localDate } from "@/lib/time";
@@ -19,12 +21,12 @@ import { Button } from "@/components/ui/button";
 import { deletePickupPerson, setPickupCardBlocked, setPickupStatus } from "@/app/(dashboard)/pickup/actions";
 import { CardDialog, PersonDialog, QrPassDialog, StatusDot } from "@/app/(dashboard)/pickup/forms";
 import { deleteChild, deleteFamily, removeParent } from "../actions";
-import { ChildDialog, FamilyDialog, ParentFormDialog } from "../forms";
+import { ChildDialog, FamilyDialog, ParentFormDialog, PassDialog } from "../forms";
 
 export const metadata: Metadata = { title: "Family" };
 
 type Child = { id: string; first_name: string; last_name: string; date_of_birth: string | null; allergy_note: string | null; medical_note: string | null; photo_url: string | null; consent_at: string | null };
-type Person = { id: string; name: string; phone: string | null; relationship: string | null; photo_url: string | null; guardian_id: string | null; status: string; card_uid: string | null; card_blocked: boolean; qr_issued_at: string | null; pickup_people_students: { student_id: string }[] };
+type Person = { id: string; name: string; phone: string | null; relationship: string | null; photo_url: string | null; guardian_id: string | null; status: string; card_uid: string | null; card_blocked: boolean; qr_issued_at: string | null; qr_until: string | null; pickup_people_students: { student_id: string }[] };
 
 export default async function FamilyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -44,7 +46,7 @@ export default async function FamilyPage({ params }: { params: Promise<{ id: str
   const { data: links } = children.length ? await db.from("pickup_people_students").select("person_id").in("student_id", children.map((c) => c.id)) : { data: [] };
   const personIds = [...new Set((links ?? []).map((l) => l.person_id as string))];
   const { data: people } = personIds.length
-    ? await db.from("pickup_people").select("id, name, phone, relationship, photo_url, guardian_id, status, card_uid, card_blocked, qr_issued_at, pickup_people_students(student_id)").in("id", personIds).order("name")
+    ? await db.from("pickup_people").select("id, name, phone, relationship, photo_url, guardian_id, status, card_uid, card_blocked, qr_issued_at, qr_until, pickup_people_students(student_id)").in("id", personIds).order("name")
     : { data: [] };
   const persons = (people ?? []) as unknown as Person[];
   const cardOf = new Map(persons.filter((p) => p.guardian_id).map((p) => [p.guardian_id!, p]));
@@ -52,6 +54,8 @@ export default async function FamilyPage({ params }: { params: Promise<{ id: str
   const photos = await signPhotos(db, [...children.map((c) => c.photo_url), ...persons.map((p) => p.photo_url)]);
   const photo = (path: string | null) => (path ? photos.get(path) ?? null : null);
   const today = localDate(new Date(), church?.timezone ?? "Africa/Lagos");
+  const tz = church?.timezone ?? "Africa/Lagos";
+  const passFor = (p: Person | undefined) => (p?.qr_until && new Date(p.qr_until) > new Date() ? shortDay(passDay(p.qr_until, tz)) : null);
   const nameOf = new Map(children.map((c) => [c.id, c.first_name]));
   const opts = children.map((c) => ({ id: c.id, name: `${c.first_name} ${c.last_name}`, class: null }));
 
@@ -115,7 +119,7 @@ export default async function FamilyPage({ params }: { params: Promise<{ id: str
           <div className="mb-3 flex items-center justify-between gap-3">
             <div>
               <h2 id="parents-h" className="text-lg font-semibold text-ink">Parents and family cards</h2>
-              <p className="text-sm text-muted-foreground">Each parent keeps their own card. Any of them can check the children in and collect them.</p>
+              <p className="text-sm text-muted-foreground">Each parent keeps their own card. First-timers use a day pass on their phone. Any of them can check the children in and collect them.</p>
             </div>
             {(guardians ?? []).length < 4 && <ParentFormDialog familyId={family.id} />}
           </div>
@@ -127,10 +131,11 @@ export default async function FamilyPage({ params }: { params: Promise<{ id: str
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-ink">{g.name}</p>
                     <p className="text-muted-foreground">{[g.relationship, formatNgPhone(g.phone)].filter(Boolean).join(" · ")}</p>
-                    <p className={card?.card_blocked ? "font-medium text-red-800" : "text-muted-foreground"}>{card?.card_blocked ? "Card blocked" : card?.card_uid ? `Card …${card.card_uid.slice(-4)}` : "No card yet"}</p>
+                    <p className={card?.card_blocked ? "font-medium text-red-800" : "text-muted-foreground"}>{card?.card_blocked ? "Card blocked" : card?.card_uid ? `Card …${card.card_uid.slice(-4)}` : "No card yet"}{passFor(card) && ` · Pass for ${passFor(card)}`}</p>
                   </div>
                   <div className="flex flex-wrap gap-1">
                     {card && cardButtons(card, true)}
+                    {card && (!card.card_uid || card.card_blocked) && <PassDialog id={g.id} name={g.name} hasPass={!!passFor(card)} />}
                     <ParentFormDialog familyId={family.id} parent={{ id: g.id, name: g.name, phone: formatNgPhone(g.phone), relationship: g.relationship ?? "" }} />
                     {(guardians ?? []).length > 1 && <ConfirmAction action={removeParent} fields={{ id: g.id }} title={`Remove ${g.name}?`} description="Their family card stops working and they can't collect these children any more." confirmLabel="Remove"
                       trigger={<Button variant="ghost" size="sm" className="text-red-700">Remove</Button>} />}

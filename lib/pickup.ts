@@ -7,19 +7,14 @@
  */
 import { createHash, randomBytes, randomInt } from "node:crypto";
 
+export { QR_CODE_PREFIX, QR_PASS_PREFIX, normalisePickupCode, parsePickupQr } from "@/lib/pickup-qr";
+
 /** Staff have this long after the tap to confirm on the kiosk. */
 export const PICKUP_CONFIRM_MS = 3 * 60_000;
 
 export type PickupChildState = "in_school" | "signed_out" | "not_in";
 
 export type PickupChild = { id: string; name: string; first_name: string; class: string | null; photo_url: string | null; state: PickupChildState };
-
-/** "123456" from "123 456", "123-456" etc.; null unless exactly 6 digits. */
-export function normalisePickupCode(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  const digits = raw.replace(/[\s-]/g, "");
-  return /^\d{6}$/.test(digits) ? digits : null;
-}
 
 export function newPickupCode(): string {
   return String(randomInt(0, 1_000_000)).padStart(6, "0");
@@ -30,30 +25,12 @@ export function hashPickupCode(schoolId: string, code: string): string {
   return createHash("sha256").update(`${schoolId}:${code}`).digest("hex");
 }
 
-/** What a pickup QR code holds: a person's pass, or a one-day code. */
-export const QR_PASS_PREFIX = "TAPIN-P:";
-export const QR_CODE_PREFIX = "TAPIN-C:";
-
 export function newQrToken(): string {
   return randomBytes(24).toString("base64url");
 }
 
 export function hashQrToken(token: string): string {
   return createHash("sha256").update(`qr:${token}`).digest("hex");
-}
-
-export function parsePickupQr(text: unknown): { kind: "pass"; token: string } | { kind: "code"; code: string } | null {
-  if (typeof text !== "string") return null;
-  const t = text.trim();
-  if (t.startsWith(QR_PASS_PREFIX)) {
-    const token = t.slice(QR_PASS_PREFIX.length);
-    return /^[A-Za-z0-9_-]{30,64}$/.test(token) ? { kind: "pass", token } : null;
-  }
-  if (t.startsWith(QR_CODE_PREFIX)) {
-    const code = normalisePickupCode(t.slice(QR_CODE_PREFIX.length));
-    return code ? { kind: "code", code } : null;
-  }
-  return null;
 }
 
 export function childState(att: { sign_in_at: string | null; sign_out_at: string | null } | undefined): PickupChildState {

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { churchDesk } from "@/lib/church-desk-auth";
+import { CARD_OR_PASS } from "@/lib/church-desk";
 import { askPickup } from "@/lib/church-pickup-server";
 
 const worker = z.string().uuid();
@@ -11,7 +12,7 @@ const body = z.discriminatedUnion("by", [
   z.object({ by: z.literal("otp"), worker, pickup: z.string().uuid(), otp: z.string().max(10) }),
   z.object({ by: z.literal("code"), worker, code: z.string().max(10) }),
   z.object({ by: z.literal("qr"), worker, text: z.string().max(200) }),
-  z.object({ by: z.literal("mismatch"), worker, pickup: z.string().uuid().nullable(), uid: uid.nullable() }),
+  z.object({ by: z.literal("mismatch"), worker, pickup: z.string().uuid().nullable(), uid: z.string().regex(CARD_OR_PASS).nullable() }),
 ]);
 
 /** POST /api/church/pickup: who is collecting? Answers with the children they may take, or Do not release. */

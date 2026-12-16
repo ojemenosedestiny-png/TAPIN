@@ -1,12 +1,13 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Pencil, Plus, UserPlus } from "lucide-react";
+import { Pencil, Plus, QrCode as QrIcon, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FormError, useActionFeedback, withSuccessToast, type ActionState } from "@/components/forms/field";
 import { BLANK_CHILD, ChildFields, type ChildValues } from "@/components/church/family-form";
-import { changeJoinForm, markRegular, saveChild, saveParent, updateFamily } from "./actions";
+import { QrCode } from "@/components/pickup/qr-code";
+import { changeJoinForm, markRegular, saveChild, saveParent, sendPass, updateFamily } from "./actions";
 
 export function FamilyDialog({ family }: { family: { id: string; family_name: string; first_timer: boolean } }) {
   const [open, setOpen] = useState(false);
@@ -25,6 +26,33 @@ export function FamilyDialog({ family }: { family: { id: string; family_name: st
             <input type="checkbox" name="first_timer" defaultChecked={family.first_timer} className="size-4 accent-[var(--brand)]" /> First-time visitors
           </label>
           <DialogFooter><Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</Button></DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** A pass for one service day, in place of a card: sent on WhatsApp, and shown here to scan with the parent's phone. */
+export function PassDialog({ id, name, hasPass }: { id: string; name: string; hasPass: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [state, action, pending] = useActionState<ActionState, FormData>(sendPass, {});
+  const made = state.data as { link: string; queued: boolean } | undefined;
+  const link = made?.link;
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild><Button variant="ghost" size="sm"><QrIcon className="size-4" aria-hidden /> {hasPass ? "New day pass" : "Day pass"}</Button></DialogTrigger>
+      <DialogContent>
+        <form action={action} className="space-y-4">
+          <DialogHeader>
+            <DialogTitle>Day pass for {name}</DialogTitle>
+            <DialogDescription>{made ? `Ask them to point their phone's camera at this. Their pass opens on their phone.${made.queued ? " We are sending them the link too." : ""}` : `Works like a family card for the next service only: check-in and pickup. We send them the link.${hasPass ? " The pass they have now stops working." : ""}`}</DialogDescription>
+          </DialogHeader>
+          {link && <div className="flex justify-center"><QrCode value={link} size={240} label={`Day pass for ${name}`} /></div>}
+          <input type="hidden" name="id" value={id} />
+          <FormError state={state} />
+          <DialogFooter>{link
+            ? <Button type="button" onClick={() => setOpen(false)}>Done</Button>
+            : <Button type="submit" disabled={pending}>{pending ? "Making…" : "Make the pass"}</Button>}</DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

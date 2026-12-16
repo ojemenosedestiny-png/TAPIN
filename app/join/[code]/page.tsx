@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { headers } from "next/headers";
+import { connection } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { schoolHas } from "@/lib/plans";
 import { JOIN_CODE } from "@/lib/church";
@@ -14,6 +15,7 @@ export const metadata: Metadata = { title: "Register your family", robots: { ind
 type Params = Promise<{ code: string }>;
 
 async function Register({ params }: { params: Params }) {
+  await connection();
   const { code } = await params;
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   const allowed = (await checkRateLimitShared(`join-page:${ip}`, { max: 400, windowMs: 60 * 60_000 })).ok;

@@ -2,7 +2,7 @@ import { createHash, randomInt, randomUUID } from "node:crypto";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import type { KioskDevice } from "@/lib/kiosk-auth";
 import type { PickupAnswer, PickupChild, PickupMethod, RefusedReason, ReleaseAnswer, ReleaseRequest, WorkerAnswer } from "@/lib/church-pickup";
-import { phoneTail } from "@/lib/church-pickup";
+import { PASS_ENDED, phoneTail } from "@/lib/church-pickup";
 import { listNames } from "@/lib/church-desk";
 import { misreadCard } from "@/lib/cards-server";
 import { afterWrongCode, codeLocked } from "@/lib/handover";
@@ -108,8 +108,9 @@ export async function askPickup(db: Db, device: KioskDevice, worker: string, ask
     const qr = parsePickupQr(ask.text);
     if (!qr) return { result: "invalid", error: "That isn't a Tapin pickup pass." };
     if (qr.kind === "code") return oneDayCode(ctx, qr.code);
-    const { data } = await db.from("pickup_people").select(PERSON).eq("school_id", here).eq("qr_token_hash", hashQrToken(qr.token)).maybeSingle();
-    return data ? offerPerson(ctx, "qr", data as Person) : refuse(ctx, "unknown", { uid: "QR" });
+    const { data } = await db.from("pickup_people").select(`${PERSON}, qr_until`).eq("school_id", here).eq("qr_token_hash", hashQrToken(qr.token)).maybeSingle();
+    if (data?.status === "active" && data.qr_until && Date.parse(data.qr_until as string) <= now.getTime()) return { result: "invalid", error: PASS_ENDED };
+    return data ? offerPerson(ctx, "qr", data as unknown as Person) : refuse(ctx, "unknown", { uid: "QR" });
   }
 
   if (ask.by === "code") {

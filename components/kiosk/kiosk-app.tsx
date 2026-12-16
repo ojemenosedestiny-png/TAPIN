@@ -1490,7 +1490,7 @@ function PinEntry({ error, onActivity, onCancel, onSubmit }: { error?: string; o
 }
 
 /** Camera + a QR reader (the browser's own, or jsQR). Nothing is recorded or sent except the code read. */
-export function QrScan({ error, onCancel, onCode, onCodeEntry }: { error?: string; onCancel: () => void; onCode: (text: string) => void; onCodeEntry: () => void }) {
+export function QrScan({ error, title = "Scan pickup QR", onCancel, onCode, onCodeEntry }: { error?: string; title?: string; onCancel: () => void; onCode: (text: string) => void; onCodeEntry?: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [problem, setProblem] = useState<string | null>(() =>
     typeof navigator !== "undefined" && !navigator.mediaDevices?.getUserMedia ? "This kiosk has no camera access. Use the pickup code instead." : null);
@@ -1527,8 +1527,8 @@ export function QrScan({ error, onCancel, onCode, onCodeEntry }: { error?: strin
   }, [problem]);
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-gradient-to-br from-[#03201e] via-[#073b37] to-[#0f766e] px-6 py-8 text-white" role="dialog" aria-modal="true" aria-label="Scan pickup QR code">
-      <p className="text-4xl font-semibold">Scan pickup QR</p>
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-gradient-to-br from-[#03201e] via-[#073b37] to-[#0f766e] px-6 py-8 text-white" role="dialog" aria-modal="true" aria-label={title}>
+      <p className="text-4xl font-semibold">{title}</p>
       <p className="max-w-md text-center text-xl text-white/75">Hold the QR code up to the camera.</p>
       {problem ? (
         <p role="alert" className="max-w-md rounded-2xl bg-red-600/90 px-5 py-3 text-center text-xl">{problem}</p>
@@ -1540,7 +1540,7 @@ export function QrScan({ error, onCancel, onCode, onCodeEntry }: { error?: strin
       )}
       {error && <p role="alert" className="max-w-md rounded-2xl bg-red-600/90 px-5 py-3 text-center text-xl">{error}</p>}
       <div className="flex flex-wrap justify-center gap-3">
-        <button type="button" onClick={onCodeEntry} className="flex items-center gap-2 rounded-full bg-white/10 px-6 py-3 text-xl ring-1 ring-white/30"><KeyRound className="size-5" aria-hidden /> Type a code</button>
+        {onCodeEntry && <button type="button" onClick={onCodeEntry} className="flex items-center gap-2 rounded-full bg-white/10 px-6 py-3 text-xl ring-1 ring-white/30"><KeyRound className="size-5" aria-hidden /> Type a code</button>}
         <button type="button" onClick={onCancel} className="rounded-full px-6 py-3 text-xl text-white/75 hover:bg-white/10">Cancel</button>
       </div>
     </div>

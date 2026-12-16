@@ -5,12 +5,12 @@ import { processOutbox } from "@/lib/alerts";
 import { runAfter } from "@/lib/background";
 import { churchDesk } from "@/lib/church-desk-auth";
 import { releaseChildren } from "@/lib/church-pickup-server";
-import { FAMILY_CODE } from "@/lib/church-desk";
+import { CARD_OR_PASS, FAMILY_CODE } from "@/lib/church-desk";
 
 const body = z.object({
   worker: z.string().uuid(),
   pickup: z.string().uuid().nullable(),
-  uid: z.string().regex(/^[0-9A-F]{8,20}$/).nullable(),
+  uid: z.string().regex(CARD_OR_PASS).nullable(),
   at: z.string().max(40),
   /** The children left while the tablet had no internet. */
   offline: z.boolean(),

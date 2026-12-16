@@ -11,9 +11,21 @@ import { writeAudit } from "@/lib/audit";
 import { PHOTO_BUCKET, pathInSchool } from "@/lib/photos";
 import { childSchema, familySchema, parentSchema, parseFamilyForm, type FamilyInput } from "@/lib/church";
 import { fieldErrors, idSchema } from "@/lib/validation";
+import { processOutbox } from "@/lib/alerts";
+import { runAfter } from "@/lib/background";
+import { issuePass } from "@/lib/church-pass-server";
 import type { ActionState } from "@/components/forms/field";
 
 type Db = ReturnType<typeof createAdminClient>;
+
+/** A first-time family gets a pass for the day instead of a card, for the first parent on the form. */
+async function passFor(db: Db, user: { id: string; schoolId: string; schoolName: string | null }, familyId: string, family: FamilyInput, token?: string | null) {
+  if (!family.first_timer) return null;
+  const { data: parent } = await db.from("guardians").select("id").eq("family_id", familyId).eq("phone", family.parents[0]!.phone).maybeSingle();
+  const pass = parent && (await issuePass(db, { schoolId: user.schoolId, schoolName: user.schoolName ?? "the church", guardianId: parent.id as string, actorId: user.id, token }));
+  if (pass) runAfter("church pass message", () => processOutbox(db, { limit: 5, schoolId: user.schoolId }));
+  return pass;
+}
 
 async function admin() {
   const user = await requireSchoolArea("families");
@@ -54,6 +66,7 @@ export async function createFamily(_prev: ActionState, fd: FormData): Promise<Ac
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const r = await register(db, { schoolId: user.schoolId, userId: user.id, family: parsed.data, source: "desk" });
   if ("state" in r) return r.state;
+  await passFor(db, user, r.id, parsed.data);
   redirect(`/families/${r.id}`);
 }
 
@@ -64,13 +77,26 @@ export async function approveSignup(_prev: ActionState, fd: FormData): Promise<A
   const { user, db } = await admin();
   const id = idForm.safeParse(Object.fromEntries(fd));
   if (!id.success) return fail("Invalid form.");
-  const { data: row } = await db.from("family_signups").select("family").eq("id", id.data.id).eq("school_id", user.schoolId).maybeSingle();
+  const { data: row } = await db.from("family_signups").select("family, pass_token").eq("id", id.data.id).eq("school_id", user.schoolId).maybeSingle();
   if (!row) return fail("Someone has already answered this form.");
   const parsed = familySchema.safeParse(row.family);
   if (!parsed.success) return fail("These details can't be registered as they are. Register the family at the desk instead.");
   const r = await register(db, { schoolId: user.schoolId, userId: user.id, family: parsed.data, source: "form", signupId: id.data.id });
   if ("state" in r) return r.state;
-  return { ok: `The ${parsed.data.family_name} family is registered.` };
+  const pass = await passFor(db, user, r.id, parsed.data, row.pass_token as string | null);
+  return { ok: `The ${parsed.data.family_name} family is registered.${pass ? " Their pass is ready on their phone." : ""}` };
+}
+
+/** Makes a parent a new pass for the next service day: for a first-timer, or someone who left their card at home. */
+export async function sendPass(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const { user, db } = await admin();
+  const id = idForm.safeParse(Object.fromEntries(fd));
+  if (!id.success) return fail("Invalid parent.");
+  const pass = await issuePass(db, { schoolId: user.schoolId, schoolName: user.schoolName ?? "the church", guardianId: id.data.id, actorId: user.id });
+  if (!pass) return fail("Could not make a pass for this parent.");
+  runAfter("church pass message", () => processOutbox(db, { limit: 5, schoolId: user.schoolId }));
+  refresh();
+  return { ok: "Pass ready.", data: { link: pass.link, queued: pass.queued } };
 }
 
 export async function declineSignup(_prev: ActionState, fd: FormData): Promise<ActionState> {

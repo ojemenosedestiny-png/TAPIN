@@ -188,7 +188,7 @@ export async function issuePickupQr(_prev: ActionState, fd: FormData): Promise<A
   if (!parsed.success) return { errors: { _form: "Invalid person." } };
   const token = newQrToken();
   const db = createAdminClient();
-  const { data } = await db.from("pickup_people").update({ qr_token_hash: hashQrToken(token), qr_issued_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+  const { data } = await db.from("pickup_people").update({ qr_token_hash: hashQrToken(token), qr_issued_at: new Date().toISOString(), qr_until: null, updated_at: new Date().toISOString() })
     .eq("id", parsed.data.id).eq("school_id", user.schoolId).select("name").maybeSingle();
   if (!data) return { errors: { _form: "That person wasn't found." } };
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "pickup.qr", entity: "pickup_people", entityId: parsed.data.id });

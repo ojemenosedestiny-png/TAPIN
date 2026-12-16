@@ -75,7 +75,7 @@ export async function parentIssueQr(personId: string): Promise<ParentPickupState
   const { data: links } = await db.from("pickup_people_students").select("student_id").eq("person_id", personId);
   if (!me.students.some((s) => (links ?? []).some((l) => l.student_id === s.id))) return { error: "This person isn't linked to your children." };
   const token = newQrToken();
-  const { data } = await db.from("pickup_people").update({ qr_token_hash: hashQrToken(token), qr_issued_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+  const { data } = await db.from("pickup_people").update({ qr_token_hash: hashQrToken(token), qr_issued_at: new Date().toISOString(), qr_until: null, updated_at: new Date().toISOString() })
     .eq("id", personId).eq("status", "active").select("name, school_id").maybeSingle();
   if (!data) return { error: "Only people who are allowed can get a pass." };
   await writeAudit({ schoolId: data.school_id, actorId: null, action: "pickup.qr", entity: "pickup_people", entityId: personId, details: { by: "parent" } });

@@ -120,6 +120,13 @@ describe.skipIf(!enabled)("Row Level Security", () => {
     expect(data).toEqual([]);
   });
 
+  it("a school admin changes its settings, but never its package, prices, billing or name", async () => {
+    for (const change of [{ plan: "premium" }, { price_per_student: 1 }, { setup_fee: 0 }, { price_per_sms: 0 }, { parent_fee: 1 }, { billing_email: "x@example.com" }, { kind: "organisation" }, { name: "Renamed" }]) {
+      expect((await asAdminA.from("schools").update(change).eq("id", ids.schoolA).select("id")).error?.code, JSON.stringify(change)).toBe("42501");
+    }
+    expect((await asAdminA.from("schools").update({ retention_months: 12 }).eq("id", ids.schoolA).select("id")).data).toHaveLength(1);
+  });
+
   it("school admin A cannot write into School B", async () => {
     const { error } = await asAdminA.from("students").insert({
       school_id: ids.schoolB, admission_no: "HACK", first_name: "x", last_name: "y",

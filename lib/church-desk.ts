@@ -7,7 +7,14 @@ import { localDate, localTime } from "@/lib/time";
 
 export type DeskService = { id: string; name: string; weekday: number | null; on_date: string | null; checkin_opens_at: string; starts_at: string; ends_at: string };
 /** A family card: the parent's (or collector's) first name and the children they may bring. */
-export type DeskPerson = { uid: string; first: string; children: string[] };
+export type DeskPerson = {
+  /** The card's number, or the hash of a QR pass: someone with both is listed twice. */
+  uid: string; first: string; children: string[];
+  /** Passes only: when it ends. Null for one that lasts. */
+  until?: string | null;
+};
+/** A card number, or a pass's hash. */
+export const CARD_OR_PASS = /^(?:[0-9A-F]{8,20}|[0-9a-f]{64})$/;
 /** allergy is only yes or no: the note itself is for the room's leader. */
 export type DeskChild = { id: string; first: string; dob: string | null; family: string; allergy: boolean; photo: string | null };
 export type DeskData = {
@@ -24,7 +31,7 @@ export type CheckinRequest = { service_id: string; date: string; uid: string; at
 export type CheckinState = "new" | "already" | "recoded" | "code_changed" | "not_linked";
 export type CheckinResult =
   | { result: "ok"; service: string; children: { child_id: string; state: CheckinState; code?: string; room_id?: string | null; family_id?: string }[] }
-  | { result: "unknown" | "blocked" | "closed" };
+  | { result: "unknown" | "blocked" | "closed" | "ended" };
 
 /* ------------------------------------------------------------------ which service */
 

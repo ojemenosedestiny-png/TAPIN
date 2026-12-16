@@ -13,6 +13,9 @@ import type { PickupOffer } from "@/lib/church-pickup";
 import type { KioskDevice } from "@/lib/kiosk-auth";
 import { hashPin } from "@/lib/emergency";
 import { QR_PASS_PREFIX, hashPickupCode, hashQrToken, newQrToken } from "@/lib/pickup";
+import { issuePass } from "@/lib/church-pass-server";
+import { deskData } from "@/lib/church-desk-server";
+import { hashLimitKey } from "@/lib/rate-limit-shared";
 import { answer } from "@/lib/whatsapp-assistant-server";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -194,6 +197,7 @@ describe.skipIf(!enabled)("TapIn for Churches: pickup", () => {
   });
 
   it("someone else: the parent replies 6 on WhatsApp, and the code works once", async () => {
+    await db.from("rate_limits").delete().eq("key", hashLimitKey(`wa-code:${phone(1)}`)); // three a day, and tests run more often
     expect((await answer(db, phone(1), "hello")).reply).toMatch(/Reply 6/);
     const q = await answer(db, phone(1), "6");
     expect(q.reply).toMatch(/Which child/);
@@ -245,4 +249,37 @@ describe.skipIf(!enabled)("TapIn for Churches: pickup", () => {
     expect(data!.length).toBeGreaterThan(3);
     expect((await db.from("church_audit").delete().eq("school_id", schools[0]!)).error).toBeTruthy();
   });
+
+  it("a first-timer's pass checks in and collects, only their own child, until it ends", async () => {
+    await addFamily("Guest", 77, ["Zuri"]);
+    const { data: g } = await db.from("guardians").select("id").eq("family_id", fam.Guest!.id).single();
+    const give = (schoolId: string) => issuePass(db as never, { schoolId, schoolName: tag, guardianId: g!.id, actorId: logins[0]! });
+    expect(await give(schools[1]!)).toBeNull();
+    const pass = (await give(schools[0]!))!;
+    const { data: sms } = await db.from("sms_logs").select("phone, vars, message").eq("school_id", schools[0]!).eq("type", "church_pass");
+    await quiet();
+    expect.soft(sms).toMatchObject([{ phone: phone(77), vars: { "1": tag, "2": pass.link } }]);
+
+    const token = pass.link.split("/").at(-1)!;
+    const hash = hashQrToken(token);
+    expect((await deskData(db, device.school, device.id, false)).people.filter((p) => p.uid === hash)).toMatchObject([{ first: "Ngozi", children: [fam.Guest!.kids.Zuri], until: expect.any(String) }]);
+    const come = (child: string) => checkIn(db, device.school, device.id, { service_id: svc, date, uid: hash, at: new Date().toISOString(), printed: false, items: [{ child_id: child, client_id: randomUUID(), code: "Z99" }] }, new Date());
+    const other = Object.entries(fam).find(([name]) => name !== "Guest")![1];
+    expect(await come(Object.values(other.kids)[0]!)).toMatchObject({ result: "ok", children: [{ state: "not_linked" }] });
+    expect(await come(fam.Guest!.kids.Zuri!)).toMatchObject({ result: "ok", children: [{ state: "new" }] });
+    await quiet();
+
+    const { data: shift } = await db.from("church_worker_sessions").insert({ school_id: schools[0], device_id: device.id, staff_id: staff }).select("id").single();
+    const scan = (text: string) => ask({ by: "qr", text }, device, shift!.id);
+    const o = await offer(scan(pass.link));
+    expect([o.method, o.children.map((c) => c.first)]).toEqual(["qr", ["Zuri"]]);
+    expect(states(await release(o, { worker: shift!.id }))).toEqual(["released"]);
+    await quiet();
+
+    await db.from("pickup_people").update({ qr_until: new Date(Date.now() - 1000).toISOString() }).eq("id", fam.Guest!.person);
+    expect(await scan(pass.link)).toMatchObject({ result: "invalid" });
+    expect(await come(fam.Guest!.kids.Zuri!)).toEqual({ result: "ended" });
+    expect((await deskData(db, device.school, device.id, false)).people.some((p) => p.uid === hash)).toBe(false);
+  });
+
 });

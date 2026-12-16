@@ -16,7 +16,8 @@ export async function deskData(db: Db, church: Church, deviceId: string, print: 
     db.from("church_desk_settings").select("parent_tag").eq("school_id", here).maybeSingle(),
     db.from("services").select("id, name, weekday, on_date, checkin_opens_at, starts_at, ends_at").eq("school_id", here).eq("active", true).order("id"),
     db.from("rooms").select("id, name, min_age_months, max_age_months, capacity").eq("school_id", here).order("id"),
-    fetchAllPages<{ id: string; name: string; card_uid: string }>((a, b) => db.from("pickup_people").select("id, name, card_uid").eq("school_id", here).eq("status", "active").eq("card_blocked", false).not("card_uid", "is", null).order("id").range(a, b)),
+    fetchAllPages<{ id: string; name: string; card_uid: string | null; card_blocked: boolean; qr_token_hash: string | null; qr_until: string | null }>((a, b) =>
+      db.from("pickup_people").select("id, name, card_uid, card_blocked, qr_token_hash, qr_until").eq("school_id", here).eq("status", "active").or("card_uid.not.is.null,qr_token_hash.not.is.null").order("id").range(a, b)),
     fetchAllPages<{ person_id: string; student_id: string }>((a, b) => db.from("pickup_people_students").select("person_id, student_id").eq("school_id", here).order("person_id").order("student_id").range(a, b)),
     fetchAllPages<{ id: string; first_name: string; date_of_birth: string | null; family_id: string; allergy_note: string | null; photo_url: string | null; consent_at: string | null }>((a, b) =>
       db.from("students").select("id, first_name, date_of_birth, family_id, allergy_note, photo_url, consent_at").eq("school_id", here).eq("status", "active").not("family_id", "is", null).order("id").range(a, b)),
@@ -28,7 +29,11 @@ export async function deskData(db: Db, church: Church, deviceId: string, print: 
   return {
     timezone: church.timezone, desk: (desk as number | null) ?? null, print, parent_tag: settings?.parent_tag === true,
     services: (services ?? []) as DeskService[], rooms: (rooms ?? []) as Room[],
-    people: people.map((p): DeskPerson => ({ uid: p.card_uid, first: p.name.trim().split(/\s+/)[0] ?? "", children: of.get(p.id) ?? [] })),
+    people: people.flatMap((p): DeskPerson[] => {
+      const who = { first: p.name.trim().split(/\s+/)[0] ?? "", children: of.get(p.id) ?? [] };
+      const pass = p.qr_token_hash && (!p.qr_until || Date.parse(p.qr_until) > Date.now());
+      return [...(p.card_uid && !p.card_blocked ? [{ uid: p.card_uid, ...who }] : []), ...(pass ? [{ uid: p.qr_token_hash!, ...who, until: p.qr_until }] : [])];
+    }),
     children: children.map((c): DeskChild => ({ id: c.id, first: c.first_name, dob: c.date_of_birth, family: c.family_id, allergy: !!c.allergy_note, photo: c.consent_at ? c.photo_url : null })),
   };
 }

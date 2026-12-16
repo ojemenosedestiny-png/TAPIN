@@ -5,12 +5,12 @@ import { processOutbox } from "@/lib/alerts";
 import { runAfter } from "@/lib/background";
 import { churchDesk } from "@/lib/church-desk-auth";
 import { checkIn } from "@/lib/church-desk-server";
-import { FAMILY_CODE } from "@/lib/church-desk";
+import { CARD_OR_PASS, FAMILY_CODE } from "@/lib/church-desk";
 
 const body = z.object({
   service_id: z.string().uuid(),
   date: z.string().refine((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && new Date(`${d}T12:00:00Z`).toJSON()?.slice(0, 10) === d),
-  uid: z.string().regex(/^[0-9A-F]{8,20}$/),
+  uid: z.string().regex(CARD_OR_PASS),
   at: z.string().max(40),
   /** The wristbands were printed without the server (offline), so their codes are already on the children. */
   printed: z.boolean(),

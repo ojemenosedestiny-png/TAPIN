@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
-import { FormError, useActionFeedback, type ActionState } from "./field";
+import { FormError, withSuccessToast, type ActionState } from "./field";
 
 /** A button that asks "are you sure?" and then runs a server action with hidden fields. */
 export function ConfirmAction({
@@ -26,8 +26,12 @@ export function ConfirmAction({
   destructive?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [state, formAction, pending] = useActionState(action, {});
-  useActionFeedback(state, () => setOpen(false));
+  // The message shows as soon as the action returns: the row this button is in is often gone once the page updates.
+  const [state, formAction, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
+    const result = await withSuccessToast(action)(prev, fd);
+    if (result.ok) setOpen(false);
+    return result;
+  }, {});
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

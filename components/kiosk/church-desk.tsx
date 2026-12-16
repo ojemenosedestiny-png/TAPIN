@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HandHelping, KeyRound, LogOut, Maximize, Nfc, Phone, QrCode, Settings, Volume2 } from "lucide-react";
+import { parsePickupQr, passHash } from "@/lib/pickup-qr";
 import { NFC_ERROR_MESSAGES, createTapDebouncer, nfcSupported, startNfcScan, type NfcErrorKind } from "@/lib/nfc";
 import { createWedgeReader } from "@/lib/keyboard-wedge";
 import { newClientId } from "@/lib/offline-queue";
@@ -16,7 +17,7 @@ import {
   type CheckinRequest, type CheckinResult, type CurrentService, type DeskData, type DeskPerson, type DeskStatus,
 } from "@/lib/church-desk";
 import {
-  REFUSED_TEXT, WORKER_IDLE_MS, offlineOffer, stillIn,
+  PASS_ENDED, REFUSED_TEXT, WORKER_IDLE_MS, offlineOffer, stillIn,
   type PickupAnswer, type PickupOffer, type ReleaseAnswer, type ReleaseRequest, type Worker, type WorkerAnswer,
 } from "@/lib/church-pickup";
 import type { Band } from "@/lib/wristband";
@@ -272,6 +273,32 @@ export function ChurchDesk({ token }: { token: string }) {
     message("amber", "ALREADY COLLECTED", `${answer.name} has gone home`, `${answer.by ? `Collected by ${answer.by}` : "Collected"} at ${answer.time}. No other child on this card is here.`);
   };
 
+  /** The pass in this QR code, if this tablet has it saved. */
+  const savedPass = async (text: string) => {
+    const qr = parsePickupQr(text);
+    if (qr?.kind !== "pass") return null;
+    const hash = await passHash(qr.token);
+    return latest.current.data?.people.find((p) => p.uid === hash) ?? null;
+  };
+  const hasEnded = (p: DeskPerson) => !!p.until && Date.parse(p.until) <= Date.now();
+
+  /** Pickup with a QR pass or the QR of a one-day code. With no internet, a pass saved on this tablet works like a card. */
+  const pickupQr = async (text: string, again: (error: string) => Screen) => {
+    const w = latest.current.worker;
+    if (!w) return;
+    workerUsed.current = Date.now();
+    const key = ++tapSeq.current;
+    const answer = await post<PickupAnswer>("/api/church/pickup", { by: "qr", text, worker: w.id }).catch(() => null);
+    const pass = answer ? null : await savedPass(text).catch(() => null);
+    if (key !== tapSeq.current) return;
+    if (answer) return handle(answer, key, null, again);
+    const { data: d, status: s, queue: q } = latest.current;
+    const offer = d && pass && !hasEnded(pass) ? offlineOffer(d, s, q, latest.current.releases, pass, "qr") : null;
+    if (offer) return offerScreen(offer, key, pass!.uid);
+    play("error");
+    show(again(pass && hasEnded(pass) ? PASS_ENDED : "No connection, and this pass isn't saved on this tablet. Call the other parent or a leader."));
+  };
+
   const signedOut = () => {
     keepWorker(null);
     play("error");
@@ -415,6 +442,32 @@ export function ChurchDesk({ token }: { token: string }) {
     }
   };
 
+  /** Check-in with a first-timer's pass, scanned from their phone. */
+  const scanPass = async (text: string) => {
+    const key = ++tapSeq.current;
+    const again = (error: string) => {
+      if (key !== tapSeq.current) return;
+      play("error");
+      const s = latest.current.screen;
+      show({ kind: "qr", error, tries: (s.kind === "qr" ? s.tries ?? 0 : 0) + 1 });
+    };
+    if (parsePickupQr(text)?.kind !== "pass") return again("That isn't a Tapin pass. Ask them to open the pass on their phone.");
+    try {
+      let person = await savedPass(text);
+      if (!person) {
+        await refreshDesk(); // the welcome desk may have registered them a minute ago
+        person = await savedPass(text);
+      }
+      if (key !== tapSeq.current) return;
+      if (!person || hasEnded(person)) return again("This pass isn't working. Please see the welcome desk.");
+      play("read");
+      open(person, key);
+    } catch (e) {
+      if (e instanceof Response && (await turnedAway(e))) return;
+      again("No connection, and this pass isn't saved on this tablet. Please see the welcome desk.");
+    }
+  };
+
   const submitStaff = async (uid: string, was: TapResponse, pin: string | undefined, photo: string) => {
     try {
       const res = await api("/api/tap", token, { method: "POST", body: JSON.stringify({ uid, tapped_at: new Date().toISOString(), client_id: newClientId(), pin, photo }) });
@@ -511,7 +564,8 @@ export function ChurchDesk({ token }: { token: string }) {
         void beat();
         return body.result === "closed"
           ? message("amber", "CHECK-IN IS CLOSED", `${at.service.name} is closed`, "Please speak to a children's church leader.")
-          : message("red", "CARD BLOCKED", "Please see the welcome desk", "This card can't be used to check children in.");
+          : body.result === "ended" ? message("amber", "PASS HAS ENDED", "Please see the welcome desk", "This pass was for an earlier service.")
+          : message("red", "CARD BLOCKED", "Please see the welcome desk", "This card or pass can't be used to check children in.");
       }
       const ok = body.children.filter((c) => c.code);
       if (!ok.length) {
@@ -656,7 +710,14 @@ export function ChurchDesk({ token }: { token: string }) {
                 ))}
               </div>
             </div>
-          ) : undefined) : (
+          ) : (
+            <div>
+              <p className="max-w-[480px] text-[21px] leading-[1.55]" style={{ color: C.soft }}>Hold it flat on the reader, then choose the children with you today.</p>
+              <button type="button" onClick={() => show({ kind: "qr" })} className="mt-5 inline-flex h-14 items-center gap-2.5 whitespace-nowrap rounded-xl px-4 text-[17px] font-semibold transition-transform active:scale-95" style={{ background: C.panel, border: `1px solid ${C.border}`, color: C.text }}>
+                <QrCode className="size-5" aria-hidden /> First time here? Scan your pass
+              </button>
+            </div>
+          )) : (
             <button type="button" onClick={() => void startScanning()} className="inline-flex h-16 items-center gap-3 rounded-xl px-8 text-[22px] font-bold transition-transform active:scale-95" style={{ background: C.green, color: "#052E16" }}>
               <Nfc className="size-7" aria-hidden /> Start scanning
             </button>
@@ -697,8 +758,9 @@ export function ChurchDesk({ token }: { token: string }) {
           onSubmit={(v) => ask({ by: "otp", pickup: screen.pickup, otp: v }, (error) => ({ ...screen, error }))} />
       )}
       {screen.kind === "qr" && (
-        <QrScan key={screen.tries ?? 0} error={screen.error} onCancel={() => show({ kind: "idle" })} onCodeEntry={() => show({ kind: "pad", ask: "code" })}
-          onCode={(text) => void ask({ by: "qr", text }, (error) => ({ kind: "qr", error, tries: (screen.tries ?? 0) + 1 }))} />
+        <QrScan key={screen.tries ?? 0} error={screen.error} title={worker ? undefined : "Scan your pass"} onCancel={() => show({ kind: "idle" })}
+          onCodeEntry={worker ? () => show({ kind: "pad", ask: "code" }) : undefined}
+          onCode={(text) => void (worker ? pickupQr(text, (error) => ({ kind: "qr", error, tries: (screen.tries ?? 0) + 1 })) : scanPass(text))} />
       )}
       {screen.kind === "release" && (
         <ReleaseScreen key={screen.key} offer={screen.offer} busy={!!screen.busy} error={screen.error} churchName={name} logoUrl={status?.logo_url}
@@ -726,7 +788,7 @@ export function ChurchDesk({ token }: { token: string }) {
       )}
 
       {settings && (
-        <DeskSettings device={status?.device ?? "This tablet"} church={name} waiting={unsent} cards={data?.people.length ?? 0} printing={data?.print ?? false}
+        <DeskSettings device={status?.device ?? "This tablet"} church={name} waiting={unsent} cards={data?.people.filter((p) => p.until === undefined).length ?? 0} printing={data?.print ?? false}
           onClose={() => setSettings(false)}
           onDisconnect={() => { void clearRoster(); forgetDesk(); writeKind(null); writeToken(null); }} />
       )}
