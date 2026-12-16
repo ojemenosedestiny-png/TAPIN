@@ -20,6 +20,9 @@ import { activeEmergency, emergencyCounts, markSafe } from "@/lib/emergency-serv
 import type { RollCounts } from "@/lib/emergency";
 import type { PickupChild } from "@/lib/pickup";
 import { staffGate, staffTapNotice } from "@/lib/staff-security-server";
+import { schoolHas } from "@/lib/plans";
+import type { BreakOption } from "@/lib/staff-breaks";
+import { backDuringEmergency, staffBreakTap } from "@/lib/staff-breaks-server";
 import { MAX_PHOTO_CHARS } from "@/lib/staff-security";
 import { decideStaffTap, directorLessonMessage, directorWantsLesson, lessonFlags, minutesBetween, type DirectorMode, type LessonFlag } from "@/lib/lessons";
 
@@ -37,7 +40,8 @@ const bodySchema = z.object({
 
 export type TapAction = "signed_in" | "signed_out" | "duplicate" | "unknown" | "blocked" | "menu" | "lesson_started" | "lesson_ended" | "pickup" | "picked_up" | "not_authorised" | "safe"
   | "handover" | "held" | "dropped_off" | "pickup_refused"
-  | "staff_check" | "staff_refused";
+  | "staff_check" | "staff_refused"
+  | "break_menu" | "stepped_out" | "staff_back";
 export type LessonChoice = { class_id: string; class_name: string; subject_id: string; subject_name: string };
 export type LessonOptions = { assignments: LessonChoice[]; classes: { id: string; name: string }[]; subjects: { id: string; name: string }[] };
 export type TapResponse = {
@@ -91,6 +95,13 @@ export type TapResponse = {
   no_card?: boolean;
   /** Picked up: by a parent's card or QR pass ("card"), or a one-day pickup code ("code"). */
   via?: "card" | "code";
+  /** Office menu: the reasons for stepping out, each with its limit (quote tap_id back to /api/kiosk/break). */
+  breaks?: BreakOption[];
+  /** Stepped out or back: why, the minutes allowed, when they are due back, and (back) the minutes over the limit. */
+  break_label?: string;
+  allowed?: number;
+  back_by?: string;
+  over?: number;
 };
 
 const PLAIN_RESULTS: readonly TapAction[] = ["signed_in", "signed_out", "duplicate", "unknown", "blocked"];
@@ -200,13 +211,15 @@ export async function POST(req: NextRequest) {
   // a branch that returns early just doesn't use them.
   const tapState = readTapState(db, device, card.holder_type, card.holder_id, tappedAt);
   tapState.catch(() => {}); // awaited (and its error handled) only by applyTap
-  const [person, emergency, win, lessonRules] = await Promise.all([
+  const office = card.holder_type === "staff" && school.kind === "organisation";
+  const [person, emergency, win, lessonRules, breaksOn] = await Promise.all([
     loadHolder(db, card.holder_type, card.holder_id),
     activeEmergency(db, school.id),
     isStudent && fresh ? openWindow(db, device, new Date()) : Promise.resolve(null),
     card.holder_type === "staff"
       ? db.from("lesson_settings").select("enabled, min_minutes, max_minutes, director_phone, director_alerts").eq("school_id", school.id).maybeSingle().then((r) => r.data)
       : Promise.resolve(null),
+    office ? schoolHas(db, school.id, "staff_breaks") : Promise.resolve(false),
   ]);
   if (!person || !person.active) {
     await log("blocked", { holder_type: card.holder_type, holder_id: card.holder_id });
@@ -226,6 +239,7 @@ export async function POST(req: NextRequest) {
       holder_type: card.holder_type as "student" | "staff", holder_id: card.holder_id, name: person.name,
       group_name: card.holder_type === "staff" ? "Staff" : person.className ?? "No class",
     }, `Kiosk: ${device.name}`, tappedAt);
+    if (office) await backDuringEmergency(db, device, card.holder_id, tappedAt);
     await log("safe", { holder_type: card.holder_type, holder_id: card.holder_id });
     return json({
       action: "safe", name: person.name, first_name: person.firstName, photo_url: await photoFor(), class: person.className, time,
@@ -247,6 +261,15 @@ export async function POST(req: NextRequest) {
       return json({ action: "staff_refused", name: person.name, first_name: person.firstName, photo_url: await photoFor(), class: "Staff", time, reason: gate.reason });
     }
     staffCheck = { pinChecked: gate.pinChecked, photoPath: gate.photoPath };
+  }
+
+  // Offices: back from stepping out, or Going home / Stepping out.
+  if (office) {
+    const { today } = await tapState;
+    const r = await staffBreakTap(db, device, { staffId: card.holder_id, tappedAt, enabled: breaksOn, today, log: (result) => log(result, { holder_type: "staff", holder_id: card.holder_id }) });
+    if (r) {
+      return json({ ...r, name: person.name, first_name: person.firstName, photo_url: await photoFor(), class: person.className, time, greeting: greetingForHour(localHour(tappedAt, school.timezone)) });
+    }
   }
 
   // Teachers, when the school uses lessons: arrival, then Start lesson / Sign out, then the next tap ends the lesson.

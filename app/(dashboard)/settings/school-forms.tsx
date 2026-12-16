@@ -4,7 +4,8 @@ import { useActionState, useRef } from "react";
 import { CalendarPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, FormError, SelectField, useActionFeedback } from "@/components/forms/field";
-import { addHolidays, saveBriefing, saveChurchAlerts, saveChurchDesk, saveHandover, savePhotoSnap, saveRetention, saveSchoolDay, saveStaffSecurity, saveWalletSettings, sendBriefingTest, sendSummaryTest } from "./school-actions";
+import { BREAK_LABEL, BREAK_REASONS, type BreakSettings } from "@/lib/staff-breaks";
+import { addHolidays, saveBriefing, saveChurchAlerts, saveChurchDesk, saveHandover, savePhotoSnap, saveRetention, saveSchoolDay, saveStaffBreaks, saveStaffSecurity, saveWalletSettings, sendBriefingTest, sendSummaryTest } from "./school-actions";
 import { ConfirmAction } from "@/components/forms/confirm-action";
 
 type School = { resumption_time: string; absence_cutoff_time: string; closing_time: string; timezone: string; sms_sender_name: string | null };
@@ -163,6 +164,27 @@ export function StaffSecurityForm({ values, staffWithoutPin }: { values: StaffSe
         <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
       </div>
       <p className="text-xs text-muted-foreground">Leave the times empty for no limit. Staff can only ever check in on your school&apos;s registered kiosks.</p>
+    </form>
+  );
+}
+
+/** Offices: how long each reason for stepping out may take, and when the manager gets a note. */
+export function StaffBreaksForm({ values }: { values: BreakSettings }) {
+  const [state, action, pending] = useActionState(saveStaffBreaks, {});
+  useActionFeedback(state);
+  const e = state.errors ?? {};
+  return (
+    <form action={action} className="space-y-4" noValidate>
+      <FormError state={state} />
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {BREAK_REASONS.map((r) => (
+          <Field key={r} name={`${r}_minutes`} label={`${BREAK_LABEL[r]} (minutes)`} type="number" min={5} max={480} inputMode="numeric" defaultValue={values[`${r}_minutes`]} error={e[`${r}_minutes`]} />
+        ))}
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field name="note_after_minutes" label="Note after (minutes over)" type="number" min={0} max={240} inputMode="numeric" defaultValue={values.note_after_minutes} error={e.note_after_minutes} className="w-64" />
+        <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
+      </div>
     </form>
   );
 }

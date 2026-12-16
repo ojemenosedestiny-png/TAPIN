@@ -29,7 +29,7 @@ export default async function IncidentReportPage({ params }: { params: Promise<{
   if (!em) notFound();
   const tz = school?.timezone ?? "Africa/Lagos";
   const [{ data: people }, { data: users }, { data: device }] = await Promise.all([
-    db.from("emergency_people").select("id, holder_type, holder_id, name, group_name, on_roster, safe_at, marked_by").eq("emergency_id", id),
+    db.from("emergency_people").select("id, holder_type, holder_id, name, group_name, on_roster, safe_at, marked_by, away_note").eq("emergency_id", id),
     db.from("users").select("id, name").in("id", [em.started_by_user, em.ended_by_user].filter((x): x is string => !!x)),
     em.started_device ? db.from("devices").select("name").eq("id", em.started_device).maybeSingle() : Promise.resolve({ data: null }),
   ]);
@@ -69,7 +69,7 @@ export default async function IncidentReportPage({ params }: { params: Promise<{
       {em.reason && <p className="text-sm text-ink"><span className="text-muted-foreground">Reason: </span>{em.reason}</p>}
 
       <div className="grid grid-cols-3 gap-3">
-        <div className="surface rounded-2xl px-4 py-4"><p className="text-sm text-muted-foreground">On the roll</p><p className="mt-1 font-heading text-3xl font-semibold tabular-nums">{c.total}</p></div>
+        <div className="surface rounded-2xl px-4 py-4"><p className="text-sm text-muted-foreground">On the roll</p><p className="mt-1 font-heading text-3xl font-semibold tabular-nums">{c.total}</p>{c.out > 0 && <p className="mt-1 text-xs text-muted-foreground">+ {c.out} out of the office</p>}</div>
         <div className="surface rounded-2xl px-4 py-4"><p className="text-sm text-muted-foreground">Safe</p><p className="mt-1 font-heading text-3xl font-semibold tabular-nums text-green-800">{c.safe}</p></div>
         <div className="surface rounded-2xl px-4 py-4"><p className="text-sm text-muted-foreground">Not accounted for</p><p className={`mt-1 font-heading text-3xl font-semibold tabular-nums ${c.missing ? "text-red-700" : ""}`}>{c.missing}</p></div>
       </div>

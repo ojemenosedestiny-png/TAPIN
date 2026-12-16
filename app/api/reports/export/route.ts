@@ -45,25 +45,35 @@ export async function GET(req: NextRequest) {
 
   if (sp.get("who") === "staff") {
     if (user.role !== "school_admin") return new Response("Only school admins can export staff attendance.", { status: 403 });
-    const [{ data: sum }, { data: staff }] = await Promise.all([
+    const withBreaks = user.schoolKind === "organisation" && (await schoolHas(createAdminClient(), user.schoolId, "staff_breaks"));
+    const [{ data: sum }, { data: staff }, { data: away }] = await Promise.all([
       db.rpc("staff_summary", { p_from: range.from, p_to: range.to }),
       db.from("staff").select("id, name").eq("status", "active"),
+      withBreaks ? db.rpc("staff_break_summary", { p_from: range.from, p_to: range.to }) : Promise.resolve({ data: [] }),
     ]);
+    const awayOf = new Map(((away ?? []) as { staff_id: string; work_minutes: number; break_minutes: number; breaks: number; over_limit: number; not_returned: number }[]).map((r) => [r.staff_id, r]));
+    const hours = (m: number) => Math.round((m / 60) * 10) / 10;
     const nameOf = new Map((staff ?? []).map((s) => [s.id, s.name]));
     const wbStaff = new ExcelJS.Workbook();
     wbStaff.creator = "TapIn";
     const ws = wbStaff.addWorksheet("Staff");
     ws.columns = [
-      { header: "Name", key: "name", width: 28 }, { header: "School days", key: "days", width: 12 }, { header: "Present", key: "present", width: 10 },
+      { header: "Name", key: "name", width: 28 }, { header: user.schoolKind === "organisation" ? "Working days" : "School days", key: "days", width: 13 }, { header: "Present", key: "present", width: 10 },
       { header: "Late", key: "late", width: 8 }, { header: "Absent", key: "absent", width: 9 }, { header: "Left early", key: "early", width: 11 },
       { header: "Usual arrival", key: "arrival", width: 13 }, { header: "Average hours on site", key: "hours", width: 20 },
+      ...(withBreaks ? [
+        { header: "Hours at work", key: "work", width: 14 }, { header: "Hours on breaks", key: "onBreak", width: 15 }, { header: "Breaks", key: "breaks", width: 9 },
+        { header: "Breaks over limit", key: "over", width: 17 }, { header: "Didn't come back", key: "gone", width: 16 },
+      ] : []),
     ];
     ws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
     ws.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
     for (const r of (sum ?? []) as { staff_id: string; school_days: number; present: number; late: number; absent: number; early_leaves: number; avg_arrival: string | null; avg_minutes_on_site: number | null }[]) {
       if (!nameOf.has(r.staff_id)) continue;
+      const b = awayOf.get(r.staff_id);
       ws.addRow({ name: nameOf.get(r.staff_id), days: r.school_days, present: r.present, late: r.late, absent: r.absent, early: r.early_leaves,
-        arrival: r.avg_arrival?.slice(0, 5) ?? "", hours: r.avg_minutes_on_site === null ? "" : Math.round((r.avg_minutes_on_site / 60) * 10) / 10 });
+        arrival: r.avg_arrival?.slice(0, 5) ?? "", hours: r.avg_minutes_on_site === null ? "" : Math.round((r.avg_minutes_on_site / 60) * 10) / 10,
+        ...(withBreaks ? { work: hours(b?.work_minutes ?? 0), onBreak: hours(b?.break_minutes ?? 0), breaks: b?.breaks ?? 0, over: b?.over_limit ?? 0, gone: b?.not_returned ?? 0 } : {}) });
     }
     await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "report.export", entity: "attendance", details: { ...range, who: "staff" } });
     return new Response((await wbStaff.xlsx.writeBuffer()) as ArrayBuffer, {

@@ -77,7 +77,7 @@ describe.skipIf(!enabled)("POST /api/tap", () => {
     const body = await res.json();
     expect(res.status).toBe(200);
     expect(body.device.name).toBe("Main Gate");
-    expect(Object.keys(body.school).sort()).toEqual(["handover", "kind", "logo_url", "name", "timezone"]); // kind: school or organisation (hides pickup buttons)
+    expect(Object.keys(body.school).sort()).toEqual(["handover", "help", "kind", "logo_url", "name", "timezone"]); // kind: school or organisation (hides pickup buttons)
     expect(body.today).toMatchObject({ arrived: expect.any(Number), total: expect.any(Number) });
     await new Promise((r) => setTimeout(r, 500));
     const { data } = await db.from("devices").select("last_seen").eq("id", ids.device).single();

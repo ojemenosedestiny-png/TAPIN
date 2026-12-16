@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { localDate } from "@/lib/time";
 import { rollCounts, type RollCounts } from "@/lib/emergency";
+import { awayNotes } from "@/lib/staff-breaks-server";
 import { childrenInside, liveSessions } from "@/lib/church-room-server";
 
 type Db = SupabaseClient;
@@ -14,7 +15,7 @@ export async function activeEmergency(db: Db, schoolId: string): Promise<ActiveE
 }
 
 export async function emergencyCounts(db: Db, emergencyId: string): Promise<RollCounts> {
-  const { data } = await db.from("emergency_people").select("safe_at").eq("emergency_id", emergencyId);
+  const { data } = await db.from("emergency_people").select("safe_at, away_note").eq("emergency_id", emergencyId);
   return rollCounts(data ?? []);
 }
 
@@ -48,6 +49,7 @@ export async function markCollected(db: Db, schoolId: string, childIds: string[]
 /**
  * Starts a roll call: everyone signed in today and not yet signed out (students and staff) goes on the roll.
  * In a church, the children are those checked in and not yet collected, by room.
+ * In an office, people who have stepped out are listed as Out, not missing.
  * If one is already running, returns that one.
  */
 export async function startEmergency(db: Db, school: { id: string; timezone: string }, opts: {
@@ -69,17 +71,19 @@ export async function startEmergency(db: Db, school: { id: string; timezone: str
   const church = org?.kind === "church" ? await churchRoll(db, school.id) : null;
   const studentIds = church ? [...church.keys()] : (present ?? []).filter((a) => a.holder_type === "student").map((a) => a.holder_id as string);
   const staffIds = (present ?? []).filter((a) => a.holder_type === "staff").map((a) => a.holder_id as string);
-  const [students, { data: staff }] = await Promise.all([
+  const [students, { data: staff }, away] = await Promise.all([
     studentsIn(db, studentIds),
     staffIds.length ? db.from("staff").select("id, name").in("id", staffIds) : Promise.resolve({ data: [] }),
+    org?.kind === "organisation" ? awayNotes(db, school.id, date, school.timezone) : Promise.resolve(new Map<string, string>()),
   ]);
   const rows = [
     ...students.map((s) => ({
       emergency_id: created.id, school_id: school.id, holder_type: "student", holder_id: s.id,
+      away_note: null as string | null,
       name: `${s.first_name} ${s.last_name}`, group_name: church ? church.get(s.id)! : (s.classes as { name: string } | null)?.name ?? "No class",
     })),
     ...((staff ?? []) as { id: string; name: string }[]).map((s) => ({
-      emergency_id: created.id, school_id: school.id, holder_type: "staff", holder_id: s.id, name: s.name, group_name: "Staff",
+      emergency_id: created.id, school_id: school.id, holder_type: "staff", holder_id: s.id, name: s.name, group_name: "Staff", away_note: away.get(s.id) ?? null,
     })),
   ];
   for (let i = 0; i < rows.length; i += 500) {

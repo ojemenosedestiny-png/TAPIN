@@ -50,7 +50,7 @@ export default async function EmergencyPage() {
   const church = user.schoolKind === "church"; // the desk tablets keep releasing children: leaders tick on their phones
 
   if (running) {
-    const { data: people } = await db.from("emergency_people").select("id, holder_type, holder_id, name, group_name, on_roster, safe_at, marked_by").eq("emergency_id", running.id);
+    const { data: people } = await db.from("emergency_people").select("id, holder_type, holder_id, name, group_name, on_roster, safe_at, marked_by, away_note").eq("emergency_id", running.id);
     const roll = (people ?? []) as RollPerson[];
     const c = rollCounts(roll);
     const drill = running.kind === "drill";
@@ -63,7 +63,7 @@ export default async function EmergencyPage() {
         </div>
 
         <div className="grid grid-cols-3 gap-3">
-          <div className="surface rounded-2xl px-4 py-4"><p className="text-sm text-muted-foreground">On the roll</p><p className="mt-1 font-heading text-3xl font-semibold tabular-nums text-ink">{c.total}</p></div>
+          <div className="surface rounded-2xl px-4 py-4"><p className="text-sm text-muted-foreground">On the roll</p><p className="mt-1 font-heading text-3xl font-semibold tabular-nums text-ink">{c.total}</p>{c.out > 0 && <p className="mt-1 text-xs text-muted-foreground">+ {c.out} out of the office</p>}</div>
           <div className="surface rounded-2xl px-4 py-4"><p className="text-sm text-muted-foreground">Safe</p><p className="mt-1 font-heading text-3xl font-semibold tabular-nums text-green-800">{c.safe}</p></div>
           <div className={cn("rounded-2xl px-4 py-4", c.missing ? "bg-red-600 text-white" : "surface")}><p className={cn("text-sm", c.missing ? "text-white/85" : "text-muted-foreground")}>Not yet</p><p className="mt-1 font-heading text-3xl font-semibold tabular-nums">{c.missing}</p></div>
         </div>

@@ -15,7 +15,7 @@ export const FEATURES = [
   "attendance", "pickup", "whatsapp_assistant", "monthly_reports",
   "lessons", "emergency", "photo_snap", "class_mode", "missing_child", "wrapup", "absence_chase", "pattern_alerts", "teacher_notes",
   "wallet", "fees", "briefing", "class_updates", "child_safety", "moments",
-  "church_checkin", "wristband_print", "call_parent", "church_reports", "hall_screen", "first_timer_followup",
+  "church_checkin", "wristband_print", "call_parent", "church_reports", "hall_screen", "first_timer_followup", "staff_breaks",
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 
@@ -25,13 +25,16 @@ export const FEATURE_PLAN: Record<Feature, Plan> = {
   lessons: "standard", emergency: "standard", photo_snap: "standard", class_mode: "standard", missing_child: "standard",
   wrapup: "standard", absence_chase: "standard", pattern_alerts: "standard", teacher_notes: "standard",
   wallet: "premium", fees: "premium", briefing: "premium", class_updates: "standard", child_safety: "standard", moments: "premium",
-  church_checkin: "basic", wristband_print: "basic", call_parent: "standard", church_reports: "standard", hall_screen: "standard", first_timer_followup: "standard",
+  church_checkin: "basic", wristband_print: "basic", call_parent: "standard", church_reports: "standard", hall_screen: "standard", first_timer_followup: "standard", staff_breaks: "standard",
 };
 
 /** Features only churches have, and the school ones a church may use too. Matches features.kinds in the database. */
 export const CHURCH_FEATURES: readonly Feature[] = ["church_checkin", "wristband_print", "call_parent", "church_reports", "hall_screen", "first_timer_followup"];
+/** Features only offices have. */
+export const OFFICE_FEATURES: readonly Feature[] = ["staff_breaks"];
 const CHURCH_SHARED: readonly Feature[] = ["attendance", "photo_snap", "emergency"];
 export function featureForKind(feature: Feature, kind: string | null | undefined): boolean {
+  if (OFFICE_FEATURES.includes(feature)) return kind === "organisation";
   return CHURCH_FEATURES.includes(feature) ? kind === "church" : kind !== "church" || CHURCH_SHARED.includes(feature);
 }
 
@@ -61,6 +64,7 @@ export const FEATURE_LABEL: Record<Feature, string> = {
   church_reports: "Pastor reports",
   hall_screen: "Hall screen",
   first_timer_followup: "First-timer follow-up",
+  staff_breaks: "Stepping out",
 };
 
 export const PLAN_LABEL: Record<Plan, string> = { basic: "Basic", standard: "Standard", premium: "Premium" };

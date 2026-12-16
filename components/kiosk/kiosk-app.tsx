@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, BookOpen, Check, CloudOff, Delete, KeyRound, LogOut, Maximize, Nfc, Play, Settings, QrCode, ShieldX, Siren, UserSearch, Volume2, XCircle } from "lucide-react";
+import { ArrowLeft, BookOpen, Check, Clock, CloudOff, Coffee, Delete, DoorOpen, Footprints, KeyRound, LogOut, Maximize, Nfc, Play, Settings, QrCode, ShieldX, Siren, UserSearch, Users, Volume2, XCircle } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Ripple } from "@/components/brand/ripple";
 import { PoweredBy } from "@/components/brand/powered-by";
@@ -16,6 +16,7 @@ import { play, soundLengthMs, unlockAudio } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 import type { LessonChoice, TapResponse } from "@/app/api/tap/route";
 import { FLAG_LABEL, formatMinutes } from "@/lib/lessons";
+import { backAfter, type BreakReason } from "@/lib/staff-breaks";
 import { createQrReader } from "@/lib/qr-reader";
 import { readKind, readToken, subscribeToken, writeKind, writeToken } from "./kiosk-store";
 import { ChurchDesk } from "./church-desk";
@@ -45,6 +46,7 @@ type Screen =
   /** pending: shown from the device's roster at once, "checking" until the server answers, or "saved" when offline. */
   | { kind: "result"; data: TapResponse; uid?: string; tapKey?: number; pending?: "checking" | "saved" }
   | { kind: "menu"; data: TapResponse; error?: string }
+  | { kind: "break"; data: TapResponse; error?: string }
   | { kind: "pickup"; data: TapResponse; error?: string }
   | { kind: "code"; error?: string }
   | { kind: "pin"; error?: string }
@@ -65,7 +67,7 @@ const ROSTER_SYNC_MS = 3 * 60_000;
 function resultMs(d: TapResponse, pending?: "checking" | "saved"): number {
   if (pending === "checking") return 12_000; // the server's answer replaces it long before this
   if (d.action === "unknown" || d.action === "blocked") return UNKNOWN_MS;
-  if (["signed_in", "signed_out", "duplicate", "picked_up", "dropped_off", "lesson_started", "lesson_ended"].includes(d.action)) return PERSON_MS;
+  if (["signed_in", "signed_out", "duplicate", "picked_up", "dropped_off", "lesson_started", "lesson_ended", "stepped_out", "staff_back"].includes(d.action)) return PERSON_MS;
   return RESULT_MS;
 }
 
@@ -217,7 +219,7 @@ function Kiosk({ token }: { token: string }) {
     setScreen(s);
     if (resetTimer.current) clearTimeout(resetTimer.current);
     if (s.kind !== "nocard_confirm") noCard.current = null;
-    if (s.kind !== "idle") resetTimer.current = setTimeout(() => { noCard.current = null; setScreen({ kind: "idle" }); }, s.kind === "menu" ? MENU_MS : s.kind === "pickup" || s.kind === "code" || s.kind === "pin" || s.kind === "qr" || s.kind === "nocard_find" || s.kind === "nocard_confirm" ? PICKUP_MS : s.kind === "staff" ? MENU_MS : s.kind === "result" ? resultMs(s.data, s.pending) : RESULT_MS);
+    if (s.kind !== "idle") resetTimer.current = setTimeout(() => { noCard.current = null; setScreen({ kind: "idle" }); }, s.kind === "menu" || s.kind === "break" ? MENU_MS : s.kind === "pickup" || s.kind === "code" || s.kind === "pin" || s.kind === "qr" || s.kind === "nocard_find" || s.kind === "nocard_confirm" ? PICKUP_MS : s.kind === "staff" ? MENU_MS : s.kind === "result" ? resultMs(s.data, s.pending) : RESULT_MS);
   };
 
   /** A one-day pickup code typed on the kiosk. */
@@ -291,6 +293,19 @@ function Kiosk({ token }: { token: string }) {
       show({ kind: "menu", data, error: out.error ?? "That didn't work. Please try again." });
     } catch {
       show({ kind: "menu", data, error: "No connection. Lessons can't start while the kiosk is offline." });
+    }
+  };
+
+  /** Office: going home, or stepping out. Times are set by the server. */
+  const chooseBreak = async (data: TapResponse, body: { choice: "home" } | { choice: "out"; reason: BreakReason }) => {
+    try {
+      const res = await api("/api/kiosk/break", token, { method: "POST", body: JSON.stringify({ tap_id: data.tap_id, ...body }) });
+      const out = await res.json().catch(() => ({}));
+      if (res.ok) return presentResult(out as TapResponse);
+      if (handleAuthFailure(res.status, out.error)) return;
+      show({ kind: "break", data, error: out.error ?? "That didn't work. Please try again." });
+    } catch {
+      show({ kind: "break", data, error: "No connection. Please try again in a moment." });
     }
   };
 
@@ -427,7 +442,7 @@ function Kiosk({ token }: { token: string }) {
         }
         // Keep the photo already on screen (the device's copy); otherwise load the server's before showing it.
         const local = photo ? await photo : null;
-        if (local && (body.action === "signed_in" || body.action === "signed_out" || body.action === "duplicate" || body.action === "lesson_started" || body.action === "lesson_ended")) body.photo_url = local;
+        if (local && (body.action === "signed_in" || body.action === "signed_out" || body.action === "duplicate" || body.action === "lesson_started" || body.action === "lesson_ended" || body.action === "staff_back" || body.action === "break_menu")) body.photo_url = local;
         else await preloadPhoto(body.photo_url);
         if (isCurrent()) presentResult(body, uid, key);
       } catch {
@@ -509,8 +524,18 @@ function Kiosk({ token }: { token: string }) {
       say({ kind: "choose", name }, soundLengthMs("duplicate"));
       return;
     }
+    if (data.action === "break_menu") {
+      show({ kind: "break", data });
+      play("duplicate");
+      say({ kind: "step_choose", name }, soundLengthMs("duplicate"));
+      return;
+    }
     show({ kind: "result", data, uid, tapKey });
-    if (data.action === "lesson_started" || data.action === "lesson_ended") {
+    if (data.action === "stepped_out" || data.action === "staff_back") {
+      const back = data.action === "staff_back";
+      play(back ? "signIn" : "signOut");
+      say({ kind: back ? "welcome_back" : "stepped_out", name }, soundLengthMs(back ? "signIn" : "signOut"));
+    } else if (data.action === "lesson_started" || data.action === "lesson_ended") {
       const sound = data.action === "lesson_started" ? "signIn" : "signOut";
       play(sound);
       say({ kind: data.action === "lesson_started" ? "lesson_start" : "lesson_end", name }, soundLengthMs(sound));
@@ -746,6 +771,11 @@ function Kiosk({ token }: { token: string }) {
           onActivity={() => show(screen)} onCancel={() => show({ kind: "idle" })}
           onStart={(c) => void choose(screen.data, { choice: "start", class_id: c.class_id, subject_id: c.subject_id })}
           onSignOut={() => void choose(screen.data, { choice: "sign_out" })} />
+      )}
+      {screen.kind === "break" && (
+        <BreakMenu key={String(screen.data.tap_id) + (screen.error ?? "")} data={screen.data} error={screen.error}
+          onActivity={() => show(screen)} onCancel={() => show({ kind: "idle" })}
+          onHome={() => void chooseBreak(screen.data, { choice: "home" })} onOut={(reason) => void chooseBreak(screen.data, { choice: "out", reason })} />
       )}
       {screen.kind === "saved_offline" && <SavedOffline />}
       {screen.kind === "nocard_find" && (
@@ -1147,29 +1177,10 @@ function TeacherMenu({ data, error, onActivity, onCancel, onStart, onSignOut }: 
     const sub = opts.subjects.find((x) => x.id === subjectId);
     if (c && sub) go(() => onStart({ class_id: c.id, class_name: c.name, subject_id: sub.id, subject_name: sub.name }));
   };
-  const big = "flex min-h-24 w-full items-center justify-center gap-4 rounded-3xl px-6 text-3xl font-semibold shadow-[0_20px_40px_-20px_rgb(0_0_0/0.6)] transition-transform active:scale-[0.98] disabled:opacity-60";
+  const big = MENU_BUTTON;
 
   return (
-    <div className="relative flex min-h-dvh flex-col bg-gradient-to-br from-[#03201e] via-[#073b37] to-[#0f766e] px-6 py-8 text-white sm:px-12"
-      role="dialog" aria-modal="true" aria-label="Teacher menu" onPointerDown={onActivity}>
-      <div className="flex items-center gap-5">
-        <div className="relative size-24 shrink-0 overflow-hidden rounded-2xl bg-white/15 ring-4 ring-white/70 sm:size-28">
-          {data.photo_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={data.photo_url} alt="" className="size-full object-cover" />
-          ) : (
-            <span className="flex size-full items-center justify-center text-4xl font-semibold">{initials(data.name ?? "?")}</span>
-          )}
-        </div>
-        <div className="min-w-0">
-          <p className="text-2xl text-white/80">{data.greeting ? `${data.greeting},` : "Hello,"}</p>
-          <p className="truncate text-4xl font-semibold tracking-tight sm:text-5xl">{data.name}</p>
-          <p className="mt-1 text-lg text-white/70">Signed in · {data.time}</p>
-        </div>
-      </div>
-
-      {error && <p role="alert" className="mt-6 rounded-2xl bg-red-600/90 px-5 py-3 text-xl">{error}</p>}
-
+    <MenuFrame data={data} label="Teacher menu" error={error} onActivity={onActivity}>
       {step === "choose" ? (
         <div className="mt-auto flex flex-col gap-4 pb-10 pt-10">
           <button type="button" disabled={busy} onClick={() => setStep("pick")} className={cn(big, "bg-white text-brand")}>
@@ -1225,7 +1236,82 @@ function TeacherMenu({ data, error, onActivity, onCancel, onStart, onSignOut }: 
           </div>
         </div>
       )}
+    </MenuFrame>
+  );
+}
+
+/** The person's face and name above their choices: the teacher menu and the office's Going home / Stepping out. */
+function MenuFrame({ data, label, error, onActivity, children }: { data: TapResponse; label: string; error?: string; onActivity: () => void; children: React.ReactNode }) {
+  return (
+    <div className="relative flex min-h-dvh flex-col bg-gradient-to-br from-[#03201e] via-[#073b37] to-[#0f766e] px-6 py-8 text-white sm:px-12"
+      role="dialog" aria-modal="true" aria-label={label} onPointerDown={onActivity}>
+      <div className="flex items-center gap-5">
+        <div className="relative size-24 shrink-0 overflow-hidden rounded-2xl bg-white/15 ring-4 ring-white/70 sm:size-28">
+          {data.photo_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={data.photo_url} alt="" className="size-full object-cover" />
+          ) : (
+            <span className="flex size-full items-center justify-center text-4xl font-semibold">{initials(data.name ?? "?")}</span>
+          )}
+        </div>
+        <div className="min-w-0">
+          <p className="text-2xl text-white/80">{data.greeting ? `${data.greeting},` : "Hello,"}</p>
+          <p className="truncate text-4xl font-semibold tracking-tight sm:text-5xl">{data.name}</p>
+          <p className="mt-1 text-lg text-white/70">{data.action === "break_menu" ? "Tapped" : "Signed in"} · {data.time}</p>
+        </div>
+      </div>
+
+      {error && <p role="alert" className="mt-6 rounded-2xl bg-red-600/90 px-5 py-3 text-xl">{error}</p>}
+
+      {children}
     </div>
+  );
+}
+
+const MENU_BUTTON = "flex min-h-24 w-full items-center justify-center gap-4 rounded-3xl px-6 text-3xl font-semibold shadow-[0_20px_40px_-20px_rgb(0_0_0/0.6)] transition-transform active:scale-[0.98] disabled:opacity-60";
+const BREAK_ICON: Record<BreakReason, typeof Coffee> = { lunch: Coffee, meeting: Users, errand: Footprints, other: Clock };
+
+/** Office: going home, or stepping out and why. */
+export function BreakMenu({ data, error, onActivity, onCancel, onHome, onOut }: {
+  data: TapResponse; error?: string; onActivity: () => void; onCancel: () => void; onHome: () => void; onOut: (reason: BreakReason) => void;
+}) {
+  const [step, setStep] = useState<"choose" | "reason">("choose");
+  const [busy, setBusy] = useState(false);
+  const go = (fn: () => void) => { setBusy(true); fn(); };
+  return (
+    <MenuFrame data={data} label="Going home or stepping out" error={error} onActivity={onActivity}>
+      {step === "choose" ? (
+        <div className="mt-auto flex flex-col gap-4 pb-10 pt-10">
+          <button type="button" disabled={busy} onClick={() => setStep("reason")} className={cn(MENU_BUTTON, "bg-white text-brand")}>
+            <DoorOpen className="size-9" aria-hidden /> Stepping out
+          </button>
+          <button type="button" disabled={busy} onClick={() => go(onHome)} className={cn(MENU_BUTTON, "bg-white/10 text-white ring-2 ring-white/40")}>
+            <LogOut className="size-9" aria-hidden /> Going home
+          </button>
+          <button type="button" onClick={onCancel} className="mx-auto mt-2 rounded-full px-6 py-3 text-xl text-white/75 hover:bg-white/10">Cancel</button>
+        </div>
+      ) : (
+        <div className="mt-auto pb-10 pt-8">
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={() => setStep("choose")} aria-label="Back" className="rounded-full bg-white/10 p-3 hover:bg-white/20"><ArrowLeft className="size-6" /></button>
+            <h2 className="text-3xl font-semibold">What for?</h2>
+          </div>
+          <div className="mt-6 grid grid-cols-2 gap-4">
+            {(data.breaks ?? []).map((b) => {
+              const Icon = BREAK_ICON[b.reason];
+              return (
+                <button key={b.reason} type="button" disabled={busy} onClick={() => go(() => onOut(b.reason))}
+                  className="flex min-h-36 flex-col items-center justify-center gap-2 rounded-3xl bg-white px-4 text-brand shadow-[0_20px_40px_-20px_rgb(0_0_0/0.6)] transition-transform active:scale-[0.98] disabled:opacity-60">
+                  <Icon className="size-9" aria-hidden />
+                  <span className="text-3xl font-semibold">{b.label}</span>
+                  <span className="text-lg text-muted-foreground">{formatMinutes(b.minutes)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </MenuFrame>
   );
 }
 
@@ -1623,7 +1709,7 @@ function gateView(d: TapResponse, tz: string, place: string): GateView | null {
         accent: "out", badge: d.early ? "EARLY RELEASE" : "CHECKED OUT", badgeIcon: "out", greeting: GOODBYE, name, subtitle, photoUrl: d.photo_url, alert: !staff,
         fields: [
           { label: "Time out", value: d.time },
-          { label: "Time in school", value: durationSince(d.in_since) },
+          { label: staff ? "Time at work" : "Time in school", value: durationSince(d.in_since) },
           staff ? { label: "Role", value: "Staff" } : { label: "Picked up by", value: d.bus ? "School bus" : "—" },
           { label: "Verified with", value: d.no_card ? "Staff (no card)" : d.bus ? "Bus" : staff ? "Staff card" : "Student card", color: C.amber },
         ],
@@ -1656,6 +1742,20 @@ function gateView(d: TapResponse, tz: string, place: string): GateView | null {
           { label: "Children", value: String(kids.length || 1) },
           { label: "Dropped off by", value: name },
           { label: "Verified with", value: "Parent card", color: C.green },
+        ],
+      };
+    case "stepped_out":
+      return {
+        accent: "out", badge: "STEPPED OUT", badgeIcon: "out", greeting: `BACK BY ${d.back_by ?? ""}`, name, subtitle: "Staff", photoUrl: d.photo_url,
+        fields: [{ label: "Time out", value: d.time }, { label: "For", value: d.break_label ?? "—" }, { label: "Back by", value: d.back_by ?? "—", color: C.amber }, { label: "Allowed", value: formatMinutes(d.allowed ?? 0) }],
+      };
+    case "staff_back":
+      return {
+        accent: "in", badge: "BACK IN", badgeIcon: "in", greeting: "WELCOME BACK", name, subtitle: "Staff", photoUrl: d.photo_url,
+        fields: [
+          { label: "Time in", value: d.time }, { label: "Out for", value: d.break_label ?? "—" },
+          { label: "Time away", value: backAfter(d.minutes ?? 0), color: d.over ? C.amber : undefined },
+          d.over ? { label: "Over the limit", value: formatMinutes(d.over), color: C.amber } : { label: "Allowed", value: formatMinutes(d.allowed ?? 0) },
         ],
       };
     case "lesson_started":

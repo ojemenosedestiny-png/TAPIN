@@ -150,6 +150,26 @@ export async function saveStaffSecurity(_prev: ActionState, formData: FormData):
   return { ok: "Staff check-in security saved. Kiosks use it from the next tap." };
 }
 
+const breakMinutes = z.coerce.number({ message: "Enter minutes." }).int("Whole minutes.").min(5, "5 to 480 minutes.").max(480, "5 to 480 minutes.");
+const staffBreaksSchema = z.object({
+  lunch_minutes: breakMinutes, meeting_minutes: breakMinutes, errand_minutes: breakMinutes, other_minutes: breakMinutes,
+  note_after_minutes: z.coerce.number({ message: "Enter minutes." }).int("Whole minutes.").min(0, "0 to 240 minutes.").max(240, "0 to 240 minutes."),
+});
+
+/** Offices: the limit for each reason for stepping out, and when the manager gets a dashboard note. */
+export async function saveStaffBreaks(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireSchoolArea("settings");
+  const db = createAdminClient();
+  if (user.role !== "school_admin" || user.schoolKind !== "organisation" || !(await schoolHas(db, user.schoolId, "staff_breaks"))) return { errors: { _form: "Stepping out isn't switched on." } };
+  const parsed = staffBreaksSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const { error } = await db.from("staff_break_settings").upsert({ school_id: user.schoolId, ...parsed.data, updated_by: user.id, updated_at: new Date().toISOString() });
+  if (error) return { errors: { _form: "Could not save. Please try again." } };
+  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "staff_breaks.settings", entity: "staff_break_settings", entityId: user.schoolId, details: parsed.data });
+  revalidatePath("/settings");
+  return { ok: "Saved. Kiosks use these limits from the next tap." };
+}
+
 const photoSnapSchema = z.object({
   retention_days: z.coerce.number({ message: "Enter a number of days." }).int("Whole days.").min(1, "1 to 365 days.").max(365, "1 to 365 days."),
 });

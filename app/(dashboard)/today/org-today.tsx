@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { AutoRefresh } from "@/components/dashboard/auto-refresh";
 import { PersonAvatar } from "@/components/dashboard/person-avatar";
 import { StatusPill } from "@/components/dashboard/status-pill";
+import { awayNote } from "@/lib/staff-breaks";
+import { staffOutNow } from "@/lib/staff-breaks-server";
 import { KpiStrip, LiveDot } from "@/components/dashboard/today-blocks";
 
 type Db = Awaited<ReturnType<typeof createClient>>;
@@ -18,26 +20,30 @@ export async function OrgToday({ user, supabase, school, now }: { user: SchoolUs
   const tz = school.timezone;
   const today = localDate(now, tz);
   const isAdmin = user.role === "school_admin";
-  const [{ data: staff }, { data: rows }, { count: unread }, { data: refused }] = await Promise.all([
+  const [{ data: staff }, { data: rows }, { count: unread }, { data: refused }, away] = await Promise.all([
     supabase.from("staff").select("id, name, photo_url").eq("status", "active").order("name"),
     supabase.from("attendance").select("holder_id, sign_in_at, sign_out_at, early_release").eq("holder_type", "staff").eq("date", today),
     isAdmin ? supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null) : Promise.resolve({ count: 0 }),
     isAdmin ? supabase.from("tap_events").select("id, holder_id, tapped_at").eq("result", "staff_refused").gte("tapped_at", `${today}T00:00:00Z`).order("tapped_at", { ascending: false }).limit(5) : Promise.resolve({ data: [] }),
+    isAdmin ? staffOutNow(supabase, user.schoolId, today) : Promise.resolve(new Map() as Awaited<ReturnType<typeof staffOutNow>>), // who has stepped out
   ]);
   const byId = new Map((rows ?? []).map((r) => [r.holder_id as string, r]));
   const people = staff ?? [];
   const photos = await signPhotos(supabase, people.map((p) => p.photo_url));
   const start = hhmm(school.resumption_time);
   const isLate = (at: string | null) => !!at && localTime(at, tz) > start;
-  const inNow = people.filter((p) => { const r = byId.get(p.id); return r?.sign_in_at && !r.sign_out_at; }).length;
+  const isAway = (id: string) => { const r = byId.get(id); return !!r?.sign_in_at && !r.sign_out_at && away.has(id); };
+  const overdue = (id: string) => { const b = away.get(id); return !!b && now.getTime() > new Date(b.out_at).getTime() + b.limit_minutes * 60_000; };
+  const out = people.filter((p) => isAway(p.id)).length;
+  const inNow = people.filter((p) => { const r = byId.get(p.id); return r?.sign_in_at && !r.sign_out_at; }).length - out;
   const arrived = people.filter((p) => byId.get(p.id)?.sign_in_at).length;
   const late = people.filter((p) => isLate(byId.get(p.id)?.sign_in_at ?? null)).length;
   const notIn = people.length - arrived;
   const nameOf = new Map(people.map((p) => [p.id, p.name]));
   const dateLine = new Intl.DateTimeFormat("en-NG", { weekday: "long", day: "numeric", month: "long", timeZone: tz }).format(now);
 
-  // Not in yet first, then in (latest first), then gone home.
-  const order = (id: string) => { const r = byId.get(id); return !r?.sign_in_at ? 0 : !r.sign_out_at ? 1 : 2; };
+  // Not in yet first, then stepped out, then in, then gone home.
+  const order = (id: string) => { const r = byId.get(id); return !r?.sign_in_at ? 0 : r.sign_out_at ? 3 : isAway(id) ? 1 : 2; };
   const sorted = [...people].sort((a, b) => order(a.id) - order(b.id) || a.name.localeCompare(b.name));
 
   return (
@@ -64,7 +70,7 @@ export async function OrgToday({ user, supabase, school, now }: { user: SchoolUs
       ) : (
         <>
           <KpiStrip items={[
-            { label: "In now", value: inNow, of: people.length, lead: true, caption: `${arrived} arrived today` },
+            { label: "In now", value: inNow, of: people.length, lead: true, caption: `${arrived} arrived today${out ? ` · ${out} stepped out` : ""}` },
             { label: "Late", value: late, tone: late ? "warn" : undefined, caption: `After ${friendlyTime(`${today}T${start}:00Z`, "UTC")}` }, // the start time as written, no timezone shift
             { label: "Not in yet", value: notIn, tone: notIn ? "negative" : undefined, caption: "No check-in today" },
             { label: "Notices", value: unread ?? 0, caption: "Unread alerts" },
@@ -93,11 +99,13 @@ export async function OrgToday({ user, supabase, school, now }: { user: SchoolUs
                         <span className="block truncate text-sm font-medium text-ink">{p.name}</span>
                         <span className="block text-xs text-muted-foreground tabular-nums">
                           {r?.sign_in_at ? `In ${friendlyTime(r.sign_in_at, tz)}` : "Not in yet"}
+                          {isAway(p.id) ? ` · ${awayNote(away.get(p.id)!.reason, friendlyTime(away.get(p.id)!.out_at, tz))}` : ""}
                           {r?.sign_out_at ? ` · ${r.early_release ? "left early" : "out"} ${friendlyTime(r.sign_out_at, tz)}` : ""}
                         </span>
                       </span>
                       {!r?.sign_in_at ? <StatusPill tone="slate">Not in</StatusPill>
                         : r.sign_out_at ? <StatusPill tone="slate">Gone</StatusPill>
+                        : isAway(p.id) ? <StatusPill tone={overdue(p.id) ? "amber" : "slate"}>{overdue(p.id) ? "Out, over time" : "Out"}</StatusPill>
                         : isLate(r.sign_in_at) ? <StatusPill tone="amber">Late</StatusPill>
                         : <StatusPill tone="green">In</StatusPill>}
                     </Link>

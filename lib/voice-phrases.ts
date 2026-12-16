@@ -8,6 +8,9 @@ export type Phrase =
   | { kind: "choose"; name: string }
   | { kind: "lesson_start"; name: string }
   | { kind: "lesson_end"; name: string }
+  | { kind: "step_choose"; name: string }
+  | { kind: "stepped_out"; name: string }
+  | { kind: "welcome_back"; name: string }
   | { kind: "pickup"; name: string; child: string }
   | { kind: "pickup_wait" }
   | { kind: "dropoff"; name: string; child: string }
@@ -44,6 +47,9 @@ export function parsePhrase(body: unknown): Phrase | null {
     case "held":
     case "safe":
     case "choose":
+    case "step_choose":
+    case "stepped_out":
+    case "welcome_back":
     case "lesson_start":
     case "lesson_end": {
       const name = cleanName(b.name);
@@ -77,6 +83,12 @@ export function phraseText(p: Phrase): string {
       return spokenGreeting("signed_out", p.name, 15);
     case "choose":
       return `${p.name}, start a lesson, or sign out.`;
+    case "step_choose":
+      return `${p.name}, going home, or stepping out?`;
+    case "stepped_out":
+      return `See you soon, ${p.name}.`;
+    case "welcome_back":
+      return `Welcome back, ${p.name}.`;
     case "lesson_start":
       return `Lesson started. Have a good class, ${p.name}.`;
     case "lesson_end":

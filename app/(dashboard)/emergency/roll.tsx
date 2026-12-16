@@ -1,5 +1,5 @@
-import { CheckCircle2, CircleAlert } from "lucide-react";
-import { groupRoll, type RollPerson } from "@/lib/emergency";
+import { CheckCircle2, CircleAlert, DoorOpen } from "lucide-react";
+import { groupRoll, isOut, type RollPerson } from "@/lib/emergency";
 import { friendlyTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { MarkButton } from "./forms";
@@ -21,11 +21,11 @@ export function RollList({ people, tz, live }: { people: RollPerson[]; tz: strin
           <ul className="divide-y divide-border">
             {g.people.map((p) => (
               <li key={p.id} className="flex items-center gap-3 px-4 py-2.5">
-                {p.safe_at ? <CheckCircle2 className="size-5 shrink-0 text-green-700" aria-label="Safe" /> : <CircleAlert className="size-5 shrink-0 text-red-600" aria-label="Not yet safe" />}
+                {p.safe_at ? <CheckCircle2 className="size-5 shrink-0 text-green-700" aria-label="Safe" /> : isOut(p) ? <DoorOpen className="size-5 shrink-0 text-muted-foreground" aria-label="Out of the office" /> : <CircleAlert className="size-5 shrink-0 text-red-600" aria-label="Not yet safe" />}
                 <div className="min-w-0 flex-1">
-                  <p className={cn("truncate text-sm font-medium", p.safe_at ? "text-ink" : "text-red-800")}>{p.name}</p>
+                  <p className={cn("truncate text-sm font-medium", p.safe_at || isOut(p) ? "text-ink" : "text-red-800")}>{p.name}</p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {p.safe_at ? `${friendlyTime(p.safe_at, tz)} · ${p.marked_by ?? ""}` : "Not yet accounted for"}{!p.on_roster ? " · wasn't tapped in" : ""}
+                    {p.safe_at ? `${friendlyTime(p.safe_at, tz)} · ${p.marked_by ?? ""}` : isOut(p) ? `Out · ${p.away_note}` : "Not yet accounted for"}{!p.on_roster ? " · wasn't tapped in" : ""}
                   </p>
                 </div>
                 {live && <MarkButton id={p.id} safe={!!p.safe_at} name={p.name} />}

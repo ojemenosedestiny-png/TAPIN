@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Download, FileBarChart } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
+import { schoolHas } from "@/lib/plans";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { attendanceRate, formatRate, parseRange, presetRanges, totals } from "@/lib/reports";
 import { loadReport } from "@/lib/report-data";
@@ -34,6 +36,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const onlyAbsent = sp.status === "absent";
   const org = user.schoolKind === "organisation"; // staff only
   const who = org || (sp.who === "staff" && user.role === "school_admin") ? "staff" : "students";
+
+  const breaks = org && (await schoolHas(createAdminClient(), user.schoolId, "staff_breaks"));
 
   const [{ data: classes }, report] = await Promise.all([
     supabase.from("classes").select("id, name").order("name"),
@@ -122,7 +126,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       </div>
 
       {who === "staff" ? (
-        <StaffReport from={range.from} to={range.to} />
+        <StaffReport from={range.from} to={range.to} breaks={breaks} />
       ) : report.rows.length === 0 ? (
         <EmptyState icon={<FileBarChart className="size-7" aria-hidden />} title="Nothing to report for these dates"
           body="There were no school days with active students in this range. Weekends and holidays are left out." />

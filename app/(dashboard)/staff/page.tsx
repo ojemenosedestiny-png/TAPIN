@@ -21,6 +21,8 @@ import { deleteStaff } from "./actions";
 import { ConfirmDelete } from "@/components/forms/confirm-delete";
 import { ReleaseButton } from "@/components/enroll/release-button";
 import { friendlyTime, localDate } from "@/lib/time";
+import { BREAK_LABEL, timeAway, type BreakReason } from "@/lib/staff-breaks";
+import { formatMinutes } from "@/lib/lessons";
 import { ChurchWorkerButton, StaffPinButton, StaffPinDialog } from "./staff-pin";
 import { daysAgoIso, staffPinLockedNow } from "@/lib/staff-security";
 
@@ -97,6 +99,8 @@ async function StaffDrawer({ id, user, closeHref }: { id: string; user: SchoolUs
   const tz = school?.timezone ?? "Africa/Lagos";
   const { data: todayRow } = await supabase.from("attendance").select("sign_in_at, sign_out_at, early_release")
     .eq("holder_type", "staff").eq("holder_id", s.id).eq("date", localDate(new Date(), tz)).maybeSingle();
+  const { data: breaks } = user.schoolKind === "organisation"
+    ? await supabase.from("staff_breaks").select("id, reason, out_at, in_at, limit_minutes").eq("staff_id", s.id).eq("date", localDate(new Date(), tz)).order("out_at") : { data: [] };
   const photo = (await signPhotos(supabase, [s.photo_url])).get(s.photo_url ?? "") ?? null;
   const active = (cards ?? []).find((c) => c.status === "active") ?? null;
   const latest = active ?? (cards ?? [])[0] ?? null;
@@ -128,6 +132,19 @@ async function StaffDrawer({ id, user, closeHref }: { id: string; user: SchoolUs
             </p>
             {!todayRow.sign_out_at && <ReleaseButton holderType="staff" holderId={s.id} name={s.name.split(" ")[0]!} />}
           </div>
+          {(breaks ?? []).length > 0 && (
+            <ul className="mt-3 divide-y divide-border rounded-xl border border-border text-sm">
+              {(breaks ?? []).map((b) => {
+                const t = b.in_at ? timeAway(new Date(b.out_at), new Date(b.in_at), b.limit_minutes) : null;
+                return (
+                  <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+                    <span className="text-ink">{BREAK_LABEL[b.reason as BreakReason]} <span className="text-muted-foreground tabular-nums">{friendlyTime(b.out_at, tz)} – {b.in_at ? friendlyTime(b.in_at, tz) : "still out"}</span></span>
+                    {t && <span className={t.over ? "font-medium text-amber-800" : "text-muted-foreground"}>{formatMinutes(t.minutes)}{t.over ? `, ${formatMinutes(t.over)} over` : ""}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </section>
       )}
       <StaffSecuritySection staffId={s.id} name={s.name} tz={tz} />
@@ -160,7 +177,7 @@ async function StaffSecuritySection({ staffId, name, tz }: { staffId: string; na
     supabase.from("schools").select("staff_pin_required, staff_photo, kind").single(),
     supabase.from("tap_events").select("id, result, tapped_at, pin_checked, photo_path, devices(name)")
       .eq("holder_type", "staff").eq("holder_id", staffId).gte("tapped_at", since)
-      .in("result", ["signed_in", "signed_out", "menu", "lesson_ended", "staff_refused"]).order("tapped_at", { ascending: false }).limit(20),
+      .in("result", ["signed_in", "signed_out", "menu", "lesson_ended", "staff_refused", "staff_back"]).order("tapped_at", { ascending: false }).limit(20),
     supabase.from("church_workers").select("staff_id").eq("staff_id", staffId).maybeSingle(),
   ]);
   const church = school?.kind === "church";
@@ -168,7 +185,7 @@ async function StaffSecuritySection({ staffId, name, tz }: { staffId: string; na
   const locked = staffPinLockedNow(pin?.locked_until);
   const photos = await signPhotos(supabase, (taps ?? []).map((t) => t.photo_path));
   const first = name.split(" ")[0]!;
-  const label: Record<string, string> = { signed_in: "Checked in", signed_out: "Checked out", menu: "Tapped (lesson menu)", lesson_ended: "Ended a lesson", staff_refused: "Refused" };
+  const label: Record<string, string> = { signed_in: "Checked in", signed_out: "Checked out", staff_back: "Back in", menu: school?.kind === "organisation" ? "Tapped out (menu)" : "Tapped (lesson menu)", lesson_ended: "Ended a lesson", staff_refused: "Refused" };
 
   return (
     <section className="border-t border-border py-6" aria-labelledby="checkin-sec">

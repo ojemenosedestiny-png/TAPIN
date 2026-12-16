@@ -9,7 +9,7 @@ import { ConfirmAction } from "@/components/forms/confirm-action";
 import { Button } from "@/components/ui/button";
 import { TeamForm } from "./team-form";
 import { TeamMemberActions } from "./team-member";
-import { BriefingForm, ChurchAlertsForm, ChurchDeskForm, HandoverForm, HolidayForm, PhotoSnapForm, RetentionForm, SchoolDayForm, StaffSecurityForm, WalletSettingsForm } from "./school-forms";
+import { BriefingForm, ChurchAlertsForm, ChurchDeskForm, HandoverForm, HolidayForm, PhotoSnapForm, RetentionForm, SchoolDayForm, StaffBreaksForm, StaffSecurityForm, WalletSettingsForm } from "./school-forms";
 import { briefingSettings } from "@/lib/briefing-server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { schoolHas } from "@/lib/plans";
@@ -23,6 +23,7 @@ import Link from "next/link";
 import { removeHoliday } from "./school-actions";
 import { SafetyPeopleForm } from "./safety-form";
 import { MomentsSettingsForm } from "./moments-settings";
+import { breakSettings } from "@/lib/staff-breaks-server";
 import { churchAlertSettings } from "@/lib/church-alerts-server";
 import { SITE_URL } from "@/lib/site";
 import { FollowupForm, HallScreen } from "./church-forms";
@@ -78,6 +79,7 @@ export default async function SettingsPage() {
   const followup = afterService && (await schoolHas(createAdminClient(), user.schoolId, "first_timer_followup")) ? afterService.values : null;
   const hall = afterService && (await schoolHas(createAdminClient(), user.schoolId, "hall_screen"))
     ? { code: ((await supabase.from("church_hall_settings").select("code").eq("school_id", user.schoolId).maybeSingle()).data?.code as string | undefined) ?? null } : null;
+  const breaks = user.schoolKind === "organisation" && (await schoolHas(createAdminClient(), user.schoolId, "staff_breaks")) ? await breakSettings(createAdminClient(), user.schoolId) : null;
   const withPin = new Set(((pins ?? []) as { staff_id: string }[]).map((p) => p.staff_id));
   const staffWithoutPin = (staffList ?? []).filter((s) => !withPin.has(s.id)).length;
   const plan = ((mySub ?? []) as { plan_name: string; renews_on: string; status: string }[])[0] ?? null;
@@ -152,6 +154,12 @@ export default async function SettingsPage() {
           <p className="mb-4 mt-1 text-sm text-muted-foreground">Extra checks when staff tap in and out at the kiosk.</p>
           <StaffSecurityForm values={school} staffWithoutPin={staffWithoutPin} />
         </section>
+
+        {breaks && <section className="surface rounded-xl p-6 shadow-sm xl:col-span-2" aria-labelledby="stepping-out">
+          <h2 id="stepping-out" className="text-lg font-semibold text-ink">Stepping out</h2>
+          <p className="mb-4 mt-1 text-sm text-muted-foreground">When staff tap out, the kiosk asks if they are going home or stepping out. Set how long each reason may take. Someone still out after that, plus the extra minutes, shows as a note on your Alerts page.</p>
+          <StaffBreaksForm values={breaks} />
+        </section>}
 
         {!org && photos && (
           <section className="surface rounded-xl p-6 shadow-sm xl:col-span-2" aria-labelledby="tap-photos">
