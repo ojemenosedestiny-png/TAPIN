@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SchoolUser } from "@/lib/auth/session";
 import { ageInMonths, ageText, type Room } from "@/lib/church";
 import { CALL_WORDS, collectState, type Call, type CallReason, type RoomView } from "@/lib/church-room";
+import { schoolHas } from "@/lib/plans";
 import { PHOTO_BUCKET, PHOTO_URL_TTL } from "@/lib/photos";
 import { fetchAllPages } from "@/lib/reports";
 import { localDate } from "@/lib/time";
@@ -102,9 +103,15 @@ export async function roomView(db: Db, church: { id: string; timezone: string },
   };
 }
 
+/** The church has the hall screen and has made its link, so a call can go there too. */
+export async function hallReady(db: Db, schoolId: string): Promise<boolean> {
+  const [on, { data }] = await Promise.all([schoolHas(db, schoolId, "hall_screen"), db.from("church_hall_settings").select("school_id").eq("school_id", schoolId).maybeSingle()]);
+  return on && !!data;
+}
+
 /** Records the call and queues it to every parent of the child. "gone": collected, or not in a room this person leads. */
-export async function callParent(db: Db, schoolId: string, userId: string, only: string[] | null, checkin: string, reason: CallReason): Promise<"ok" | "wait" | "gone"> {
-  const { data, error } = await db.rpc("church_call_parent", { p_school: schoolId, p_checkin: checkin, p_reason: reason, p_user: userId, p_rooms: only });
+export async function callParent(db: Db, schoolId: string, userId: string, only: string[] | null, checkin: string, reason: CallReason, hall = false): Promise<"ok" | "wait" | "gone"> {
+  const { data, error } = await db.rpc("church_call_parent", { p_school: schoolId, p_checkin: checkin, p_reason: reason, p_user: userId, p_rooms: only, p_hall: hall });
   if (error) throw new Error(`parent call (${error.code})`);
   const out = data as { result: "ok" | "wait" | "gone"; call: string; child_id: string; family_id: string; room_id: string | null };
   if (out.result !== "ok") return out.result;

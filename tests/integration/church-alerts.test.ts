@@ -49,7 +49,7 @@ describe.skipIf(!enabled)("TapIn for Churches: after the service", () => {
   afterAll(async () => { if (church) await db.from("schools").delete().eq("id", church); }, 60_000);
 
   it("the settings start empty, with the summary on", async () => {
-    expect(await churchAlertSettings(db as never, church)).toEqual({ headPhone: null, tellParents: false, pastorPhone: null, summaryEnabled: true });
+    expect(await churchAlertSettings(db as never, church)).toEqual({ headPhone: null, tellParents: false, pastorPhone: null, summaryEnabled: true, followupEnabled: false, followupMessage: null });
     expect((await db.from("church_alert_settings").insert({ school_id: church, head_phone: HEAD, pastor_phone: PASTOR, tell_parents: true })).error).toBeNull();
   });
 

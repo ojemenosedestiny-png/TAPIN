@@ -92,7 +92,7 @@ describe("registering a family", () => {
 
 describe("a church sees church pages only", () => {
   it("no school page, whatever the link; and a school or office never sees church pages", () => {
-    for (const a of ["students", "classes", "lessons", "wallet", "fees", "moments", "safety", "incident-report", "sick-bay", "pickup", "enroll", "notes", "reports"] as const) {
+    for (const a of ["students", "classes", "lessons", "wallet", "fees", "moments", "safety", "incident-report", "sick-bay", "pickup", "enroll", "notes"] as const) {
       expect(canAccessAs("school_admin", a, "church")).toBe(false);
     }
     for (const a of ["families", "rooms", "services"] as const) {
@@ -107,7 +107,7 @@ describe("a church sees church pages only", () => {
   it("the menu follows", () => {
     const menu = navFor("school_admin", "church").map((i) => i.href);
     expect(menu).toEqual(expect.arrayContaining(["/today", "/families", "/rooms", "/services", "/staff", "/devices", "/settings"]));
-    for (const h of ["/students", "/classes", "/wallet", "/fees", "/moments", "/safety", "/reports"]) expect(menu).not.toContain(h);
+    for (const h of ["/students", "/classes", "/wallet", "/fees", "/moments", "/safety"]) expect(menu).not.toContain(h);
     expect(navFor("school_admin", "school").map((i) => i.href)).not.toContain("/families");
   });
   it("features follow the type", () => {

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { HousePlus, QrCode, Search, TriangleAlert } from "lucide-react";
+import { HousePlus, QrCode, Search, Sparkles, TriangleAlert } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { requireFeature } from "@/lib/feature-guard";
 import { createClient } from "@/lib/supabase/server";
@@ -53,6 +53,7 @@ export default async function FamiliesPage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader title="Families" description={`${families.length} ${families.length === 1 ? "family" : "families"}, ${children} ${children === 1 ? "child" : "children"}`}>
         <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline"><Link href="/families/first-timers"><Sparkles className="size-4" aria-hidden /> First-timers</Link></Button>
           <Button asChild variant="outline"><Link href="/families/poster"><QrCode className="size-4" aria-hidden /> Registration poster</Link></Button>
           <Button asChild><Link href="/families/new"><HousePlus className="size-4" aria-hidden /> Register a family</Link></Button>
         </div>

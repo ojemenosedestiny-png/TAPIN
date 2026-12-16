@@ -21,7 +21,7 @@ const CALL_PILL: Record<CallState, [PillTone, string]> = {
   sending: ["slate", "Sending"], sent: ["teal", "Sent"], seen: ["green", "Seen"], unseen: ["amber", "Sent, not seen"], failed: ["red", "Not sent"],
 };
 
-export function ChildCard({ child: c, call, others, canCall }: { child: RoomChild; call: CallNow | null; others: RoomCount[]; canCall: boolean }) {
+export function ChildCard({ child: c, call, others, canCall, hall }: { child: RoomChild; call: CallNow | null; others: RoomCount[]; canCall: boolean; hall: boolean }) {
   return (
     <li className={cn("rounded-2xl p-4", c.state === "late" ? "bg-red-50 ring-2 ring-red-600" : "surface")}>
       <div className="flex items-center gap-4">
@@ -36,7 +36,7 @@ export function ChildCard({ child: c, call, others, canCall }: { child: RoomChil
       {c.medical && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950 ring-1 ring-amber-200"><span className="font-semibold">Medical:</span> {c.medical}</p>}
       {call && <CallLine call={call} first={c.first} />}
       <div className="mt-3 flex gap-2">
-        {canCall && <CallDialog child={c} again={!!call} />}
+        {canCall && <CallDialog child={c} again={!!call} hall={hall} />}
         {others.length > 0 && <MoveDialog child={c} others={others} wide={!canCall} />}
       </div>
     </li>
@@ -63,7 +63,7 @@ function CallLine({ call, first }: { call: CallNow; first: string }) {
   );
 }
 
-function CallDialog({ child, again }: { child: RoomChild; again: boolean }) {
+function CallDialog({ child, again, hall }: { child: RoomChild; again: boolean; hall: boolean }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState<ActionState, FormData>(callParentNow, {});
   useActionFeedback(state, () => setOpen(false));
@@ -78,6 +78,12 @@ function CallDialog({ child, again }: { child: RoomChild; again: boolean }) {
         <FormError state={state} />
         <form action={action} className="grid gap-2">
           <input type="hidden" name="checkin" value={child.checkin} />
+          {hall && (
+            <label className="mb-1 flex min-h-11 items-center gap-3 rounded-xl bg-muted/60 px-4 py-2 text-sm text-ink">
+              <input type="checkbox" name="hall" defaultChecked className="size-5 shrink-0 accent-[var(--brand)]" />
+              <span>Show <span className="font-mono font-semibold">{child.code}</span> on the hall screen too</span>
+            </label>
+          )}
           {CALL_REASONS.map((r) => <Button key={r} type="submit" name="reason" value={r} disabled={pending} variant="outline" className="h-14 text-base">{CALL_LABEL[r]}</Button>)}
         </form>
       </DialogContent>

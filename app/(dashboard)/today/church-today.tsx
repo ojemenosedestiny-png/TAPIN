@@ -3,7 +3,9 @@ import { HousePlus } from "lucide-react";
 import type { SchoolUser } from "@/lib/auth/session";
 import type { createClient } from "@/lib/supabase/server";
 import { clock, serviceDay } from "@/lib/church";
+import type { ChurchNumbers } from "@/lib/church-alerts";
 import { collectState } from "@/lib/church-room";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAllPages } from "@/lib/reports";
 import { localDate } from "@/lib/time";
 import { Button } from "@/components/ui/button";
@@ -15,7 +17,7 @@ type Db = Awaited<ReturnType<typeof createClient>>;
 type Service = { id: string; name: string; weekday: number | null; on_date: string | null; checkin_opens_at: string; starts_at: string; ends_at: string };
 
 /** A church's Today: today's services, who is registered, and families waiting to be approved. */
-export async function ChurchToday({ supabase, school, now }: { user: SchoolUser; supabase: Db; school: { name: string; timezone: string }; now: Date }) {
+export async function ChurchToday({ user, supabase, school, now }: { user: SchoolUser; supabase: Db; school: { name: string; timezone: string }; now: Date }) {
   const tz = school.timezone;
   const today = localDate(now, tz);
   const weekday = new Date(`${today}T12:00:00Z`).getUTCDay() || 7;
@@ -45,6 +47,11 @@ export async function ChurchToday({ supabase, school, now }: { user: SchoolUser;
   const inside = came.filter((c) => !c.released_at);
   const showNow = (sessions ?? []).filter((s) => s.status === "open" || inside.some((c) => c.session_id === s.id));
 
+  // Today's numbers once check-in has opened. The function is the server's, so it is asked for this user's own church.
+  const { data: numbers } = sessions?.length
+    ? await createAdminClient().rpc("church_summary", { p_school: user.schoolId, p_day: today, p_now: now.toISOString() }) : { data: null };
+  const n = numbers as ChurchNumbers | null;
+
   return (
     <>
       <AutoRefresh />
@@ -60,6 +67,17 @@ export async function ChurchToday({ supabase, school, now }: { user: SchoolUser;
         <p className="mb-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950 ring-1 ring-amber-200">
           {forms === 1 ? "1 family is" : `${forms} families are`} waiting to be registered. <Link href="/families" className="font-medium underline">Check {forms === 1 ? "it" : "them"}</Link>
         </p>
+      )}
+
+      {n && (
+        <section aria-label="Today so far" className="mb-8">
+          <KpiStrip items={[
+            { label: "Children today", value: n.children, caption: `From ${n.families} ${n.families === 1 ? "family" : "families"}`, lead: true },
+            { label: "First-timers", value: n.first_timers, caption: "Families on their first visit" },
+            { label: "Workers", value: n.workers ?? 0, caption: "Signed in today" },
+            { label: "Refused pickups", value: n.refused, caption: "Red Do not release screens", tone: "negative" },
+          ]} />
+        </section>
       )}
 
       <section aria-labelledby="services-h" className="mb-8">

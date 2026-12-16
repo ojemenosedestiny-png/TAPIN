@@ -6,7 +6,7 @@ import { dayLabel } from "@/lib/briefing";
 
 export type ChurchNumbers = {
   day: string; children: number; families: number; last_week: number; first_timers: number; registered: number;
-  calls: number; refused: number; waiting: number; services: { name: string; children: number }[];
+  calls: number; refused: number; waiting: number; workers?: number; services: { name: string; children: number }[];
 };
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

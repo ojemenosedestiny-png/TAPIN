@@ -47,5 +47,6 @@ const ITEMS: NavItem[] = [
 ];
 
 export function navFor(role: Role, kind: OrgKind | null = "school"): NavItem[] {
-  return ITEMS.filter((i) => canAccessAs(role, i.area, kind));
+  // A church's reports are a feature of their own.
+  return ITEMS.filter((i) => canAccessAs(role, i.area, kind)).map((i) => (kind === "church" && i.area === "reports" ? { ...i, feature: "church_reports" as const } : i));
 }

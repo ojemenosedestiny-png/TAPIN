@@ -57,8 +57,8 @@ export const ORG_HIDDEN: readonly Area[] = ["students", "classes", "lessons", "p
 /** Only a church has these. */
 export const CHURCH_ONLY: readonly Area[] = ["families", "rooms", "room", "services"];
 
-/** A church sees church pages only. Reports come back once they have a church version. */
-export const CHURCH_HIDDEN: readonly Area[] = [...ORG_HIDDEN, "reports"];
+/** A church sees church pages only. Its Reports page is its own (app/(dashboard)/reports/church-reports.tsx). */
+export const CHURCH_HIDDEN: readonly Area[] = ORG_HIDDEN;
 
 /** A church's "teacher" login is a room leader: their rooms and the roll call, and nothing else about families. */
 export const ROOM_LEADER_AREAS: readonly Area[] = ["room", "emergency", "account"];

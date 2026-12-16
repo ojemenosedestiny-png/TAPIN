@@ -98,6 +98,18 @@ export async function updateFamily(_prev: ActionState, fd: FormData): Promise<Ac
   return { ok: "Saved." };
 }
 
+/** One tap on the First-timers page: they know their way around now. They still count as a first-timer who came back. */
+export async function markRegular(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const { user, db } = await admin();
+  const id = idForm.safeParse(Object.fromEntries(fd));
+  if (!id.success) return fail("Invalid family.");
+  const { data, error } = await db.from("families").update({ first_timer: false, updated_at: new Date().toISOString() }).eq("id", id.data.id).eq("school_id", user.schoolId).select("id").maybeSingle();
+  if (error || !data) return fail("Could not save. Please try again.");
+  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "family.regular", entity: "families", entityId: data.id });
+  refresh();
+  return { ok: "No longer marked as a first-timer." };
+}
+
 /** Every photo that goes with a family: the children's, the parents', and collectors who are only for them. */
 async function photosOf(db: Db, schoolId: string, familyId: string): Promise<string[]> {
   const { data: kids } = await db.from("students").select("id, photo_url").eq("family_id", familyId).eq("school_id", schoolId);

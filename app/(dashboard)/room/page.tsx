@@ -4,7 +4,7 @@ import { Baby, Siren, TriangleAlert } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { requireFeature } from "@/lib/feature-guard";
 import { callState, type RoomChild } from "@/lib/church-room";
-import { roomsFor, roomView } from "@/lib/church-room-server";
+import { hallReady, roomsFor, roomView } from "@/lib/church-room-server";
 import { activeEmergency } from "@/lib/emergency-server";
 import { getSchoolAccess } from "@/lib/plans";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -37,9 +37,10 @@ export default async function RoomPage({ searchParams }: { searchParams: Promise
   }
   const tz = (church?.timezone as string | undefined) ?? "Africa/Lagos";
   const now = new Date();
-  const [view, emergency] = await Promise.all([
+  const [view, emergency, hall] = await Promise.all([
     roomView(db, { id: user.schoolId, timezone: tz }, room.id, now),
     access.features.emergency ? activeEmergency(db, user.schoolId) : Promise.resolve(null),
+    access.features.call_parent ? hallReady(db, user.schoolId) : Promise.resolve(false),
   ]);
   const count = view.rooms.find((r) => r.id === room.id)?.inside ?? 0;
   const full = count >= room.capacity;
@@ -48,7 +49,7 @@ export default async function RoomPage({ searchParams }: { searchParams: Promise
   const allergies = view.children.filter((c) => c.allergy);
   const others = view.rooms.filter((r) => r.id !== room.id);
   const card = (c: RoomChild) => (
-    <ChildCard key={c.checkin} child={c} others={others} canCall={access.features.call_parent}
+    <ChildCard key={c.checkin} child={c} others={others} canCall={access.features.call_parent} hall={hall}
       call={c.call && { id: c.call.id, reason: c.call.reason, state: callState(c.call, now), time: friendlyTime(c.call.sent_at ?? c.call.at, tz) }} />
   );
   const inRoom = view.children.filter((c) => c.state === "in");

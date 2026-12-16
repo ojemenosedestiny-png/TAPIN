@@ -6,7 +6,7 @@ import { processOutbox } from "@/lib/alerts";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { runAfter } from "@/lib/background";
 import { CALL_REASONS } from "@/lib/church-room";
-import { callParent, roomsFor } from "@/lib/church-room-server";
+import { callParent, hallReady, roomsFor } from "@/lib/church-room-server";
 import { schoolHas } from "@/lib/plans";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { idSchema } from "@/lib/validation";
@@ -30,11 +30,12 @@ export async function callParentNow(_prev: ActionState, fd: FormData): Promise<A
   if (!(await schoolHas(db, user.schoolId, "call_parent"))) return { errors: { _form: "Calling a parent isn't part of your package." } };
   const p = z.object({ checkin: idSchema, reason: z.enum(CALL_REASONS) }).safeParse(Object.fromEntries(fd));
   if (!p.success) return { errors: { _form: "Choose why you are calling." } };
-  const result = await callParent(db, user.schoolId, user.id, only, p.data.checkin, p.data.reason);
+  const hall = fd.get("hall") === "on" && (await hallReady(db, user.schoolId));
+  const result = await callParent(db, user.schoolId, user.id, only, p.data.checkin, p.data.reason, hall);
   if (result === "ok") runAfter("parent call", () => processOutbox(db, { limit: 20, schoolId: user.schoolId }));
   revalidatePath("/room");
   if (result === "gone") return { errors: { _form: GONE } };
-  return result === "wait" ? { errors: { _form: "The parents were called less than 2 minutes ago." } } : { ok: "Calling the parents on WhatsApp." };
+  return result === "wait" ? { errors: { _form: "The parents were called less than 2 minutes ago." } } : { ok: hall ? "Calling the parents on WhatsApp and the hall screen." : "Calling the parents on WhatsApp." };
 }
 
 export async function moveChild(_prev: ActionState, fd: FormData): Promise<ActionState> {

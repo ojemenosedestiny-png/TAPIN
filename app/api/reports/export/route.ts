@@ -1,7 +1,10 @@
 import ExcelJS from "exceljs";
 import type { NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { canAccess } from "@/lib/auth/roles";
+import { canAccessAs } from "@/lib/auth/roles";
+import { churchReport, churchWorkbook } from "@/lib/church-reports-server";
+import { schoolHas } from "@/lib/plans";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { attendanceRate, parseRange } from "@/lib/reports";
@@ -16,12 +19,26 @@ const STATUS_WORD = { present: "Present", late: "Late", absent: "Absent", excuse
 /** GET /api/reports/export?from&to&class — Excel workbook: a summary sheet and a day-by-day sheet. */
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
-  if (!user || user.needsMfa || !user.schoolId || !canAccess(user.role, "reports")) return new Response("Sign in first.", { status: 401 });
+  if (!user || user.needsMfa || !user.schoolId || !canAccessAs(user.role, "reports", user.schoolKind)) return new Response("Sign in first.", { status: 401 });
   if (!checkRateLimit(`export:${user.id}`, { max: 20, windowMs: 10 * 60_000 }).ok) return new Response("Too many exports. Try again in a few minutes.", { status: 429 });
 
   const db = await createClient(); // RLS: teachers only export their own classes
   const { data: school } = await db.from("schools").select("name, timezone").eq("id", user.schoolId).single();
   if (!school) return new Response("School not found.", { status: 404 });
+  if (user.schoolKind === "church") {
+    const admin = createAdminClient();
+    if (!(await schoolHas(admin, user.schoolId, "church_reports"))) return new Response("Reports aren't part of your package.", { status: 403 });
+    const report = await churchReport(admin, user.schoolId);
+    const file = await churchWorkbook(school.name, report, { by: user.name, followup: await schoolHas(admin, user.schoolId, "first_timer_followup") });
+    await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "report.export", entity: "church", details: { day: report.today } });
+    return new Response(file, {
+      headers: {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="tapin-church-${report.today}.xlsx"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
   const sp = req.nextUrl.searchParams;
   const range = parseRange(sp.get("from") ?? undefined, sp.get("to") ?? undefined, localDate(new Date(), school.timezone));
   const classId = /^[0-9a-f-]{36}$/i.test(sp.get("class") ?? "") ? sp.get("class") : null;

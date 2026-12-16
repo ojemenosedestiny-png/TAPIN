@@ -4,9 +4,9 @@ import { useActionState, useState } from "react";
 import { Pencil, Plus, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Field, FormError, useActionFeedback, type ActionState } from "@/components/forms/field";
+import { Field, FormError, useActionFeedback, withSuccessToast, type ActionState } from "@/components/forms/field";
 import { BLANK_CHILD, ChildFields, type ChildValues } from "@/components/church/family-form";
-import { changeJoinForm, saveChild, saveParent, updateFamily } from "./actions";
+import { changeJoinForm, markRegular, saveChild, saveParent, updateFamily } from "./actions";
 
 export function FamilyDialog({ family }: { family: { id: string; family_name: string; first_timer: boolean } }) {
   const [open, setOpen] = useState(false);
@@ -104,6 +104,19 @@ export function JoinFormButton({ what, label, primary = false }: { what: "create
       <input type="hidden" name="what" value={what} />
       <Button type="submit" variant={primary ? "default" : "outline"} disabled={pending}>{pending ? "Working…" : label}</Button>
       {state.errors?._form && <p role="alert" className="mt-2 text-sm text-red-700">{state.errors._form}</p>}
+    </form>
+  );
+}
+
+const regular = withSuccessToast(markRegular);
+/** Takes a family off the first-timer list. The card goes away once it succeeds, so the toast can't wait for it. */
+export function MarkRegular({ id, family }: { id: string; family: string }) {
+  const [state, action, pending] = useActionState<ActionState, FormData>(regular, {});
+  return (
+    <form action={action}>
+      <input type="hidden" name="id" value={id} />
+      <Button type="submit" variant="ghost" disabled={pending} aria-label={`The ${family} family are regulars now`}>{pending ? "Saving…" : "They're regulars now"}</Button>
+      {state.errors?._form && <p role="alert" className="mt-1 text-sm text-red-700">{state.errors._form}</p>}
     </form>
   );
 }

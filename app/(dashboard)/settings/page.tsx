@@ -24,6 +24,8 @@ import { removeHoliday } from "./school-actions";
 import { SafetyPeopleForm } from "./safety-form";
 import { MomentsSettingsForm } from "./moments-settings";
 import { churchAlertSettings } from "@/lib/church-alerts-server";
+import { SITE_URL } from "@/lib/site";
+import { FollowupForm, HallScreen } from "./church-forms";
 import { momentsSettings } from "@/lib/moments-server";
 import { safetyPeople } from "@/lib/safety-server";
 
@@ -73,6 +75,9 @@ export default async function SettingsPage() {
     ? { parentTag: (await supabase.from("church_desk_settings").select("parent_tag").eq("school_id", user.schoolId).maybeSingle()).data?.parent_tag === true } : null;
   const afterService = user.schoolKind === "church" && (await schoolHas(createAdminClient(), user.schoolId, "church_checkin"))
     ? { values: await churchAlertSettings(createAdminClient(), user.schoolId), reports: await schoolHas(createAdminClient(), user.schoolId, "church_reports") } : null;
+  const followup = afterService && (await schoolHas(createAdminClient(), user.schoolId, "first_timer_followup")) ? afterService.values : null;
+  const hall = afterService && (await schoolHas(createAdminClient(), user.schoolId, "hall_screen"))
+    ? { code: ((await supabase.from("church_hall_settings").select("code").eq("school_id", user.schoolId).maybeSingle()).data?.code as string | undefined) ?? null } : null;
   const withPin = new Set(((pins ?? []) as { staff_id: string }[]).map((p) => p.staff_id));
   const staffWithoutPin = (staffList ?? []).filter((s) => !withPin.has(s.id)).length;
   const plan = ((mySub ?? []) as { plan_name: string; renews_on: string; status: string }[])[0] ?? null;
@@ -122,6 +127,18 @@ export default async function SettingsPage() {
           <h2 id="after-service" className="text-lg font-semibold text-ink">After a service</h2>
           <p className="mb-4 mt-1 text-sm text-muted-foreground">{afterService.reports ? "Who hears about a child still waiting, and who gets the day's numbers. The summary has counts only, never children's names." : "Who hears about a child still waiting."}</p>
           <ChurchAlertsForm values={afterService.values} reports={afterService.reports} />
+        </section>}
+
+        {followup && <section id="follow-up" className="surface scroll-mt-6 rounded-xl p-6 shadow-sm" aria-labelledby="follow-up-h">
+          <h2 id="follow-up-h" className="text-lg font-semibold text-ink">First-timer follow-up</h2>
+          <p className="mb-4 mt-1 text-sm text-muted-foreground">Sent once on WhatsApp, from 9 am on the Monday after a family&apos;s first visit. Their replies show on Families, First-timers.</p>
+          <FollowupForm church={school.name} enabled={followup.followupEnabled} message={followup.followupMessage} />
+        </section>}
+
+        {hall && <section className="surface rounded-xl p-6 shadow-sm" aria-labelledby="hall-h">
+          <h2 id="hall-h" className="text-lg font-semibold text-ink">Hall screen</h2>
+          <p className="mb-4 mt-1 text-sm text-muted-foreground">Open this link in the browser of the computer that runs your projector. When a room leader calls a parent, their pickup code shows there for 5 minutes. It never shows a name.</p>
+          <HallScreen link={hall.code ? `${SITE_URL}/hall/${hall.code}` : null} />
         </section>}
 
         {!org && <section className="surface rounded-xl p-6 shadow-sm xl:col-span-2" aria-labelledby="handover">

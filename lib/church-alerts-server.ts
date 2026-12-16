@@ -1,15 +1,19 @@
 /** After a church's services (server only): children not collected, and the pastor's summary. Run every 2 minutes by the send cron. */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { whatsappTemplateFor } from "@/lib/termii";
 import { summaryText, summaryVars, type ChurchNumbers } from "@/lib/church-alerts";
 
 type Db = SupabaseClient;
 
-export type ChurchAlertSettings = { headPhone: string | null; tellParents: boolean; pastorPhone: string | null; summaryEnabled: boolean };
+export type ChurchAlertSettings = { headPhone: string | null; tellParents: boolean; pastorPhone: string | null; summaryEnabled: boolean; followupEnabled: boolean; followupMessage: string | null };
 
 export async function churchAlertSettings(db: Db, schoolId: string): Promise<ChurchAlertSettings> {
-  const { data, error } = await db.from("church_alert_settings").select("head_phone, tell_parents, pastor_phone, summary_enabled").eq("school_id", schoolId).maybeSingle();
+  const { data, error } = await db.from("church_alert_settings").select("head_phone, tell_parents, pastor_phone, summary_enabled, followup_enabled, followup_message").eq("school_id", schoolId).maybeSingle();
   if (error) throw new Error(`church alert settings (${error.code})`);
-  return { headPhone: (data?.head_phone as string) ?? null, tellParents: data?.tell_parents === true, pastorPhone: (data?.pastor_phone as string) ?? null, summaryEnabled: data?.summary_enabled !== false };
+  return {
+    headPhone: (data?.head_phone as string) ?? null, tellParents: data?.tell_parents === true, pastorPhone: (data?.pastor_phone as string) ?? null, summaryEnabled: data?.summary_enabled !== false,
+    followupEnabled: data?.followup_enabled === true, followupMessage: (data?.followup_message as string) ?? null,
+  };
 }
 
 /** Queues one day's summary to the pastor. False when there is no pastor's phone. */
@@ -53,4 +57,13 @@ export async function churchAfterServices(db: Db, now = new Date(), onlySchool: 
     }
   }
   return { waiting: (waiting as number | null) ?? 0, summaries };
+}
+
+/** First-timers: the church's message, the Monday after their visit, once. Run by the same cron. Returns how many were queued. */
+export async function churchFollowups(db: Db, now = new Date(), onlySchool: string | null = null): Promise<number> {
+  const { data, error } = await db.rpc("church_followups_due", { p_now: now.toISOString(), p_school: onlySchool });
+  if (error) throw new Error(`church follow-ups (${error.code})`);
+  const sent = (data as number | null) ?? 0;
+  if (sent && !whatsappTemplateFor("church_welcome")) console.warn("WHATSAPP_TEMPLATE_CHURCH_WELCOME is not set: follow-ups to first-timers go by SMS, or not at all.");
+  return sent;
 }

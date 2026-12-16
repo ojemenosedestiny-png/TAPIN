@@ -125,12 +125,26 @@ async function churchKidsFor(db: Db, phone: string): Promise<{ parentFull: strin
   return { parentFull: (guardians?.[0]?.name as string | undefined) ?? null, kids: [...kids.values()].sort((a, b) => a.first.localeCompare(b.first)) };
 }
 
+/** A parent answering the message a church sends its first-timers: kept for the welcome team, or STOP. Null when there's nothing they could be answering. */
+async function followupReply(db: Db, phone: string, text: string, now: Date): Promise<string | null> {
+  const stop = wrapupPreference(text) === "off";
+  const { data: church, error } = await db.rpc("church_followup_reply", { p_phone: phone, p_text: text.replace(/\s+/g, " ").trim().slice(0, 500), p_stop: stop, p_now: now.toISOString() });
+  if (error) console.error("church follow-up reply", error.code);
+  if (!church) return null;
+  return stop
+    ? `Done. ${church} won't send you these messages again. You'll still get your pickup code when your children are checked in.`
+    : `Thank you. I've passed your message to the welcome team at ${church}.`;
+}
+
 /** Someone known only to a church: the one thing they can ask for is a one-day code. */
 async function churchAnswer(db: Db, phone: string, text: string, parentFull: string | null, kids: Child[], now: Date): Promise<HandleResult> {
   const done = (reply: string, command: HandleResult["command"]): HandleResult => ({ reply: reply.slice(0, 1500), command, schoolId: kids[0]!.schoolId, guardianId: kids[0]!.guardianId });
   if (!(await checkRateLimitShared(`wa-parent:${phone}`, { max: 20, windowMs: 60 * 60_000 })).ok) return { ...done("", "limited"), reply: null };
   const asking = (await getPending(db, phone, now))?.intent === "code";
   const command = parseCommand(text);
+  // An answer to the Monday follow-up goes to the welcome team. Asking for a code still gets a code.
+  const followed = asking || command === "code" ? null : await followupReply(db, phone, text, now);
+  if (followed) return done(followed, "church_reply");
   // "2" answers "Which child?"; "6" asks for a code (and answers it only when there are six children to choose from).
   const chosen = asking ? pickChildren(text, kids, true) : command === "code" ? pickChildren(text, kids) : null;
   if (chosen) {
@@ -480,7 +494,7 @@ async function withdrawConfirmed(db: Db, phone: string, parentFull: string | nul
   return withdrawRequestedText({ first: kid.first, netKobo: Number(r.net_kobo), bank: String(r.bank_name), last4: String(r.account_last4) });
 }
 
-export type HandleResult = { reply: string | null; command: Command | "chase" | "wrapup" | "staff_pin" | "staff_menu" | "teacher_note" | "voice" | "unknown" | "unregistered" | "limited"; schoolId: string | null; guardianId: string | null };
+export type HandleResult = { reply: string | null; command: Command | "chase" | "wrapup" | "staff_pin" | "staff_menu" | "teacher_note" | "church_reply" | "voice" | "unknown" | "unregistered" | "limited"; schoolId: string | null; guardianId: string | null };
 
 /** Works out the reply to one message, and records what the parent asked for (codes, absences, early pickups). */
 /** A voice note (from Meta), and the AI services for teacher notes (swapped in tests). */
@@ -541,7 +555,7 @@ ${NOTE_HELP}` : staffMenuText(staff[0]!.first), command: "staff_menu", schoolId,
   // A code can be for a child at church too; the question then says which is which.
   const codeKids = [...mine, ...church.kids];
   const codeQuestion = () => whichChildQuestion(church.kids.length ? codeKids.map((k) => ({ first: `${k.first} (${k.school})` })) : mine, WHAT.code);
-  const done = (reply: string, command: Command | "chase" | "wrapup" | "voice" | "unknown") => ({ reply: reply.slice(0, 1500), command, schoolId, guardianId });
+  const done = (reply: string, command: Command | "chase" | "wrapup" | "church_reply" | "voice" | "unknown") => ({ reply: reply.slice(0, 1500), command, schoolId, guardianId });
   // Children whose school has the cashless wallet switched on.
   const walletOn = await Promise.all([...new Set(mine.map((k) => k.schoolId))].map(async (id) => [id, await schoolHas(db, id, "wallet")] as const));
   const walletKids = mine.filter((k) => walletOn.find(([id]) => id === k.schoolId)?.[1]);
@@ -556,9 +570,12 @@ ${NOTE_HELP}` : staffMenuText(staff[0]!.first), command: "staff_menu", schoolId,
   // Wrap-up choices: WEEKLY, DAILY, STOP (only where a school sends the wrap-up).
   if (extra.audio) return done(PARENT_VOICE, "voice"); // the assistant reads text only
   const pref = wrapupPreference(text);
+  // STOP may be meant for a church's follow-up too.
+  const followed = church.kids.length && pref === "off" ? await followupReply(db, phone, text, now) : null;
   if (pref) {
     const wrapOn = await Promise.all([...new Set(mine.map((k) => k.schoolId))].map((id) => schoolHas(db, id, "wrapup")));
-    if (wrapOn.some(Boolean)) return done(await setWrapup(db, guardianIds, pref), "wrapup");
+    if (wrapOn.some(Boolean)) return done([await setWrapup(db, guardianIds, pref), followed].filter(Boolean).join("\n\n"), "wrapup");
+    if (followed) return done(followed, "church_reply");
   }
   // Lesson updates: UPDATES OFF / FIRST / ALL / EXCEPTIONS (only where a school sends class updates).
   const cuMode = classUpdatePreference(text);
@@ -732,6 +749,9 @@ ${NOTE_HELP}` : staffMenuText(staff[0]!.first), command: "staff_menu", schoolId,
       return done(`What time will you collect ${joinNames(chosen.map((k) => k.first))}? For example: 12:30 or 1pm.`, "early");
     }
     default:
+      // Nothing the school's assistant knows: perhaps their answer to a church's follow-up.
+      const toChurch = church.kids.length ? await followupReply(db, phone, text, now) : null;
+      if (toChurch) return done(toChurch, "church_reply");
       return done(DIDNT_UNDERSTAND, "unknown");
   }
 }

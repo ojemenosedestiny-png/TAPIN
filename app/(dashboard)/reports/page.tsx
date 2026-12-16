@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { selectClass } from "@/components/forms/field";
 import { EmptyState } from "@/components/dashboard/page-header";
 import { KpiStrip } from "@/components/dashboard/today-blocks";
+import { ChurchReports } from "./church-reports";
 import { PrintButton } from "./print-button";
 import { StaffReport } from "./staff-report";
 
@@ -22,6 +23,7 @@ type Search = { from?: string; to?: string; class?: string; status?: string; who
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
   const user = await requireSchoolArea("reports");
+  if (user.schoolKind === "church") return <ChurchReports user={user} />;
   const supabase = await createClient();
   const { data: school } = await supabase.from("schools").select("name, timezone").eq("id", user.schoolId).single();
   if (!school) throw new Error("School not found.");
