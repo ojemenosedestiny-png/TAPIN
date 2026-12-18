@@ -15,8 +15,8 @@ const enabled = process.env.RUN_RLS_TESTS === "1" && !!url && !!service;
 let db: SupabaseClient;
 let answer: typeof import("@/lib/whatsapp-assistant-server").answer;
 const ids: Record<string, string> = {};
-// A number no real parent has: +234 80 9 then 8 random digits.
-const PHONE = `+234809${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
+// A number no real parent has: 0700 00, an unused range, then random digits.
+const PHONE = `+234700009${String(Math.floor(Math.random() * 1e4)).padStart(4, "0")}`;
 const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
 
 describe.skipIf(!enabled)("WhatsApp assistant", () => {
@@ -63,7 +63,7 @@ describe.skipIf(!enabled)("WhatsApp assistant", () => {
   });
 
   it("an unknown number learns it isn't registered, once a day", async () => {
-    const stranger = `+234809${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
+    const stranger = `+234700009${String(Math.floor(Math.random() * 1e4)).padStart(4, "0")}`;
     const first = await answer(db, stranger, "1");
     expect(first.command).toBe("unregistered");
     expect(first.reply).toContain("isn't registered");
@@ -79,7 +79,7 @@ describe.skipIf(!enabled)("WhatsApp assistant", () => {
 
 describe.skipIf(!enabled)("WhatsApp assistant: requests that change something", () => {
   const ids2: Record<string, string> = {};
-  const MUM = `+234809${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
+  const MUM = `+234700009${String(Math.floor(Math.random() * 1e4)).padStart(4, "0")}`;
   const today2 = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
   let answer2: typeof import("@/lib/whatsapp-assistant-server").answer;
   let handleInbound: typeof import("@/lib/whatsapp-assistant-server").handleInbound;
@@ -182,7 +182,7 @@ describe.skipIf(!enabled)("WhatsApp assistant: requests that change something", 
 });
 
 describe.skipIf(!enabled)("WhatsApp assistant: staff PINs", () => {
-  const STAFF = `+234809${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
+  const STAFF = `+234700009${String(Math.floor(Math.random() * 1e4)).padStart(4, "0")}`;
   const sids: Record<string, string> = {};
   let answer3: typeof import("@/lib/whatsapp-assistant-server").answer;
   let checkPin: typeof import("@/lib/emergency").checkPin;

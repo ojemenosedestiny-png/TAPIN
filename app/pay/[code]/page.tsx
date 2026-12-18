@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { headers } from "next/headers";
+import { connection } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { billByCode, settleFeePayment, type FeePaymentStatus } from "@/lib/fees-server";
 import { BILL_CODE, FEE_MIN_PAYMENT_KOBO, FEE_PAY_REF, dueDateText } from "@/lib/fees";
@@ -28,6 +29,7 @@ function Card({ children }: { children: React.ReactNode }) {
 }
 
 async function Bill({ params, searchParams }: { params: Params; searchParams: Search }) {
+  await connection();
   const [{ code }, { ref }] = await Promise.all([params, searchParams]);
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   const allowed = (await checkRateLimitShared(`pay-page:${ip}`, { max: 30, windowMs: 10 * 60_000 })).ok;

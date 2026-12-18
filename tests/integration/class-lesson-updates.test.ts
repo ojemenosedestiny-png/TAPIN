@@ -11,7 +11,7 @@ const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const enabled = process.env.RUN_RLS_TESTS === "1" && !!url && !!anonKey && !!service;
 
-const phone = () => `+234807${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
+const phone = () => `+234700007${String(Math.floor(Math.random() * 1e4)).padStart(4, "0")}`;
 const DAY = "2027-01-18"; // a Monday
 const at = (hm: string) => new Date(`${DAY}T${hm}:00+01:00`);
 const iso = (hm: string) => at(hm).toISOString();

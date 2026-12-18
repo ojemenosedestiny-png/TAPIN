@@ -71,7 +71,9 @@ export function ArrivalsChart({ buckets, resumption, total }: { buckets: Arrival
                   className={cn("motion-grow-y w-full rounded-t-[3px]", b.late ? "bg-warn" : "bg-brand", b.count === 0 && "opacity-0")}
                   style={{ height: `${(b.count / top) * 100}%`, "--d": `${120 + i * 28}ms` } as React.CSSProperties}
                 />
-                <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 -translate-x-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs text-white opacity-0 shadow transition-opacity group-hover:opacity-100">
+                {/* Labels near either end open inwards, so they never widen the page on a phone. */}
+                <span className={cn("pointer-events-none absolute bottom-full z-20 mb-1 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs text-white opacity-0 shadow transition-opacity group-hover:opacity-100",
+                  i < buckets.length / 4 ? "left-0" : i >= (buckets.length * 3) / 4 ? "right-0" : "left-1/2 -translate-x-1/2")}>
                   {b.start}–{b.end} · {b.count}
                 </span>
               </li>

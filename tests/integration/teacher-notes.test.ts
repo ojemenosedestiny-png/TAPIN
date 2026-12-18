@@ -14,9 +14,9 @@ const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const enabled = process.env.RUN_RLS_TESTS === "1" && !!url && !!anonKey && !!service;
 
-const rnd = () => String(Math.floor(Math.random() * 1e7)).padStart(7, "0");
-const TEACHER = `+234805${rnd()}`;
-const PARENT = `+234807${rnd()}`;
+const rnd = () => String(Math.floor(Math.random() * 1e4)).padStart(4, "0");
+const TEACHER = `+234700005${rnd()}`;
+const PARENT = `+234700007${rnd()}`;
 const ids: Record<string, string> = {};
 let db: SupabaseClient;
 let assistant: typeof import("@/lib/whatsapp-assistant-server");

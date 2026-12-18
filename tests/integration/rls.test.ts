@@ -58,7 +58,7 @@ async function seedSchool(key: "A" | "B") {
   const s2 = await insert("students", { school_id: school.id, class_id: otherClass.id, admission_no: `${key}-002`, first_name: "Other", last_name: key });
   ids[`ownStudent${key}`] = s1.id;
   ids[`otherStudent${key}`] = s2.id;
-  const g = await insert("guardians", { school_id: school.id, name: "Parent", phone: "+2348000000000" });
+  const g = await insert("guardians", { school_id: school.id, name: "Parent", phone: "+2347000000010" });
   await insert("student_guardians", { school_id: school.id, student_id: s1.id, guardian_id: g.id });
   await insert("staff", { school_id: school.id, name: "Gate staff" });
   const uidSuffix = key === "A" ? "0A" : "0B";
@@ -67,7 +67,7 @@ async function seedSchool(key: "A" | "B") {
   const today = new Date().toISOString().slice(0, 10);
   await insert("attendance", { school_id: school.id, holder_type: "student", holder_id: s1.id, date: today, sign_in_at: new Date().toISOString() });
   await insert("attendance", { school_id: school.id, holder_type: "student", holder_id: s2.id, date: today, sign_in_at: new Date().toISOString() });
-  await insert("sms_logs", { school_id: school.id, phone: "+2348000000000", message: "hi", type: "arrival", dedupe_key: `${tag}-${key}` });
+  await insert("sms_logs", { school_id: school.id, phone: "+2347000000010", message: "hi", type: "arrival", dedupe_key: `${tag}-${key}` });
   await insert("school_calendar", { school_id: school.id, date: "2030-12-25", note: "Christmas" });
   await insert("audit_logs", { school_id: school.id, action: "test", entity: "schools" });
 }
@@ -209,14 +209,14 @@ describe.skipIf(!enabled)("Row Level Security", () => {
 
   it("demo requests: only the super admin reads them, and nobody can write them directly", async () => {
     const { data: row } = await admin.from("demo_requests")
-      .insert({ name: "RLS Test", school: `RLS Test School ${Date.now()}`, phone: "+2348030000000", pupils: 10 }).select("id").single();
+      .insert({ name: "RLS Test", school: `RLS Test School ${Date.now()}`, phone: "+2347000000000", pupils: 10 }).select("id").single();
     try {
       const { data: seen } = await asSuper.from("demo_requests").select("id").eq("id", row!.id);
       expect(seen).toHaveLength(1);
       for (const c of [asAdminA, asTeacherA, anonClient]) {
         const { data } = await c.from("demo_requests").select("id").eq("id", row!.id);
         expect(data ?? []).toEqual([]);
-        const { error } = await c.from("demo_requests").insert({ name: "Sneaky", school: "Sneaky School", phone: "+2348030000001" });
+        const { error } = await c.from("demo_requests").insert({ name: "Sneaky", school: "Sneaky School", phone: "+2347000000001" });
         expect(error).not.toBeNull();
       }
       const { data: changed } = await asAdminA.from("demo_requests").update({ handled_at: new Date().toISOString() }).eq("id", row!.id).select();
@@ -230,11 +230,11 @@ describe.skipIf(!enabled)("Row Level Security", () => {
     const ref = `TAPIN-SCH-${Date.now().toString(16).toUpperCase().padStart(12, "0").slice(-12)}`;
     const { data: order } = await admin.from("orders").insert({
       reference: ref, plan: "standard", billing: "term", students: 100, school_name: "RLS Order School", contact_name: "Test",
-      phone: "+2348030000000", email: "rls@example.com", state: "Lagos", method: "card", amount: 1000,
+      phone: "+2347000000000", email: "rls@example.com", state: "Lagos", method: "card", amount: 1000,
     }).select("id").single();
     const { data: student } = await admin.from("students").select("id").eq("school_id", ids.schoolA).limit(1).single();
     const { data: pay } = await admin.from("parent_payments").insert({
-      reference: ref.replace("SCH", "PAR"), school_id: ids.schoolA, student_id: student!.id, phone: "+2348030000000", amount: 500, method: "card",
+      reference: ref.replace("SCH", "PAR"), school_id: ids.schoolA, student_id: student!.id, phone: "+2347000000000", amount: 500, method: "card",
     }).select("id").single();
     try {
       expect((await asSuper.from("orders").select("id").eq("id", order!.id)).data).toHaveLength(1);
@@ -244,7 +244,7 @@ describe.skipIf(!enabled)("Row Level Security", () => {
       for (const c of [asTeacherA, anonClient]) expect((await c.from("parent_payments").select("id").eq("id", pay!.id)).data ?? []).toEqual([]);
       // Nobody marks a payment paid from the browser.
       expect((await asAdminA.from("parent_payments").update({ status: "paid" }).eq("id", pay!.id).select()).data ?? []).toEqual([]);
-      const { error } = await anonClient.from("orders").insert({ reference: "X", plan: "starter", billing: "term", students: 1, school_name: "Sneaky", contact_name: "S", phone: "+2348030000001", email: "s@example.com", state: "Lagos", method: "card" });
+      const { error } = await anonClient.from("orders").insert({ reference: "X", plan: "starter", billing: "term", students: 1, school_name: "Sneaky", contact_name: "S", phone: "+2347000000001", email: "s@example.com", state: "Lagos", method: "card" });
       expect(error).not.toBeNull();
     } finally {
       await admin.from("parent_payments").delete().eq("id", pay!.id);

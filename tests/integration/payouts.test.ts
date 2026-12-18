@@ -13,8 +13,8 @@ const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const enabled = process.env.RUN_RLS_TESTS === "1" && !!url && !!anonKey && !!service;
 
-const PHONE = `+234807${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
-const VENDOR_PHONE = `+234806${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
+const PHONE = `+234700007${String(Math.floor(Math.random() * 1e4)).padStart(4, "0")}`;
+const VENDOR_PHONE = `+234700006${String(Math.floor(Math.random() * 1e4)).padStart(4, "0")}`;
 const ADA_UID = `04${Math.random().toString(16).slice(2, 14).toUpperCase().padEnd(12, "0")}`;
 const ids: Record<string, string> = {};
 let db: SupabaseClient;

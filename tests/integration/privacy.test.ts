@@ -45,8 +45,8 @@ describe.skipIf(!enabled)("privacy, two-factor and backups", () => {
     ids.oldLeaver = await student("OLD");
     ids.newLeaver = await student("NEW");
     ids.active = await student("ACT");
-    ids.gOnly = await ins("guardians", { school_id: ids.school, name: "Only parent", phone: `+23480${Date.now().toString().slice(-8)}` });
-    ids.gShared = await ins("guardians", { school_id: ids.school, name: "Shared parent", phone: `+23481${Date.now().toString().slice(-8)}` });
+    ids.gOnly = await ins("guardians", { school_id: ids.school, name: "Only parent", phone: `+234700000${Date.now().toString().slice(-4)}` });
+    ids.gShared = await ins("guardians", { school_id: ids.school, name: "Shared parent", phone: `+234700001${Date.now().toString().slice(-4)}` });
     await db.from("student_guardians").insert([
       { school_id: ids.school, student_id: ids.oldLeaver, guardian_id: ids.gOnly },
       { school_id: ids.school, student_id: ids.oldLeaver, guardian_id: ids.gShared },
@@ -54,7 +54,7 @@ describe.skipIf(!enabled)("privacy, two-factor and backups", () => {
     ]);
     await db.from("attendance").insert({ school_id: ids.school, holder_type: "student", holder_id: ids.oldLeaver, date: "2026-06-01", sign_in_at: "2026-06-01T06:40:00Z" });
     await db.from("cards").insert({ school_id: ids.school, uid: `0F${Date.now().toString(16).toUpperCase().slice(-8)}`, holder_type: "student", holder_id: ids.oldLeaver });
-    await db.from("sms_logs").insert({ school_id: ids.school, student_id: ids.oldLeaver, guardian_id: ids.gOnly, phone: "+2348000000009", message: "x", type: "arrival", dedupe_key: `${tag}-sms` });
+    await db.from("sms_logs").insert({ school_id: ids.school, student_id: ids.oldLeaver, guardian_id: ids.gOnly, phone: "+2347000000011", message: "x", type: "arrival", dedupe_key: `${tag}-sms` });
     await db.from("excusals").insert({ school_id: ids.school, student_id: ids.oldLeaver, date: "2026-06-02", reason: "Sick" });
   }, 60_000);
 

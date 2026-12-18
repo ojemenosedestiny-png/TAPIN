@@ -24,7 +24,7 @@ const token = generateDeviceToken();
 const stamp = Date.now().toString(16).toUpperCase().slice(-8);
 const uid = (p: string) => `${p}${stamp}`;
 const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
-const phone = () => `+234809${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
+const phone = () => `+234700009${String(Math.floor(Math.random() * 1e4)).padStart(4, "0")}`;
 
 async function tap(u: string) {
   const res = await TAP(new NextRequest("http://localhost/api/tap", {

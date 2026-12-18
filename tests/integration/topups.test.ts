@@ -13,7 +13,7 @@ const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const enabled = process.env.RUN_RLS_TESTS === "1" && !!url && !!anonKey && !!service;
 
-const PHONE = `+234809${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
+const PHONE = `+234700009${String(Math.floor(Math.random() * 1e4)).padStart(4, "0")}`;
 const ids: Record<string, string> = {};
 let db: SupabaseClient;
 let mod: typeof import("@/lib/topups-server");

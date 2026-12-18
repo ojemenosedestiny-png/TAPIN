@@ -17,7 +17,7 @@ const ids: Record<string, string> = {};
 const logins: string[] = [];
 const tag = `par-${Date.now()}`;
 const pw = `Pa-${randomUUID()}A1`;
-const parentPhone = `+23490${Date.now().toString().slice(-8)}`;
+const parentPhone = `+234700003${Date.now().toString().slice(-4)}`;
 const savedEnv = { key: process.env.TERMII_API_KEY, sender: process.env.TERMII_SENDER_ID };
 
 describe.skipIf(!enabled)("parent portal and WhatsApp", () => {
@@ -38,7 +38,7 @@ describe.skipIf(!enabled)("parent portal and WhatsApp", () => {
     ids.mine = await ins("students", { school_id: ids.school, class_id: ids.class, admission_no: "P1", first_name: "Ada", last_name: "Mine", created_at: "2026-10-01T00:00:00Z" });
     ids.other = await ins("students", { school_id: ids.school, class_id: ids.class, admission_no: "P2", first_name: "Bayo", last_name: "Other" });
     ids.guardian = await ins("guardians", { school_id: ids.school, name: "Parent", phone: parentPhone });
-    ids.otherGuardian = await ins("guardians", { school_id: ids.school, name: "Someone else", phone: `+23491${Date.now().toString().slice(-8)}` });
+    ids.otherGuardian = await ins("guardians", { school_id: ids.school, name: "Someone else", phone: `+234700002${Date.now().toString().slice(-4)}` });
     await db.from("student_guardians").insert([
       { school_id: ids.school, student_id: ids.mine, guardian_id: ids.guardian },
       { school_id: ids.school, student_id: ids.other, guardian_id: ids.otherGuardian },
@@ -142,7 +142,7 @@ describe.skipIf(!enabled)("parent portal and WhatsApp", () => {
       const smsNever = async (_c: unknown, _to: string, message: string): Promise<SendResult> => { sms.push(message); return { ok: true, messageId: "s" }; };
       const waOk = async (_c: unknown, _to: string, _t: unknown, data: Record<string, string>): Promise<SendResult> => { wa.push(data); return { ok: true, messageId: "w" }; };
       await db.from("sms_logs").insert({
-        school_id: ids.school, student_id: ids.mine, guardian_id: ids.otherGuardian, phone: "+2348039999999", type: "arrival",
+        school_id: ids.school, student_id: ids.mine, guardian_id: ids.otherGuardian, phone: "+2347000000013", type: "arrival",
         message: "Ada Mine arrived at school at 7:41 AM.", dedupe_key: `${tag}-wa-only`,
         vars: { "1": "Ada Mine", "2": "Parent Test", "3": "7:41 AM" },
       });

@@ -5,6 +5,7 @@ import { settleTopup, type TopupStatus } from "@/lib/topups-server";
 import { TOPUP_REF } from "@/lib/topups";
 import { checkRateLimitShared } from "@/lib/rate-limit-shared";
 import { headers } from "next/headers";
+import { connection } from "next/server";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export const metadata: Metadata = { title: "Wallet top-up", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -24,6 +25,7 @@ const COPY: Record<TopupStatus, { title: string; body: string }> = {
 };
 
 async function Status({ params }: { params: Params }) {
+  await connection();
   const { reference } = await params;
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   const allowed = (await checkRateLimitShared(`topup-page:${ip}`, { max: 30, windowMs: 10 * 60_000 })).ok;

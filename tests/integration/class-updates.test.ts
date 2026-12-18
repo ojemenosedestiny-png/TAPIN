@@ -15,8 +15,8 @@ const enabled = process.env.RUN_RLS_TESTS === "1" && !!url && !!anonKey && !!ser
 
 const hex = () => `04${Math.random().toString(16).slice(2, 14).toUpperCase().padEnd(12, "0")}`;
 const UID = { ada: hex(), tobi: hex() };
-const PHONE = `+234807${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
-const DIRECTOR = `+234806${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
+const PHONE = `+234700007${String(Math.floor(Math.random() * 1e4)).padStart(4, "0")}`;
+const DIRECTOR = `+234700006${String(Math.floor(Math.random() * 1e4)).padStart(4, "0")}`;
 const tag = `cu-${Date.now()}`;
 const pw = `Cu-${randomUUID()}A1`;
 const ids: Record<string, string> = {};

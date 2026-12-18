@@ -44,7 +44,7 @@ test.describe("public website", () => {
     await form.getByLabel("School name").fill(school);
     await form.getByLabel("Number of students").fill("120");
     await form.getByLabel("Your name").fill("Mr Test Okon");
-    await form.getByLabel("Phone number").fill("08030000000");
+    await form.getByLabel("Phone number").fill("07000000000");
     await form.getByLabel("Email").fill("order-test@example.com");
     await page.getByRole("button", { name: /Request a quote|Get an invoice|Pay securely/ }).click();
     await expect(page.getByRole("heading", { name: "Order received" })).toBeVisible();

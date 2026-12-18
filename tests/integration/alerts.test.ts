@@ -55,9 +55,9 @@ describe.skipIf(!enabled)("alerts pipeline", () => {
     ids.excused = await student("Amaka", 3);
     ids.noGuardian = await student("Tunde", 4);
     const guardian = (phone: string) => ins("guardians", { school_id: ids.school, name: "Parent", phone });
-    ids.g1 = await guardian(`+23480${Date.now().toString().slice(-8)}`);
-    ids.g2 = await guardian(`+23481${Date.now().toString().slice(-8)}`);
-    ids.g3 = await guardian(`+23470${Date.now().toString().slice(-8)}`);
+    ids.g1 = await guardian(`+234700000${Date.now().toString().slice(-4)}`);
+    ids.g2 = await guardian(`+234700001${Date.now().toString().slice(-4)}`);
+    ids.g3 = await guardian(`+234700004${Date.now().toString().slice(-4)}`);
     await db.from("student_guardians").insert([
       { school_id: ids.school, student_id: ids.present, guardian_id: ids.g1 },
       { school_id: ids.school, student_id: ids.present, guardian_id: ids.g2 },
@@ -113,7 +113,7 @@ describe.skipIf(!enabled)("alerts pipeline", () => {
   });
 
   it("failed messages retry 3 times, 2 minutes apart, then show as failed", async () => {
-    await db.from("sms_logs").insert({ school_id: ids.school, phone: "+2348030000001", message: "retry me", type: "departure", dedupe_key: `retry-${ids.school}` });
+    await db.from("sms_logs").insert({ school_id: ids.school, phone: "+2347000000001", message: "retry me", type: "departure", dedupe_key: `retry-${ids.school}` });
     const noon = () => new Date(new Date().toISOString().slice(0, 10) + "T12:00:00+01:00");
     for (let attempt = 1; attempt <= 4; attempt++) {
       await alerts.processOutbox(db, { send: down, schoolId: ids.school, now: noon });
@@ -132,7 +132,7 @@ describe.skipIf(!enabled)("alerts pipeline", () => {
   });
 
   it("a definite rejection (e.g. unapproved sender) fails without retrying", async () => {
-    await db.from("sms_logs").insert({ school_id: ids.school, phone: "+2348030000002", message: "reject me", type: "departure", dedupe_key: `reject-${ids.school}` });
+    await db.from("sms_logs").insert({ school_id: ids.school, phone: "+2347000000002", message: "reject me", type: "departure", dedupe_key: `reject-${ids.school}` });
     await alerts.processOutbox(db, { send: rejected, schoolId: ids.school });
     const [m] = (await rows("departure")).filter((x) => x.message === "reject me");
     expect(m).toMatchObject({ status: "failed", attempts: 1, last_error: "Termii 400: Sender ID not approved" });
@@ -144,7 +144,7 @@ describe.skipIf(!enabled)("alerts pipeline", () => {
     const now = new Date();
     const end = new Date(now.getTime() + 3600_000);
     await db.from("alert_settings").update({ quiet_start: hm(new Date(now.getTime() - 3600_000)), quiet_end: hm(end) }).eq("school_id", ids.school);
-    await db.from("sms_logs").insert({ school_id: ids.school, phone: "+2348030000003", message: "quiet", type: "departure", dedupe_key: `quiet-${ids.school}` });
+    await db.from("sms_logs").insert({ school_id: ids.school, phone: "+2347000000003", message: "quiet", type: "departure", dedupe_key: `quiet-${ids.school}` });
     const r = await alerts.processOutbox(db, { send: ok, schoolId: ids.school });
     expect(r.held).toBe(1);
     const [m] = (await rows("departure")).filter((x) => x.message === "quiet");
@@ -158,7 +158,7 @@ describe.skipIf(!enabled)("alerts pipeline", () => {
 
   it("stops sending when the monthly allowance is used up", async () => {
     await db.from("alert_settings").update({ monthly_allowance: 2 }).eq("school_id", ids.school); // 2 already sent
-    await db.from("sms_logs").insert({ school_id: ids.school, phone: "+2348030000004", message: "over allowance", type: "departure", dedupe_key: `allow-${ids.school}` });
+    await db.from("sms_logs").insert({ school_id: ids.school, phone: "+2347000000004", message: "over allowance", type: "departure", dedupe_key: `allow-${ids.school}` });
     const before = sent.length;
     const r = await alerts.processOutbox(db, { send: ok, schoolId: ids.school });
     expect(r.skipped).toBe(1);
@@ -170,7 +170,7 @@ describe.skipIf(!enabled)("alerts pipeline", () => {
 
   it("drops messages too old to be useful", async () => {
     await db.from("sms_logs").insert({
-      school_id: ids.school, phone: "+2348030000005", message: "stale", type: "arrival", dedupe_key: `stale-${ids.school}`,
+      school_id: ids.school, phone: "+2347000000005", message: "stale", type: "arrival", dedupe_key: `stale-${ids.school}`,
       created_at: new Date(Date.now() - 7 * 3600_000).toISOString(),
     });
     await alerts.processOutbox(db, { send: ok, schoolId: ids.school });

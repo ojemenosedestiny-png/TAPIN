@@ -302,6 +302,10 @@
 }
 
 @layer base {
+  /* Hidden table headings stay inside the scroll area, so a wide table never widens the page. */
+  .overflow-x-auto {
+    position: relative;
+  }
   * {
     @apply border-border outline-ring/50;
   }

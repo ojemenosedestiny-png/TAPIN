@@ -49,7 +49,7 @@ describe.skipIf(!enabled)("step 1 data model", () => {
     ids.B = await ins("schools", { name: `${tag} B` });
     ids.ada = await ins("students", { school_id: ids.A, admission_no: "S1-1", first_name: "Ada", last_name: "Obi" });
     ids.bola = await ins("students", { school_id: ids.B, admission_no: "S1-2", first_name: "Bola", last_name: "Ade", transport: "bus" });
-    ids.mum = await ins("guardians", { school_id: ids.A, name: "Ngozi Obi", phone: "+2348090000001" });
+    ids.mum = await ins("guardians", { school_id: ids.A, name: "Ngozi Obi", phone: "+2347000000012" });
     ids.mumCard = await ins("pickup_people", { school_id: ids.A, name: "Ngozi Obi", guardian_id: ids.mum, card_uid: `0A${Date.now().toString(16).toUpperCase().slice(-10)}` });
     ids.kioskA = await ins("devices", { school_id: ids.A, name: "Gate", token_hash: `${tag}-a` });
     ids.adminA = await makeUser(`${tag}-admin@example.com`, "school_admin", ids.A);
@@ -113,13 +113,14 @@ describe.skipIf(!enabled)("step 1 data model", () => {
     }
   });
 
-  it("seeds setup items and plans at ₦0, switched off, so no price is ever hard-coded", async () => {
-    const { data: items } = await db.from("price_items").select("name, unit_price, active").order("sort");
-    for (const n of ["Kiosk setup", "Standard NFC card", "Premium NFC wristband", "Replacement card", "Replacement wristband"]) {
-      expect(items?.some((i) => i.name === n), n).toBe(true);
-    }
-    const { data: plans } = await db.from("subscription_plans").select("name").order("sort");
-    expect(plans?.map((p) => p.name)).toEqual(expect.arrayContaining(["Starter", "Standard", "Premium"]));
+  // Names and prices are the owner's to change on the Pricing page, so only check that they live in the database.
+  it("keeps setup items and plans in the database, each with its price history", async () => {
+    const { data: items } = await db.from("price_items").select("id, name, unit_price").order("sort");
+    expect(items!.length).toBeGreaterThanOrEqual(5);
+    const { data: plans } = await db.from("subscription_plans").select("id, name").order("sort");
+    expect(plans!.length).toBeGreaterThanOrEqual(3);
+    const { data: history } = await db.from("price_history").select("entity_id").in("entity_id", [...items!, ...plans!].map((x) => x.id));
+    expect(new Set(history!.map((h) => h.entity_id)).size).toBe(items!.length + plans!.length);
   });
 
   it("shows pricing to the super admin only", async () => {

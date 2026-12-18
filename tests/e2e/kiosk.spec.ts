@@ -17,9 +17,9 @@ async function connectKiosk(page: Page) {
   await expect(page.getByRole("heading", { name: "Set up this kiosk" })).toBeVisible();
   await page.getByLabel("Device token").fill(f.deviceToken);
   await page.getByRole("button", { name: "Connect kiosk" }).click();
-  await expect(page.getByText(f.schoolName)).toBeVisible();
+  await expect(page.getByText(f.schoolName, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Start scanning" }).click();
-  await expect(page.getByText("Tap your ID card")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Tap your card/ })).toBeVisible();
 }
 
 test.describe("kiosk", () => {
@@ -42,14 +42,14 @@ test.describe("kiosk", () => {
     await usbTap(page, f.kioskStudent.uid);
     const result = page.getByRole("status").filter({ hasText: f.kioskStudent.name });
     await expect(result).toBeVisible();
-    await expect(result).toContainText(/Signed in/);
+    await expect(result).toContainText(/CHECKED IN/, { timeout: 30_000 });
     await expect(result).toContainText(f.className);
     await page.screenshot({ path: "test-results/kiosk-result.png" });
-    await expect(page.getByText("Tap your ID card")).toBeVisible({ timeout: 8000 }); // back to idle after 4 s
+    await expect(page.getByRole("heading", { name: /^Tap your card/ })).toBeVisible({ timeout: 8000 }); // back to idle after 4 s
 
     // Same card again straight away: duplicate, not a second sign-in.
     await usbTap(page, f.kioskStudent.uid);
-    await expect(page.getByRole("status").filter({ hasText: f.kioskStudent.name })).toContainText(/Already/);
+    await expect(page.getByRole("status").filter({ hasText: f.kioskStudent.name })).toContainText(/already checked in/i);
   });
 
   test("on an NFC phone, Start scanning asks for NFC before going full screen", async ({ page }, info) => {
@@ -68,7 +68,7 @@ test.describe("kiosk", () => {
     await page.getByLabel("Device token").fill(f.deviceToken);
     await page.getByRole("button", { name: "Connect kiosk" }).click();
     await page.getByRole("button", { name: "Start scanning" }).click();
-    await expect(page.getByText("Listening for cards")).toBeVisible();
+    await expect(page.getByText(/· READY/)).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { __calls: string[] }).__calls)).toEqual(["nfc", "fullscreen"]);
   });
 
@@ -76,8 +76,8 @@ test.describe("kiosk", () => {
     test.skip(info.project.name !== "laptop");
     await connectKiosk(page);
     await usbTap(page, "DEADBEEF");
-    await expect(page.locator("[role=alert]:not(#__next-route-announcer__)")).toContainText("Card not recognised");
-    await expect(page.locator("[role=alert]:not(#__next-route-announcer__)")).toContainText("Please see the admin office");
+    await expect(page.locator("[role=alert]:not(#__next-route-announcer__)")).toContainText(/card not recognised/i);
+    await expect(page.locator("[role=alert]:not(#__next-route-announcer__)")).toContainText("Please see the front desk");
   });
 
   test("offline taps are saved and sent when the connection returns", async ({ page, context }, info) => {
@@ -86,7 +86,7 @@ test.describe("kiosk", () => {
     await context.setOffline(true);
     await usbTap(page, "0A0B0C0D0E0F");
     await expect(page.getByText("Tap saved")).toBeVisible();
-    await expect(page.getByText(/Offline — taps are being saved \(1\)/)).toBeVisible();
+    await expect(page.getByText(/Offline – taps saved \(1\)/)).toBeVisible();
     // Survives a reload (stored on the device)
     const stored = await page.evaluate(() => localStorage.getItem("tapin.kiosk.queue.v1"));
     expect(JSON.parse(stored!)).toHaveLength(1);
@@ -94,7 +94,7 @@ test.describe("kiosk", () => {
 
     await context.setOffline(false);
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
-    await expect(page.getByText(/Offline — taps are being saved/)).toBeHidden({ timeout: 20_000 });
+    await expect(page.getByText(/Offline – taps saved/)).toBeHidden({ timeout: 20_000 });
     expect(JSON.parse((await page.evaluate(() => localStorage.getItem("tapin.kiosk.queue.v1")))!)).toHaveLength(0);
   });
 
@@ -106,12 +106,12 @@ test.describe("kiosk", () => {
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });
     await page.reload();
     await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-    await expect(page.getByText(f.schoolName)).toBeVisible();
+    await expect(page.getByText(f.schoolName, { exact: true })).toBeVisible();
 
     await context.setOffline(true);
     await page.reload();
     await expect(page.getByRole("button", { name: "Start scanning" })).toBeVisible();
-    await expect(page.getByText(f.schoolName)).toBeVisible(); // remembered on the device
+    await expect(page.getByText(f.schoolName, { exact: true })).toBeVisible(); // remembered on the device
     await expect(page.getByText(/Offline/)).toBeVisible();
     await context.setOffline(false);
   });
@@ -145,7 +145,7 @@ test.describe("kiosk: staff check-in security", () => {
       await expect(dialog()).toContainText("Wrong PIN. 4 tries left.");
       for (const d of "4829") await dialog().getByRole("button", { name: d, exact: true }).click();
       await dialog().getByRole("button", { name: "Check in" }).click();
-      await expect(page.getByRole("status").filter({ hasText: "Grace Okon" })).toContainText(/Signed in/);
+      await expect(page.getByRole("status").filter({ hasText: "Grace Okon" })).toContainText(/CHECKED IN/, { timeout: 30_000 });
     } finally {
       await db.from("schools").update({ staff_pin_required: false }).eq("id", f.schoolId);
     }

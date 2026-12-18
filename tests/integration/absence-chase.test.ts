@@ -11,10 +11,10 @@ const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const enabled = process.env.RUN_RLS_TESTS === "1" && !!url && !!anonKey && !!service;
 
-const rnd = () => String(Math.floor(Math.random() * 1e7)).padStart(7, "0");
-const PHONE = `+234808${rnd()}`;
-const PHONE2 = `+234809${rnd()}`;
-const PHONE3 = `+234805${rnd()}`;
+const rnd = () => String(Math.floor(Math.random() * 1e4)).padStart(4, "0");
+const PHONE = `+234700008${rnd()}`;
+const PHONE2 = `+234700009${rnd()}`;
+const PHONE3 = `+234700005${rnd()}`;
 const DAY = "2027-01-08"; // a Friday
 const at = (hm: string) => new Date(`${DAY}T${hm}:00+01:00`);
 const ids: Record<string, string> = {};

@@ -11,9 +11,9 @@ const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const enabled = process.env.RUN_RLS_TESTS === "1" && !!url && !!anonKey && !!service;
 
-const rnd = () => String(Math.floor(Math.random() * 1e7)).padStart(7, "0");
-const DIRECTOR = `+234703${rnd()}`;
-const EXTRA = `+234705${rnd()}`;
+const rnd = () => String(Math.floor(Math.random() * 1e4)).padStart(4, "0");
+const DIRECTOR = `+234700003${rnd()}`;
+const EXTRA = `+234700005${rnd()}`;
 const ids: Record<string, string> = {};
 let db: SupabaseClient;
 let mod: typeof import("@/lib/briefing-server");
