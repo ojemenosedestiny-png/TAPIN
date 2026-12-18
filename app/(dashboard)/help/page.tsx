@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireArea } from "@/lib/auth/session";
+import { CHURCH_SECTIONS, ChurchHelp } from "./church-help";
 
 export const metadata: Metadata = { title: "Help" };
 
@@ -22,18 +23,20 @@ function Section({ id, title, children, i }: { id: string; title: string; childr
 }
 
 export default async function HelpPage() {
-  await requireArea("help");
+  const user = await requireArea("help");
+  const church = user.schoolKind === "church";
+  const sections = church ? CHURCH_SECTIONS : SECTIONS;
   return (
     <>
       <div className="mb-6 motion-rise">
         <h1 className="font-heading text-[28px] font-semibold leading-tight text-ink sm:text-[34px]">Help</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Setting up the gate, training your team and launching TapIn at your school.</p>
+        <p className="mt-1 text-sm text-muted-foreground">{church ? "Setting up the children's desk, your rooms and safe pickup at your church." : "Setting up the gate, training your team and launching TapIn at your school."}</p>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
         <nav aria-label="On this page" className="h-fit lg:sticky lg:top-6">
           <ul className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:gap-0.5">
-            {SECTIONS.map((s) => (
+            {sections.map((s) => (
               <li key={s.id} className="shrink-0">
                 <a href={`#${s.id}`} className="motion-press block rounded-lg px-3 py-2 text-sm text-muted-foreground ring-1 ring-inset ring-border hover:bg-muted hover:text-ink lg:ring-0">{s.title}</a>
               </li>
@@ -42,6 +45,7 @@ export default async function HelpPage() {
         </nav>
 
         <div className="max-w-3xl space-y-6">
+          {church ? <ChurchHelp Section={Section} /> : <>
           <Section id="kiosk" title="Set up the gate kiosk" i={0}>
             <p>You need an Android phone or tablet with NFC, Google Chrome, and a charger at the gate.</p>
             <ol>
@@ -114,6 +118,7 @@ export default async function HelpPage() {
               <li>Adjust the absence cutoff if too many alerts went to children who were simply late.</li>
             </ul>
           </Section>
+          </>}
         </div>
       </div>
     </>
