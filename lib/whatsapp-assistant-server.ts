@@ -7,7 +7,7 @@ import { schoolHas } from "@/lib/plans";
 import { hashPickupCode, joinNames, newPickupCode } from "@/lib/pickup";
 import { messagingApi, sendWhatsAppText } from "@/lib/termii";
 import {
-  DIDNT_UNDERSTAND, NOT_REGISTERED, absenceLabel, churchMenuText, clean, dayOffset, hidePins, isPinRequest, menuText, parseCommand, parseTimeOfDay, pickChildren,
+  DIDNT_UNDERSTAND, NOT_REGISTERED, absenceLabel, churchMenuText, churchPointer, clean, dayOffset, hidePins, isPinRequest, menuText, parseCommand, parseTimeOfDay, pickChildren,
   staffMenuText, staffPinText, termStart, whichChildQuestion, type Command,
 } from "@/lib/whatsapp-assistant";
 import { hashPin } from "@/lib/emergency";
@@ -136,12 +136,21 @@ async function followupReply(db: Db, phone: string, text: string, now: Date): Pr
     : `Thank you. I've passed your message to the welcome team at ${church}.`;
 }
 
-/** Someone known only to a church: the one thing they can ask for is a one-day code. */
-async function churchAnswer(db: Db, phone: string, text: string, parentFull: string | null, kids: Child[], now: Date): Promise<HandleResult> {
+/** A church's "Which child?" question, kept apart from a school's. */
+const CHURCH_ASK = "__church__";
+const askingChurch = (p: Pending | null) => p?.intent === "code" && p.data.text === CHURCH_ASK;
+/** "church" on its own: a parent at a school and a church asking for the church's chat. */
+const CHURCH_WORD = /^(the )?church\b[\s:,.-]*/;
+const isChurchRequest = (text: string) => CHURCH_WORD.test(clean(text));
+
+/** The church side of the chat: the one thing a parent can ask for is a one-day code. A school's chat never shows church children. */
+async function churchAnswer(db: Db, phone: string, rawText: string, parentFull: string | null, kids: Child[], now: Date, alsoSchool = false): Promise<HandleResult> {
+  // "church 6" is "6" asked of the church.
+  const text = isChurchRequest(rawText) ? clean(rawText).replace(CHURCH_WORD, "") : rawText;
   const done = (reply: string, command: HandleResult["command"]): HandleResult => ({ reply: reply.slice(0, 1500), command, schoolId: kids[0]!.schoolId, guardianId: kids[0]!.guardianId });
   if (!(await checkRateLimitShared(`wa-parent:${phone}`, { max: 20, windowMs: 60 * 60_000 })).ok) return { ...done("", "limited"), reply: null };
-  const asking = (await getPending(db, phone, now))?.intent === "code";
-  const command = parseCommand(text);
+  const asking = askingChurch(await getPending(db, phone, now));
+  const command = text.trim() ? parseCommand(text) : null;
   // An answer to the Monday follow-up goes to the welcome team. Asking for a code still gets a code.
   const followed = asking || command === "code" ? null : await followupReply(db, phone, text, now);
   if (followed) return done(followed, "church_reply");
@@ -152,10 +161,10 @@ async function churchAnswer(db: Db, phone: string, text: string, parentFull: str
     return done(await issueCode(db, phone, parentFull, chosen, now), "code");
   }
   if (asking || command === "code") {
-    await setPending(db, phone, { intent: "code", data: {} }, now);
+    await setPending(db, phone, { intent: "code", data: { text: CHURCH_ASK } }, now);
     return done(whichChildQuestion(kids, WHAT.code), "code");
   }
-  return done(churchMenuText(parentFull?.split(" ")[0] ?? null, [...new Set(kids.map((k) => k.school))]), "menu");
+  return done(churchMenuText(parentFull?.split(" ")[0] ?? null, [...new Set(kids.map((k) => k.school))], alsoSchool), "menu");
 }
 
 const dateIn = (now: Date, tz: string, offsetDays = 0) => localDate(new Date(now.getTime() + offsetDays * 86_400_000), tz);
@@ -524,9 +533,11 @@ export async function answer(db: Db, rawPhone: string, text: string, now = new D
       return { reply: reply.slice(0, 1500), command: "teacher_note", schoolId: withNotes.schoolId, guardianId: null };
     }
   }
-  if (church.kids.length && !kids.length && !isPinRequest(text) && !extra.audio
-    && (!staff.length || parseCommand(text) === "code" || (await getPending(db, phone, now))?.intent === "code")) {
-    return churchAnswer(db, phone, text, church.parentFull, church.kids, now);
+  // The church has its own chat: a parent at both reaches it by replying CHURCH, and stays in it while answering "Which child?".
+  if (church.kids.length && !isPinRequest(text) && !extra.audio
+    && (isChurchRequest(text) || (askingChurch(await getPending(db, phone, now)) && !(kids.length && parseCommand(text) === "menu"))
+      || (!kids.length && (!staff.length || parseCommand(text) === "code")))) {
+    return churchAnswer(db, phone, text, church.parentFull, church.kids, now, kids.length > 0);
   }
   if (staff.length && (isPinRequest(text) || !kids.length)) {
     const schoolId = staff[0]!.schoolId;
@@ -552,9 +563,9 @@ ${NOTE_HELP}` : staffMenuText(staff[0]!.first), command: "staff_menu", schoolId,
   const allowed = await Promise.all([...new Set(kids.map((k) => k.schoolId))].map(async (id) => [id, await schoolHas(db, id, "whatsapp_assistant")] as const));
   const mine = kids.filter((k) => allowed.find(([id]) => id === k.schoolId)?.[1]);
   if (!mine.length) return church.kids.length ? churchAnswer(db, phone, text, church.parentFull, church.kids, now) : { reply: null, command: "unknown", schoolId, guardianId };
-  // A code can be for a child at church too; the question then says which is which.
-  const codeKids = [...mine, ...church.kids];
-  const codeQuestion = () => whichChildQuestion(church.kids.length ? codeKids.map((k) => ({ first: `${k.first} (${k.school})` })) : mine, WHAT.code);
+  // The school's chat is only about school: church children have their own chat (reply CHURCH).
+  const codeKids = mine;
+  const codeQuestion = () => whichChildQuestion(mine, WHAT.code);
   const done = (reply: string, command: Command | "chase" | "wrapup" | "church_reply" | "voice" | "unknown") => ({ reply: reply.slice(0, 1500), command, schoolId, guardianId });
   // Children whose school has the cashless wallet switched on.
   const walletOn = await Promise.all([...new Set(mine.map((k) => k.schoolId))].map(async (id) => [id, await schoolHas(db, id, "wallet")] as const));
@@ -617,7 +628,10 @@ ${NOTE_HELP}` : staffMenuText(staff[0]!.first), command: "staff_menu", schoolId,
   const isNumber = /^\d+$/.test(clean(text));
 
   // Finishing an earlier question: "Which child?" (a number or a name) or "What time?".
-  const pending = await getPending(db, phone, now);
+  const waiting = await getPending(db, phone, now);
+  // A church question left open belongs to the church's chat, not this one.
+  if (askingChurch(waiting)) await clearPending(db, phone);
+  const pending = askingChurch(waiting) ? null : waiting;
   if (pending && (isNumber || command === null || pickChildren(text, pending.intent === "code" ? codeKids : mine) !== null || pending.intent === "chase_note" || pending.intent === "early_time" || pending.intent === "topup_amount" || pending.intent === "withdraw_amount" || pending.intent === "withdraw_confirm")) {
     if (pending.intent === "chase_note") {
       const kids = mine.filter((k) => pending.data.kids?.includes(k.id));
@@ -725,7 +739,7 @@ ${NOTE_HELP}` : staffMenuText(staff[0]!.first), command: "staff_menu", schoolId,
       return done(command === "lost" ? await lostCards(db, parentFull, chosen, now) : await foundCards(db, chosen), command);
     }
     case "fees": return done(feesOn ? await fees(db, mine) : "TapIn is free for parents. For school fees, please contact the school office.", "fees");
-    case "menu": return done(`${menuText(parentName, feesOn, walletKids.length > 0)}${staff.length ? "\nPIN New check-in PIN (staff)" : ""}`, "menu");
+    case "menu": return done(`${menuText(parentName, feesOn, walletKids.length > 0)}${staff.length ? "\nPIN New check-in PIN (staff)" : ""}${church.kids.length ? `\n\n${churchPointer([...new Set(church.kids.map((k) => k.school))])}` : ""}`, "menu");
     case "code":
     case "absent":
     case "early": {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CheckinRequest, DeskData, DeskStatus } from "@/lib/church-desk";
 import { REFUSED_TEXT, offlineOffer, phoneTail, readReleases, stillIn, type ReleaseRequest } from "@/lib/church-pickup";
 import { TRANSACTIONAL_TYPES } from "@/lib/alerts";
-import { churchMenuText, parseCommand } from "@/lib/whatsapp-assistant";
+import { churchMenuText, churchPointer, parseCommand } from "@/lib/whatsapp-assistant";
 
 const day = "2027-01-03";
 const data: DeskData = {
@@ -63,5 +63,8 @@ describe("pickup words", () => {
   it("a church parent is told about the one-day code, and 6 asks for it", () => {
     expect(churchMenuText("Ngozi", ["Grace Chapel"])).toMatch(/^Hello Ngozi, this is TapIn for Grace Chapel\..*Reply 6/);
     expect(parseCommand("6")).toBe("code");
+    expect(churchMenuText("Ngozi", ["Grace Chapel"])).not.toMatch(/CHURCH|school/);
+    expect(churchMenuText("Ngozi", ["Grace Chapel"], true)).toMatch(/Reply \*CHURCH 6\*.*For school, reply 0\./);
+    expect(churchPointer(["Grace Chapel"])).toBe("For Grace Chapel, reply *CHURCH*.");
   });
 });

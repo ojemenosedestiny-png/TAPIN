@@ -214,6 +214,39 @@ describe.skipIf(!enabled)("TapIn for Churches: pickup", () => {
     expect(await ask({ by: "code", code })).toMatchObject({ result: "invalid" });
   });
 
+  it("a parent at a school and a church gets two separate chats: the school menu never lists church children", async () => {
+    const school = await ins("schools", { name: `${tag}-school`, kind: "school", plan: "basic" });
+    schools.push(school);
+    const kid = await ins("students", { school_id: school, admission_no: "S-1", first_name: "Kemi", last_name: "Okafor" });
+    const g = await ins("guardians", { school_id: school, name: "Ngozi Okafor", phone: phone(1) });
+    await db.from("student_guardians").insert({ school_id: school, student_id: kid, guardian_id: g });
+    await db.from("whatsapp_pending").delete().eq("phone", phone(1));
+    await db.from("rate_limits").delete().eq("key", hashLimitKey(`wa-code:${phone(1)}`));
+    const menu = (await answer(db, phone(1), "hello")).reply!;
+    expect(menu).toMatch(/1 Today's attendance/);
+    expect(menu).toContain(`For ${tag}, reply *CHURCH*.`);
+    // The school's code question lists only the school child: no question at all, one child.
+    const s = await answer(db, phone(1), "6");
+    expect([s.command, s.schoolId]).toEqual(["code", school]);
+    expect(s.reply).not.toMatch(/Ada|Tobi/);
+    await db.from("sms_logs").update({ status: "skipped" }).eq("school_id", school).eq("status", "queued");
+    // The church's chat lists only church children.
+    const c = await answer(db, phone(1), "church");
+    expect(c.reply).toMatch(/CHURCH 6/);
+    expect(c.reply).toMatch(/For school, reply 0/);
+    const q = await answer(db, phone(1), "church 6");
+    expect(q.reply).toMatch(/Which child/);
+    expect(q.reply).not.toMatch(/Kemi/);
+    // Back to school with 0 leaves the church question.
+    expect((await answer(db, phone(1), "0")).reply).toMatch(/1 Today's attendance/);
+    expect((await answer(db, phone(1), "church 6")).reply).toMatch(/Which child/);
+    const r = await answer(db, phone(1), "2"); // Tobi
+    expect([r.command, r.schoolId]).toEqual(["code", schools[0]]);
+    await quiet();
+    await db.from("schools").delete().eq("id", school);
+    schools.pop();
+  });
+
   it("five wrong one-day codes lock code entry on that tablet", async () => {
     await db.from("devices").update({ code_failures: 4 }).eq("id", device.id);
     expect(await ask({ by: "code", code: "000000" })).toMatchObject({ result: "invalid", error: expect.stringMatching(/locked/) });

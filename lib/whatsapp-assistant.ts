@@ -135,9 +135,15 @@ export function menuText(name: string | null, feesOn: boolean, walletOn = false)
   ].filter(Boolean).join("\n");
 }
 
-/** The only thing a church parent can ask for. */
-export function churchMenuText(name: string | null, churches: readonly string[]): string {
-  return `${name ? `Hello ${name}` : "Hello"}, this is TapIn for ${churches.join(" and ")}. Is someone else collecting your child today? Reply 6 and I'll send a one-day pickup code to give them.`;
+/** The only thing a church parent can ask for. A parent who is also at a school says CHURCH first, so the two chats stay apart. */
+export function churchMenuText(name: string | null, churches: readonly string[], alsoSchool = false): string {
+  const reply = alsoSchool ? "*CHURCH 6*" : "6";
+  return `${name ? `Hello ${name}` : "Hello"}, this is TapIn for ${churches.join(" and ")}. Is someone else collecting your child today? Reply ${reply} and I'll send a one-day pickup code to give them.${alsoSchool ? " For school, reply 0." : ""}`;
+}
+
+/** The one line a school menu gives a parent whose children also go to a church on TapIn: the church has its own chat. */
+export function churchPointer(churches: readonly string[]): string {
+  return `For ${churches.join(" and ")}, reply *CHURCH*.`;
 }
 
 /** A staff member asking for a (new) kiosk check-in PIN. "ping" too: it's how many people type it. */
