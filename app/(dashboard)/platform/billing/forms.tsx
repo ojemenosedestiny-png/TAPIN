@@ -31,7 +31,7 @@ export function PricingDialog({ school }: { school: Pricing }) {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Field name="price_per_student" label="Per student / month" type="number" min={0} step="0.01" defaultValue={school.price_per_student} error={e.price_per_student} />
             <Field name="setup_fee" label="Setup fee (once)" type="number" min={0} step="0.01" defaultValue={school.setup_fee} error={e.setup_fee} />
-            <Field name="price_per_sms" label="Per SMS (0 = included)" type="number" min={0} step="0.01" defaultValue={school.price_per_sms} error={e.price_per_sms} />
+            <Field name="price_per_sms" label="Per message (0 = included)" type="number" min={0} step="0.01" defaultValue={school.price_per_sms} error={e.price_per_sms} />
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field name="billing_start" label="Billing starts" type="date" defaultValue={school.billing_start ?? ""} error={e.billing_start} />

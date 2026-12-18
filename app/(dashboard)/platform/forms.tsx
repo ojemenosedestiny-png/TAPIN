@@ -129,7 +129,7 @@ export function CreateSchoolForm() {
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field name="timezone" label="Timezone" defaultValue="Africa/Lagos" error={e.timezone} required />
-        <Field name="sms_sender_name" label="SMS sender name (optional)" maxLength={11} error={e.sms_sender_name} />
+        <Field name="sms_sender_name" label="SMS sender name (only if SMS is turned on)" maxLength={11} error={e.sms_sender_name} />
       </div>
       <Button type="submit" disabled={pending}>{pending ? "Creating…" : "Create"}</Button>
     </form>
@@ -221,7 +221,7 @@ export function EditSchoolDialog({ school }: { school: SchoolRow }) {
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FormField id={id("tz")} name="timezone" label="Timezone" defaultValue={school.timezone} error={e.timezone} required />
-            <FormField id={id("sms")} name="sms_sender_name" label="SMS sender name (optional)" maxLength={11} defaultValue={school.sms_sender_name ?? ""} error={e.sms_sender_name} />
+            <FormField id={id("sms")} name="sms_sender_name" label="SMS sender name (only if SMS is turned on)" maxLength={11} defaultValue={school.sms_sender_name ?? ""} error={e.sms_sender_name} />
           </div>
           <div className="space-y-1.5">
             <span className="text-sm font-medium text-ink">Plan</span>

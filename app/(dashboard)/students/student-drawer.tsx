@@ -17,6 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { StudentDialog } from "./student-dialog";
 import { GuardianForm } from "./guardian-form";
 import { GuardianChannel } from "./guardian-channel";
+import { smsEnabled } from "@/lib/termii";
 import { deleteStudent, unlinkGuardian } from "./actions";
 import { ConfirmDelete } from "@/components/forms/confirm-delete";
 import { ExcusalForm } from "./excusal-form";
@@ -177,7 +178,7 @@ export async function StudentDrawer({ studentId, closeHref, user, classes }: {
                     <p className="text-sm tabular-nums text-muted-foreground">{formatNgPhone(g.phone)}</p>
                   </div>
                   <span className="flex items-center gap-1">
-                  <GuardianChannel guardianId={g.id} channel={g.channel} />
+                  {smsEnabled() && <GuardianChannel guardianId={g.id} channel={g.channel} />}
                   <ConfirmAction action={unlinkGuardian} fields={{ student_id: s.id, guardian_id: g.id }}
                     title={`Remove ${g.name}?`} description={`${g.name} will stop getting alerts about ${s.first_name}.`} confirmLabel="Remove"
                     trigger={<Button variant="ghost" size="sm" aria-label={`Remove ${g.name}`}><Trash2 className="size-4" /></Button>} />
@@ -212,7 +213,7 @@ export async function StudentDrawer({ studentId, closeHref, user, classes }: {
             {(excusals.data ?? []).slice(0, 10).map((x) => (
               <li key={x.id} className="flex items-center justify-between gap-3 px-4 py-2">
                 <span><span className="font-medium tabular-nums text-ink">{new Date(`${x.date}T12:00:00Z`).toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}</span> <span className="text-muted-foreground">· {x.reason}</span></span>
-                <ConfirmAction action={removeExcusal} fields={{ id: x.id }} title="Remove this excusal?" description="If the day hasn't passed, an absence SMS may be sent." confirmLabel="Remove"
+                <ConfirmAction action={removeExcusal} fields={{ id: x.id }} title="Remove this excusal?" description="If the day hasn't passed, an absence message may be sent." confirmLabel="Remove"
                   trigger={<Button variant="ghost" size="sm" aria-label="Remove excusal"><Trash2 className="size-4" /></Button>} />
               </li>
             ))}
@@ -226,7 +227,7 @@ export async function StudentDrawer({ studentId, closeHref, user, classes }: {
       </Section>
 
       {isAdmin && (
-        <Section title="SMS history">
+        <Section title="Message history">
           {(sms.data ?? []).length === 0 ? (
             <p className="flex items-center gap-2 text-sm text-muted-foreground"><MessageSquare className="size-4" aria-hidden /> No messages sent yet.</p>
           ) : (

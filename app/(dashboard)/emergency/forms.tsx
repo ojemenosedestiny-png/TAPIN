@@ -69,7 +69,7 @@ export function BroadcastDialog({ id, defaultMessage, sent }: { id: string; defa
         <form action={action} className="space-y-4" noValidate>
           <DialogHeader>
             <DialogTitle>Message every parent on the roll</DialogTitle>
-            <DialogDescription>Sent once, to the parents of every child on this roll call. Uses your SMS allowance.</DialogDescription>
+            <DialogDescription>Sent once, to the parents of every child on this roll call. Uses your message allowance.</DialogDescription>
           </DialogHeader>
           <input type="hidden" name="id" value={id} />
           <FormError state={state} />

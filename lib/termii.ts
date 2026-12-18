@@ -24,8 +24,14 @@ export function termiiApi(): TermiiApi | null {
   return { apiKey, baseUrl: (process.env.TERMII_BASE_URL?.trim() || "https://v3.api.termii.com").replace(/\/+$/, "") };
 }
 
-/** SMS settings: the API key and an approved sender ID. Null until the sender ID is approved. */
+/** TapIn sends through Meta WhatsApp only. SMS (Termii) comes back only if SMS_ENABLED=1 is set in Vercel. */
+export function smsEnabled(): boolean {
+  return process.env.SMS_ENABLED?.trim() === "1";
+}
+
+/** SMS settings: the API key and an approved sender ID. Null while SMS is off, or until the sender ID is approved. */
 export function termiiConfig(senderOverride?: string | null): TermiiConfig | null {
+  if (!smsEnabled()) return null;
   const api = termiiApi();
   const senderId = (senderOverride || process.env.TERMII_SENDER_ID || "").trim();
   if (!api || !senderId) return null;

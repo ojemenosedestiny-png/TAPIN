@@ -10,7 +10,7 @@ import { ConfirmAction } from "@/components/forms/confirm-action";
 
 type School = { resumption_time: string; absence_cutoff_time: string; closing_time: string; timezone: string; sms_sender_name: string | null };
 
-export function SchoolDayForm({ school }: { school: School }) {
+export function SchoolDayForm({ school, smsOn = false }: { school: School; smsOn?: boolean }) {
   const [state, action, pending] = useActionState(saveSchoolDay, {});
   useActionFeedback(state);
   const e = state.errors ?? {};
@@ -20,13 +20,14 @@ export function SchoolDayForm({ school }: { school: School }) {
       <FormError state={state} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Field name="resumption_time" label="Resumption" type="time" defaultValue={t(school.resumption_time)} error={e.resumption_time} hint="Later than this is late" />
-        <Field name="absence_cutoff_time" label="Absence cutoff" type="time" defaultValue={t(school.absence_cutoff_time)} error={e.absence_cutoff_time} hint="Absence SMS after this" />
+        <Field name="absence_cutoff_time" label="Absence cutoff" type="time" defaultValue={t(school.absence_cutoff_time)} error={e.absence_cutoff_time} hint="Absence message after this" />
         <Field name="closing_time" label="Closing" type="time" defaultValue={t(school.closing_time)} error={e.closing_time} hint="Taps after this sign out" />
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field name="timezone" label="Timezone" defaultValue={school.timezone} error={e.timezone} />
-        <Field name="sms_sender_name" label="SMS sender ID (optional)" maxLength={11} defaultValue={school.sms_sender_name ?? ""} error={e.sms_sender_name}
+        {smsOn ? <Field name="sms_sender_name" label="SMS sender ID (optional)" maxLength={11} defaultValue={school.sms_sender_name ?? ""} error={e.sms_sender_name}
           hint="Must be approved on Termii. Blank uses the platform sender." />
+          : <input type="hidden" name="sms_sender_name" value={school.sms_sender_name ?? ""} />}
       </div>
       <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save school day"}</Button>
     </form>

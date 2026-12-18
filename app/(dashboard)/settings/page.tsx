@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { smsEnabled } from "@/lib/termii";
 import { CalendarOff, Trash2 } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -96,7 +97,7 @@ export default async function SettingsPage() {
           <h2 id="day" className="text-lg font-semibold text-ink">{org ? "Working day" : "School day"}</h2>
           <p className="mb-4 mt-1 text-sm text-muted-foreground">{org ? "Used to mark staff late, or leaving early." : "Used for late arrivals, sign-out and absence alerts."}</p>
           <div className="mb-6"><LogoUpload schoolId={user.schoolId} logoUrl={logo} /></div>
-          <SchoolDayForm school={school} />
+          <SchoolDayForm school={school} smsOn={smsEnabled()} />
         </section>
 
         {user.schoolKind !== "church" && <section className="surface rounded-xl p-6 shadow-sm" aria-labelledby="calendar">

@@ -28,7 +28,7 @@ export function invoiceLines(p: Pricing, u: Usage, opts: { period: string; first
   };
   if (opts.firstInvoice) add("Setup: hardware, cards and installation", 1, p.setup_fee);
   add(`Attendance and alerts, ${monthLabel(opts.period)} (per active student)`, u.active_students, p.price_per_student);
-  add(`SMS sent in ${monthLabel(opts.period)}`, u.sms_sent, p.price_per_sms);
+  add(`Messages sent in ${monthLabel(opts.period)}`, u.sms_sent, p.price_per_sms);
   return { lines, total: round2(lines.reduce((a, l) => a + l.amount, 0)) };
 }
 

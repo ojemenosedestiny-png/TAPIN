@@ -36,7 +36,7 @@ function FormSkeleton() {
 
 const POINTS = [
   ["Every arrival, on the record", "A tap at the gate signs a child in, with their photo for the guard to check."],
-  ["Parents know straight away", "An SMS or WhatsApp the moment their child arrives, leaves or is absent."],
+  ["Parents know straight away", "A WhatsApp message the moment their child arrives, leaves or is absent."],
   ["Answers for the head teacher", "Who is in school right now, who is often late, and reports in one click."],
 ] as const;
 

@@ -75,14 +75,14 @@ export default async function HelpPage() {
               <li><strong>Photos:</strong> Students → Bulk photos, with files named after admission numbers (STU0012.jpg). Or take them in the student’s profile with the camera.</li>
               <li><strong>Cards:</strong> Enrol cards → pick a class → tap a card for each student as their name comes up. Then on each profile press <strong>Test card</strong> to mark it verified (a photo is required).</li>
               <li><strong>Staff:</strong> add staff who tap in at the gate and give them cards the same way.</li>
-              <li><strong>Alerts:</strong> review the SMS wording, quiet hours and monthly allowance.</li>
+              <li><strong>Alerts:</strong> review the message wording, quiet hours and monthly allowance.</li>
             </ol>
           </Section>
 
           <Section id="daily" title="Every school day" i={2}>
             <ul>
               <li><Link href="/today" className="text-brand hover:underline">Today</Link> answers “who is in school?”: the gate chart, each class, the live taps and who is missing. It updates itself every 20 seconds.</li>
-              <li><strong>Excuse an absence</strong> (sick note, approved leave) from Today, from the class page, or from the student’s profile. Excused days get no absence SMS and don’t count against attendance.</li>
+              <li><strong>Excuse an absence</strong> (sick note, approved leave) from Today, from the class page, or from the student’s profile. Excused days get no absence message and don’t count against attendance.</li>
               <li><strong>Teachers</strong> see only their own classes: open Today, tap the class, check the list and excuse where needed.</li>
               <li><Link href="/reports" className="text-brand hover:underline">Reports</Link> show attendance for any dates, lowest first. Use <strong>Excel</strong> to download, or <strong>PDF / Print</strong> → “Save as PDF”.</li>
             </ul>

@@ -13,7 +13,7 @@ import { PHOTO_HOLD_MS, photoTemplateType } from "@/lib/tap-photos";
 import { schoolHas } from "@/lib/plans";
 
 export * from "@/lib/alert-rules";
-import { alertForTap, chooseChannel, whatsappData, inQuietHours, quietEndsAt, renderTemplate, MAX_ATTEMPTS, MESSAGE_TTL_MS, RETRY_DELAY_MS, type AlertSettings } from "@/lib/alert-rules";
+import { alertForTap, chooseChannel, noticeData, whatsappData, inQuietHours, quietEndsAt, renderTemplate, MAX_ATTEMPTS, MESSAGE_TTL_MS, RETRY_DELAY_MS, type AlertSettings } from "@/lib/alert-rules";
 
 type Db = SupabaseClient;
 
@@ -148,7 +148,7 @@ export async function processOutbox(db: Db, { limit = 50, send = sendSms, sendWa
 
   const schoolIds = [...new Set(rows.map((r) => r.school_id))];
   const [{ data: schools }, { data: settings }] = await Promise.all([
-    db.from("schools").select("id, timezone, sms_sender_name").in("id", schoolIds),
+    db.from("schools").select("id, name, timezone, sms_sender_name").in("id", schoolIds),
     db.from("alert_settings").select("school_id, quiet_start, quiet_end, monthly_allowance").in("school_id", schoolIds),
   ]);
   const schoolById = new Map((schools ?? []).map((s) => [s.id, s]));
@@ -186,10 +186,10 @@ export async function processOutbox(db: Db, { limit = 50, send = sendSms, sendWa
     }
     const used = usedThisMonth.get(row.school_id) ?? 0;
     if (!transactional && used >= s.monthly_allowance) {
-      await update({ status: "skipped", last_error: "Monthly SMS allowance used up" });
+      await update({ status: "skipped", last_error: "Monthly message allowance used up" });
       await db.from("notifications").insert({
         school_id: row.school_id, kind: "allowance",
-        message: `SMS allowance of ${s.monthly_allowance} for this month is used up. Messages are not being sent.`,
+        message: `The message allowance of ${s.monthly_allowance} for this month is used up. Messages are not being sent.`,
         dedupe_key: `allowance:${row.school_id}:${localDate(t, school.timezone).slice(0, 7)}`,
       }).then(() => {});
       result.skipped++;
@@ -199,15 +199,18 @@ export async function processOutbox(db: Db, { limit = 50, send = sendSms, sendWa
     const cfg = termiiConfig(school.sms_sender_name);
     // WhatsApp when the guardian chose it, or for everyone while SMS has no approved sender ID.
     // A definite WhatsApp failure falls back to SMS at once, when SMS is available.
-    const template = templateFor(row.type);
+    // No template of its own: the general notice template carries the message text.
+    const own = templateFor(row.type);
+    const template = own ?? templateFor("notice");
+    const data = own ? whatsappData(row.vars ?? {}) : noticeData(school.name, row.message);
     let channel = chooseChannel(row.guardian_id ? channelOf.get(row.guardian_id) : null, !!template, !!cfg);
     if (!channel) {
-      await update({ status: "skipped", last_error: `No WhatsApp template for "${row.type}" alerts, and SMS has no sender ID yet` });
+      await update({ status: "skipped", last_error: `No WhatsApp template for "${row.type}" messages, and no general notice template (WHATSAPP_TEMPLATE_NOTICE)` });
       result.skipped++;
       continue;
     }
     // With a photo: the type's photo template (e.g. arrival_photo) when it's set up; otherwise the plain alert.
-    const photoPath = channel === "whatsapp" ? photoOf.get(String(row.vars?.photo_tap ?? "")) : undefined;
+    const photoPath = channel === "whatsapp" && own ? photoOf.get(String(row.vars?.photo_tap ?? "")) : undefined;
     const photoTemplate = photoPath ? templateFor(photoTemplateType(row.type)) : null;
     let sent: SendResult | null = null;
     if (photoPath && photoTemplate?.deviceId === "meta") {
@@ -218,7 +221,7 @@ export async function processOutbox(db: Db, { limit = 50, send = sendSms, sendWa
         if (!sent.ok && !sent.retryable) sent = null; // the photo template failed for good: send the plain alert
       }
     }
-    sent ??= channel === "whatsapp" ? await sendWa(api, row.phone, template!, whatsappData(row.vars ?? {})) : await send(cfg!, row.phone, row.message);
+    sent ??= channel === "whatsapp" ? await sendWa(api, row.phone, template!, data) : await send(cfg!, row.phone, row.message);
     if (channel === "whatsapp" && !sent.ok && !sent.retryable && cfg) {
       channel = "sms";
       sent = await send(cfg, row.phone, row.message);
@@ -235,7 +238,7 @@ export async function processOutbox(db: Db, { limit = 50, send = sendSms, sendWa
       await update({ status: "failed", attempts, last_error: sent.error });
       await db.from("notifications").insert({
         school_id: row.school_id, kind: "sms_failed",
-        message: `An SMS to ${row.phone} could not be sent: ${sent.error}`,
+        message: `A message to ${row.phone} could not be sent: ${sent.error}`,
         dedupe_key: `smsfail:${row.id}`,
       }).then(() => {});
       result.failed++;

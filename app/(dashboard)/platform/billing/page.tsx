@@ -92,7 +92,7 @@ export default async function BillingPage() {
             <tr>
               <th scope="col" className="px-5 py-2 font-normal">School</th>
               <th scope="col" className="px-3 py-2 text-right font-normal">Active students</th>
-              <th scope="col" className="px-3 py-2 text-right font-normal">SMS sent</th>
+              <th scope="col" className="px-3 py-2 text-right font-normal">Messages sent</th>
               <th scope="col" className="px-3 py-2 text-right font-normal">Per student</th>
               <th scope="col" className="px-3 py-2 text-right font-normal">Estimate</th>
               <th scope="col" className="px-3 py-2 font-normal">Billing from</th>

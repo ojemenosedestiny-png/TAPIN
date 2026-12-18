@@ -15,8 +15,8 @@ export type LessonSettingsValues = {
 const MODES = [
   { v: "off", title: "Off", hint: "No messages" },
   { v: "flagged", title: "Flagged only", hint: "Too short, too long or not ended" },
-  { v: "every", title: "Every lesson", hint: "One SMS as each lesson ends" },
-  { v: "daily", title: "Daily summary", hint: "One SMS after school" },
+  { v: "every", title: "Every lesson", hint: "One message as each lesson ends" },
+  { v: "daily", title: "Daily summary", hint: "One message after school" },
 ] as const;
 
 export function LessonSettingsForm({ values }: { values: LessonSettingsValues }) {
@@ -61,7 +61,7 @@ export function LessonSettingsForm({ values }: { values: LessonSettingsValues })
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field name="director_phone" label="Director's phone" type="tel" inputMode="tel" autoComplete="off" placeholder="0803 123 4567"
-            defaultValue={values.director_phone} error={e.director_phone} hint="SMS, or WhatsApp once approved. Uses your SMS allowance." />
+            defaultValue={values.director_phone} error={e.director_phone} hint="Sent on WhatsApp. Uses your message allowance." />
           <Field name="director_summary_time" label="Daily summary time" type="time" defaultValue={values.director_summary_time} error={e.director_summary_time}
             disabled={mode !== "daily"} />
         </div>

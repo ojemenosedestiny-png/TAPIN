@@ -1,0 +1,70 @@
+/**
+ * Every kind of message TapIn sends, for the platform's WhatsApp checklist. Server only (reads the environment).
+ * A kind with its own template (WHATSAPP_TEMPLATE_<TYPE>) uses it; any other goes through the general
+ * notice template (WHATSAPP_TEMPLATE_NOTICE) with the school's name and the message text.
+ */
+import { metaReady, metaTemplateFor } from "@/lib/meta-whatsapp";
+
+export type MessageKind = { type: string; label: string; group: "Schools" | "Wallet and fees" | "Safety" | "Churches" | "Sign-in" };
+
+export const MESSAGE_KINDS: MessageKind[] = [
+  { type: "arrival", label: "Child arrived", group: "Schools" },
+  { type: "late", label: "Child arrived late", group: "Schools" },
+  { type: "departure", label: "Child left school", group: "Schools" },
+  { type: "early", label: "Child left early", group: "Schools" },
+  { type: "absence", label: "Child not in by the cutoff", group: "Schools" },
+  { type: "absence_chase", label: "Asking why a child is absent", group: "Schools" },
+  { type: "pattern", label: "Attendance pattern (often late or absent)", group: "Schools" },
+  { type: "summary", label: "Evening summary (arrival and departure)", group: "Schools" },
+  { type: "dropoff", label: "Parent handed a child over at drop-off", group: "Schools" },
+  { type: "pickup", label: "Child collected", group: "Schools" },
+  { type: "bus", label: "Child left on the bus", group: "Schools" },
+  { type: "late_pickup", label: "Still in school after closing", group: "Schools" },
+  { type: "director", label: "Lessons report for the director", group: "Schools" },
+  { type: "briefing", label: "Morning briefing / pastor's summary", group: "Schools" },
+  { type: "teacher_note", label: "Note from a teacher", group: "Schools" },
+  { type: "class_update", label: "Class update", group: "Schools" },
+  { type: "out_of_class", label: "Out of class too long (director)", group: "Schools" },
+  { type: "sick_bay", label: "Child went to the sick bay", group: "Schools" },
+  { type: "topup", label: "Wallet top-up receipt", group: "Wallet and fees" },
+  { type: "purchase", label: "Something bought with the wallet", group: "Wallet and fees" },
+  { type: "low_balance", label: "Wallet running low", group: "Wallet and fees" },
+  { type: "withdrawal", label: "Money withdrawn from the wallet", group: "Wallet and fees" },
+  { type: "refund", label: "Wallet refund", group: "Wallet and fees" },
+  { type: "wallet_notice", label: "Wallet notice (closing balance)", group: "Wallet and fees" },
+  { type: "vendor_paid", label: "Vendor paid out", group: "Wallet and fees" },
+  { type: "fee_bill", label: "School fees bill", group: "Wallet and fees" },
+  { type: "fee_reminder", label: "School fees reminder", group: "Wallet and fees" },
+  { type: "fee_receipt", label: "School fees receipt", group: "Wallet and fees" },
+  { type: "emergency", label: "Emergency message to parents", group: "Safety" },
+  { type: "missing_parent", label: "Child not seen in class (to parents)", group: "Safety" },
+  { type: "missing_clear", label: "Missing child found", group: "Safety" },
+  { type: "safety_alert", label: "Help request for the safety lead", group: "Safety" },
+  { type: "incident_affected", label: "Incident: your child was affected", group: "Safety" },
+  { type: "incident_involved", label: "Incident: your child was involved", group: "Safety" },
+  { type: "church_checkin", label: "Checked in, with the pickup code", group: "Churches" },
+  { type: "church_pickup", label: "Collected from church", group: "Churches" },
+  { type: "church_call", label: "Parent called to the room", group: "Churches" },
+  { type: "church_uncollected", label: "Child still waiting after the service", group: "Churches" },
+  { type: "church_welcome", label: "Welcome for first-timers", group: "Churches" },
+  { type: "church_pass", label: "First-timer's day pass", group: "Churches" },
+];
+
+export type TemplateStatus = "own" | "notice" | "missing";
+
+/** How each kind of message goes out right now: its own template, the general notice, or not at all. */
+export function templateChecklist() {
+  const ready = metaReady();
+  const notice = ready ? metaTemplateFor("notice") : null;
+  const otp = ready ? metaTemplateFor("otp") : null;
+  return {
+    metaReady: ready,
+    notice: notice?.name ?? null,
+    otp: otp?.name ?? null,
+    kinds: MESSAGE_KINDS.map((k) => {
+      const own = ready ? metaTemplateFor(k.type) : null;
+      const status: TemplateStatus = own ? "own" : notice ? "notice" : "missing";
+      return { ...k, template: own?.name ?? null, status };
+    }),
+  };
+}

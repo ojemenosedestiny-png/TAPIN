@@ -157,4 +157,34 @@ describe.skipIf(!enabled)("parent portal and WhatsApp", () => {
       else process.env.TERMII_WHATSAPP_DEVICE_ID = saved;
     }
   });
+  it("with SMS off, a message with no template of its own goes out through the general notice", async () => {
+    const saved = { sms: process.env.SMS_ENABLED, key: process.env.TERMII_API_KEY, sender: process.env.TERMII_SENDER_ID, token: process.env.WHATSAPP_ACCESS_TOKEN, phone: process.env.WHATSAPP_PHONE_NUMBER_ID };
+    process.env.WHATSAPP_ACCESS_TOKEN = "test-token-not-real"; // Meta "connected"; the sending itself is faked below
+    process.env.WHATSAPP_PHONE_NUMBER_ID = "test-phone-id";
+    process.env.SMS_ENABLED = "";
+    process.env.TERMII_API_KEY = "test-key-not-real";
+    process.env.TERMII_SENDER_ID = "TapInTest"; // ignored while SMS is off
+    try {
+      const { processOutbox } = await import("@/lib/alerts");
+      const sms: string[] = [];
+      const wa: { t: unknown; data: Record<string, string> }[] = [];
+      const smsNever = async (_c: unknown, _to: string, message: string): Promise<SendResult> => { sms.push(message); return { ok: true, messageId: "s" }; };
+      const waOk = async (_c: unknown, _to: string, t: unknown, data: Record<string, string>): Promise<SendResult> => { wa.push({ t, data }); return { ok: true, messageId: "w" }; };
+      const onlyNotice = (type: string) => (type === "notice" ? { deviceId: "meta", templateId: "tapin_notice:2" } : null);
+      await db.from("sms_logs").insert({
+        school_id: ids.school, guardian_id: ids.guardian, phone: parentPhone, type: "safety_alert", // sent at any hour, so the test works day and night
+        message: "Fire drill finished.\nAll children are safe.", dedupe_key: `${tag}-notice`,
+      });
+      await processOutbox(db, { send: smsNever, sendWa: waOk, templateFor: onlyNotice, schoolId: ids.school });
+      const { data: school } = await db.from("schools").select("name").eq("id", ids.school).single();
+      expect(sms).toEqual([]);
+      expect(wa).toEqual([{ t: { deviceId: "meta", templateId: "tapin_notice:2" }, data: { "1": school!.name, "2": "Fire drill finished. All children are safe." } }]);
+      const { data } = await db.from("sms_logs").select("status, channel").eq("dedupe_key", `${tag}-notice`).single();
+      expect(data).toEqual({ status: "sent", channel: "whatsapp" });
+    } finally {
+      for (const [k, v] of [["SMS_ENABLED", saved.sms], ["TERMII_API_KEY", saved.key], ["TERMII_SENDER_ID", saved.sender], ["WHATSAPP_ACCESS_TOKEN", saved.token], ["WHATSAPP_PHONE_NUMBER_ID", saved.phone]] as const) {
+        if (v === undefined) delete process.env[k]; else process.env[k] = v;
+      }
+    }
+  });
 });

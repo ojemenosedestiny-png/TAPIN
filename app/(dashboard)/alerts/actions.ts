@@ -6,8 +6,8 @@ import { requireSchoolArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
-import { ALERT_TYPES, processOutbox, SAMPLE_VARS, testAlertMessage, whatsappData, type AlertSettings } from "@/lib/alerts";
-import { messagingApi, sendSms, sendWhatsAppTemplate, termiiConfig, whatsappTemplateFor } from "@/lib/termii";
+import { ALERT_TYPES, processOutbox, SAMPLE_VARS, testAlertMessage, whatsappData, noticeData, type AlertSettings } from "@/lib/alerts";
+import { messagingApi, sendSms, sendWhatsAppTemplate, smsEnabled, termiiConfig, whatsappTemplateFor } from "@/lib/termii";
 import { formatNgPhone, normaliseNgPhone } from "@/lib/phone";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { alertSettingsSchema, chaseSettingsSchema, fieldErrors, idSchema, missingSettingsSchema, classUpdateSettingsSchema, outingSettingsSchema, patternSettingsSchema, sickBaySettingsSchema, wrapupSettingsSchema } from "@/lib/validation";
@@ -117,9 +117,11 @@ export async function sendTestAlert(_prev: TestAlertState, formData: FormData): 
 
   const cfg = termiiConfig(school.sms_sender_name);
   const api = messagingApi();
-  const template = whatsappTemplateFor(type);
+  // Its own template, or the general notice with the school's name and the message.
+  const own = whatsappTemplateFor(type);
+  const template = own ?? whatsappTemplateFor("notice");
   const asked = formData.get("via");
-  const via: "sms" | "whatsapp" = asked === "whatsapp" || asked === "sms" ? asked : cfg ? "sms" : "whatsapp";
+  const via: "sms" | "whatsapp" = !smsEnabled() ? "whatsapp" : asked === "whatsapp" || asked === "sms" ? asked : cfg ? "sms" : "whatsapp";
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "alerts.test", entity: "alert_settings", details: { type, via } });
 
   if (via === "whatsapp") {
@@ -127,7 +129,7 @@ export async function sendTestAlert(_prev: TestAlertState, formData: FormData): 
       return { ok: `Preview only. WhatsApp isn't connected for ${type} alerts yet, so nothing was sent.`, data: { message, sent: false, via } };
     }
     const vars = { "1": SAMPLE_VARS.full_name, "2": school.name, "3": type === "absence" ? SAMPLE_VARS.date : SAMPLE_VARS.time, "4": SAMPLE_VARS.reason };
-    const r = await sendWhatsAppTemplate(api, phone, template, whatsappData(vars));
+    const r = await sendWhatsAppTemplate(api, phone, template, own ? whatsappData(vars) : noticeData(school.name, message));
     if (!r.ok) return { errors: { _form: `WhatsApp refused it: ${r.error}` }, data: { message, sent: false, via } };
     return { ok: `Test WhatsApp sent to ${formatNgPhone(phone)}.`, data: { message, sent: true, via } };
   }

@@ -4,7 +4,7 @@ import { AlertTriangle, Bell, CreditCard, Eye, MessageSquare, PhoneCall, Receipt
 import { requireSchoolArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getBalance, termiiApi, termiiConfig, whatsappReady, whatsappTemplateFor } from "@/lib/termii";
+import { getBalance, smsEnabled, termiiApi, termiiConfig, whatsappReady, whatsappTemplateFor } from "@/lib/termii";
 import { formatNgPhone } from "@/lib/phone";
 import { schoolHas } from "@/lib/plans";
 import type { AlertSettings } from "@/lib/alerts";
@@ -49,8 +49,10 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
   const api = termiiApi();
   const wa = whatsappReady();
   const waTemplates = Object.fromEntries((["arrival", "late", "departure", "absence", "early"] as const).map((t) => [t, !!whatsappTemplateFor(t)])) as Record<"arrival" | "late" | "departure" | "absence" | "early", boolean>;
-  const waMissing = Object.entries(waTemplates).filter(([, ok]) => !ok).map(([t]) => t);
-  const balance = api ? await getBalance(api) : null;
+  // The general notice template carries any message without its own template.
+  const waMissing = whatsappTemplateFor("notice") ? [] : Object.entries(waTemplates).filter(([, ok]) => !ok).map(([t]) => t);
+  const sms = smsEnabled();
+  const balance = sms && api ? await getBalance(api) : null;
   const sent = (used.data as number) ?? 0;
   const allowance = (settings as AlertSettings).monthly_allowance;
   const pct = allowance ? Math.min(100, Math.round((sent / allowance) * 100)) : 100;
@@ -64,14 +66,14 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageHeader title="Alerts" description={org ? "Notices for your admin team: late arrivals, early leavers, wrong PINs, unknown cards and offline kiosks." : "SMS to guardians and alerts for your admin team."} />
+      <PageHeader title="Alerts" description={org ? "Notices for your admin team: late arrivals, early leavers, wrong PINs, unknown cards and offline kiosks." : "WhatsApp messages to guardians, and alerts for your admin team."} />
 
       {!org && <>
       {!cfg && wa && (
         <div className="mb-6 flex items-start gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-900" role="status">
           <MessageSquare className="mt-0.5 size-5 shrink-0" aria-hidden />
           <p>
-            <strong>Alerts go to parents by WhatsApp.</strong> SMS starts automatically once your sender ID is approved; parents can then choose either.
+            <strong>Messages go to parents by WhatsApp.</strong>{sms && " SMS starts automatically once your sender ID is approved; parents can then choose either."}
             {waMissing.length > 0 && <> No WhatsApp template yet for: {waMissing.join(", ")}. Those alerts are not sent until one is added.</>}
           </p>
         </div>
@@ -79,24 +81,30 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
       {!cfg && !wa && (
         <div className="mb-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950" role="status">
           <AlertTriangle className="mt-0.5 size-5 shrink-0" aria-hidden />
-          <p><strong>Messages to parents aren&apos;t connected yet.</strong> They are being saved but not sent. Connect WhatsApp in Termii (TERMII_WHATSAPP_DEVICE_ID and the template ids), or add an approved SMS sender ID (TERMII_SENDER_ID). Messages older than 6 hours are dropped rather than sent late.</p>
+          <p><strong>Messages to parents aren&apos;t connected yet.</strong> They are being saved but not sent. Connect Meta WhatsApp: WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID in Vercel, and the message templates. Messages older than 6 hours are dropped rather than sent late.</p>
         </div>
       )}
 
       {/* Summary cards */}
       <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="surface rounded-xl p-5 shadow-sm">
-          <p className="text-sm text-muted-foreground">SMS this month</p>
+          <p className="text-sm text-muted-foreground">Messages this month</p>
           <p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{sent.toLocaleString()} <span className="text-base font-normal text-muted-foreground">/ {allowance.toLocaleString()}</span></p>
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Allowance used">
             <div className={cn("h-full rounded-full", pct >= 90 ? "bg-danger" : pct >= 75 ? "bg-warn" : "bg-brand")} style={{ width: `${pct}%` }} />
           </div>
-          {pct >= 90 && <p className="mt-2 text-xs text-red-700">{pct >= 100 ? "Allowance used up — SMS have stopped." : "Almost used up."}</p>}
+          {pct >= 90 && <p className="mt-2 text-xs text-red-700">{pct >= 100 ? "Allowance used up: messages have stopped." : "Almost used up."}</p>}
         </div>
         <div className="surface rounded-xl p-5 shadow-sm">
-          <p className="text-sm text-muted-foreground">Termii balance</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{balance ? `${balance.currency} ${balance.balance.toLocaleString()}` : "—"}</p>
-          <p className="mt-2 text-xs text-muted-foreground">{[cfg ? `SMS: ${cfg.senderId} (${cfg.channel === "dnd" ? "transactional" : "generic"})` : "SMS: waiting for sender ID", wa ? "WhatsApp: on" : "WhatsApp: off"].join(" · ")}</p>
+          {sms ? <>
+            <p className="text-sm text-muted-foreground">Termii balance</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{balance ? `${balance.currency} ${balance.balance.toLocaleString()}` : "—"}</p>
+            <p className="mt-2 text-xs text-muted-foreground">{[cfg ? `SMS: ${cfg.senderId} (${cfg.channel === "dnd" ? "transactional" : "generic"})` : "SMS: waiting for sender ID", wa ? "WhatsApp: on" : "WhatsApp: off"].join(" · ")}</p>
+          </> : <>
+            <p className="text-sm text-muted-foreground">WhatsApp</p>
+            <p className="mt-1 text-2xl font-semibold text-ink">{wa ? "Connected" : "Not connected"}</p>
+            <p className="mt-2 text-xs text-muted-foreground">Every message goes by WhatsApp, through Meta.</p>
+          </>}
         </div>
         <div className="surface rounded-xl p-5 shadow-sm">
           <p className="text-sm text-muted-foreground">Waiting to send</p>
@@ -106,14 +114,14 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
         <Link href="/alerts?status=failed#sms-log" className="surface rounded-xl p-5 shadow-sm transition hover:border-red-300">
           <p className="text-sm text-muted-foreground">Failed after 3 retries</p>
           <p className={cn("mt-1 text-2xl font-semibold tabular-nums", failedCount.count ? "text-red-700" : "text-ink")}>{failedCount.count ?? 0}</p>
-          <p className="mt-2 text-xs text-muted-foreground">Retry from the SMS log</p>
+          <p className="mt-2 text-xs text-muted-foreground">Retry from the message log</p>
         </Link>
       </div>
 
       {/* Try it */}
       <section className="mb-10" aria-labelledby="try-it">
         <h2 id="try-it" className="mb-3 text-lg font-semibold text-ink">Test sounds and alerts</h2>
-        <TestPanel schoolName={school.name} channels={{ sms: !!cfg, whatsapp: wa, waTemplates }} templates={{
+        <TestPanel schoolName={school.name} channels={{ sms: !!cfg, smsOn: sms, whatsapp: wa, waTemplates }} templates={{
           arrival: (settings as AlertSettings).arrival_template, late: (settings as AlertSettings).late_template,
           departure: (settings as AlertSettings).departure_template, absence: (settings as AlertSettings).absence_template,
           early: (settings as AlertSettings).early_template,
@@ -128,7 +136,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
           {unread > 0 && <MarkAllReadButton />}
         </div>
         {(notes ?? []).length === 0 ? (
-          <p className="rounded-xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground">Nothing needs attention. Unknown cards, offline kiosks and failed SMS show up here.</p>
+          <p className="rounded-xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground">Nothing needs attention. Unknown cards, offline kiosks and failed messages show up here.</p>
         ) : (
           <ul className="divide-y divide-border surface rounded-xl">
             {(notes ?? []).map((n) => {
@@ -154,14 +162,14 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
 
       <section className="mb-10" aria-labelledby="settings">
         <h2 id="settings" className="mb-3 text-lg font-semibold text-ink">Alert settings</h2>
-        <AlertSettingsForm settings={settings as AlertSettings} schoolName={school.name} features={features} today={localDate(new Date(), tz)} />
+        <AlertSettingsForm smsOn={sms} settings={settings as AlertSettings} schoolName={school.name} features={features} today={localDate(new Date(), tz)} />
       </section>
 
-      {/* SMS log */}
+      {/* Message log */}
       <section id="sms-log" aria-labelledby="log">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 id="log" className="text-lg font-semibold text-ink">SMS log</h2>
-          <nav aria-label="SMS status" className="flex flex-wrap gap-1.5">
+          <h2 id="log" className="text-lg font-semibold text-ink">Message log</h2>
+          <nav aria-label="Message status" className="flex flex-wrap gap-1.5">
             {FILTERS.map((f) => (
               <Link key={f} href={f === "all" ? "/alerts#sms-log" : `/alerts?status=${f}#sms-log`} aria-current={filter === f ? "page" : undefined}
                 className={cn("rounded-full px-3 py-1 text-xs font-medium capitalize ring-1 ring-inset", filter === f ? "bg-primary text-primary-foreground ring-brand" : "bg-card text-muted-foreground ring-border hover:text-ink")}>

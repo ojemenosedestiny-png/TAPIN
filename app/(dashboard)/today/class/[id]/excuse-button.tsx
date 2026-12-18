@@ -28,7 +28,7 @@ export function ExcuseButton({ studentId, name, date }: { studentId: string; nam
         <form action={action} className="space-y-4">
           <DialogHeader>
             <DialogTitle>Excuse {name}</DialogTitle>
-            <DialogDescription>No absence SMS is sent for an excused day.</DialogDescription>
+            <DialogDescription>No absence message is sent for an excused day.</DialogDescription>
           </DialogHeader>
           <input type="hidden" name="student_id" value={studentId} />
           <input type="hidden" name="date" value={date} />

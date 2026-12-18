@@ -12,7 +12,7 @@ import { CLASS_SAMPLE, renderClassTemplate } from "@/lib/class-updates";
 
 const TYPES = [
   { key: "arrival", title: "Arrival", when: "First valid tap of the day", to: "All linked guardians" },
-  { key: "late", title: "Late arrival", when: "Sign-in after resumption time (replaces the arrival SMS)", to: "Guardians + class teacher dashboard" },
+  { key: "late", title: "Late arrival", when: "Sign-in after resumption time (replaces the arrival message)", to: "Guardians + class teacher dashboard" },
   { key: "departure", title: "Departure", when: "Sign-out tap after closing time", to: "All linked guardians" },
   { key: "absence", title: "Absence", when: "No sign-in by the absence cutoff time", to: "All linked guardians" },
   { key: "early", title: "Early release", when: "Signed out before closing, released by the school", to: "All linked guardians · always sent" },
@@ -37,7 +37,7 @@ const CHASE = {
   to: "All linked guardians · no reply by the call time goes to the office",
 } as const;
 
-export function AlertSettingsForm({ settings, schoolName, features, today }: { settings: AlertSettings; schoolName: string; features: { chase: boolean; wrapup: boolean; missing: boolean; pattern: boolean; outings: boolean; updates: boolean }; today: string }) {
+export function AlertSettingsForm({ settings, schoolName, features, today, smsOn = false }: { smsOn?: boolean; settings: AlertSettings; schoolName: string; features: { chase: boolean; wrapup: boolean; missing: boolean; pattern: boolean; outings: boolean; updates: boolean }; today: string }) {
   const [state, action, pending] = useActionState(saveAlertSettings, {});
   useActionFeedback(state);
   const e = state.errors ?? {};
@@ -113,8 +113,8 @@ export function AlertSettingsForm({ settings, schoolName, features, today }: { s
                 <div>
                   <p className="mb-1.5 text-sm font-medium text-ink">Preview</p>
                   <div className="rounded-2xl rounded-tl-sm bg-muted px-4 py-3 text-sm text-ink">{preview}</div>
-                  <p className={cn("mt-1.5 text-xs tabular-nums", pages > 1 ? "text-amber-800" : "text-muted-foreground")}>
-                    {preview.length} characters · {pages} SMS page{pages > 1 ? "s" : ""} per guardian{pages > 1 ? " (costs more)" : ""}
+                  <p className={cn("mt-1.5 text-xs tabular-nums", smsOn && pages > 1 ? "text-amber-800" : "text-muted-foreground")}>
+                    {preview.length} characters{smsOn && <> · {pages} SMS page{pages > 1 ? "s" : ""} per guardian{pages > 1 ? " (costs more)" : ""}</>}
                   </p>
                 </div>
               </div>
@@ -137,7 +137,7 @@ export function AlertSettingsForm({ settings, schoolName, features, today }: { s
         ) : (
           <fieldset className="surface rounded-xl p-5 shadow-sm">
             <legend className="font-semibold text-ink">Daily summary</legend>
-            <p className="mb-3 text-sm text-muted-foreground">Save cost: one evening SMS with arrival and departure times instead of two.</p>
+            <p className="mb-3 text-sm text-muted-foreground">Save cost: one evening message with arrival and departure times instead of two.</p>
             <Switch name="summary_mode" defaultChecked={settings.summary_mode} label="Daily summary" onChange={setSummary} />
             <Field name="summary_time" label="Send at" type="time" defaultValue={settings.summary_time.slice(0, 5)} error={e.summary_time} className="mt-3" />
           </fieldset>
@@ -152,8 +152,8 @@ export function AlertSettingsForm({ settings, schoolName, features, today }: { s
         </fieldset>
         <fieldset className="surface rounded-xl p-5 shadow-sm">
           <legend className="font-semibold text-ink">Monthly allowance</legend>
-          <p className="mb-3 text-sm text-muted-foreground">Sending stops when this many SMS have gone out this month.</p>
-          <Field name="monthly_allowance" label="SMS per month" type="number" min={0} inputMode="numeric" defaultValue={settings.monthly_allowance} error={e.monthly_allowance} />
+          <p className="mb-3 text-sm text-muted-foreground">Sending stops when this many messages have gone out this month.</p>
+          <Field name="monthly_allowance" label="Messages per month" type="number" min={0} inputMode="numeric" defaultValue={settings.monthly_allowance} error={e.monthly_allowance} />
         </fieldset>
       </div>
 

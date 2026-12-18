@@ -126,7 +126,13 @@ export function whatsappData(vars: Record<string, unknown>): Record<string, stri
   return out;
 }
 
-/** WhatsApp only when the guardian chose it and a template exists for this kind of message. */
+/**
+ * The general template (WHATSAPP_TEMPLATE_NOTICE, "Message from {{1}}: {{2}}") for a message with no template of its own:
+ * the school's name and the message on one line (Meta refuses line breaks, tabs and long runs of spaces in a blank).
+ */
+export function noticeData(school: string, message: string): Record<string, string> {
+  return { "1": school, "2": message.replace(/\s+/g, " ").trim().slice(0, 1000) };
+}
 /**
  * How to reach a guardian. With SMS available, their own choice (SMS unless they picked WhatsApp).
  * Without SMS (no approved sender ID yet), WhatsApp for everyone. Null: no way to send this alert yet.

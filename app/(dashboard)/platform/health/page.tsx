@@ -4,6 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { cn } from "@/lib/utils";
 import { BACKUP_BUCKET } from "@/lib/backup";
+import { smsEnabled } from "@/lib/termii";
+import { templateChecklist } from "@/lib/whatsapp-templates";
 
 /** The newest nightly backup: when it finished, from its manifest. Null when none was found. */
 async function lastBackup(): Promise<{ at: Date; hoursAgo: number; tables: number } | null> {
@@ -100,6 +102,8 @@ export default async function HealthPage() {
         ))}
       </div>
 
+      <WhatsAppChecklist />
+
       <section className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[1.2fr_1fr]">
         <div className="surface rounded-xl p-5">
           <h2 className="text-base font-semibold text-ink">Largest tables</h2>
@@ -131,5 +135,49 @@ export default async function HealthPage() {
         </div>
       </section>
     </>
+  );
+}
+
+/** Which messages go out on WhatsApp, and with which template. Nothing goes by SMS unless SMS_ENABLED=1. */
+function WhatsAppChecklist() {
+  const c = templateChecklist();
+  const groups = [...new Set(c.kinds.map((k) => k.group))];
+  const missing = c.kinds.filter((k) => k.status === "missing").length;
+  const pill = { own: "bg-emerald-100 text-emerald-900", notice: "bg-sky-100 text-sky-900", missing: "bg-red-100 text-red-800" } as const;
+  const said = { own: "Own template", notice: "General notice", missing: "Not sent" } as const;
+  return (
+    <section className="surface mt-8 rounded-xl p-5" aria-labelledby="wa-h">
+      <h2 id="wa-h" className="text-base font-semibold text-ink">WhatsApp messages</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {c.metaReady ? "Meta WhatsApp is connected." : "Meta WhatsApp isn't connected: add WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID in Vercel."}{" "}
+        {smsEnabled() ? "SMS is also on (SMS_ENABLED=1)." : "SMS is off: every message goes by WhatsApp."}
+      </p>
+      <ul className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+        <li className={cn("rounded-lg border px-4 py-3", c.notice ? "border-border" : "border-red-300 bg-red-50/50")}>
+          <p className="font-medium text-ink">General notice: {c.notice ?? "not set"}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Carries every message that has no template of its own. Vercel: WHATSAPP_TEMPLATE_NOTICE = tapin_notice:2</p>
+        </li>
+        <li className={cn("rounded-lg border px-4 py-3", c.otp ? "border-border" : "border-red-300 bg-red-50/50")}>
+          <p className="font-medium text-ink">Sign-in codes: {c.otp ?? "not set"}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Without it, nobody can sign in with their phone number. Vercel: WHATSAPP_TEMPLATE_OTP</p>
+        </li>
+      </ul>
+      <p className="mt-4 text-sm text-ink">{missing === 0 ? "Every kind of message can be sent." : `${missing} kinds of message can't be sent until the general notice template is set.`}</p>
+      <div className="mt-3 grid grid-cols-1 gap-x-8 gap-y-4 lg:grid-cols-2">
+        {groups.map((g) => (
+          <div key={g}>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g}</h3>
+            <ul className="mt-1 divide-y divide-border">
+              {c.kinds.filter((k) => k.group === g).map((k) => (
+                <li key={k.type} className="flex items-center justify-between gap-3 py-1.5 text-sm">
+                  <span className="min-w-0 text-ink">{k.label}<span className="ml-2 font-mono text-[11px] text-muted-foreground">{k.template ?? k.type}</span></span>
+                  <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium", pill[k.status])}>{said[k.status]}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

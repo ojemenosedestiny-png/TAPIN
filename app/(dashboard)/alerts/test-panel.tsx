@@ -22,10 +22,11 @@ const SOUNDS: { name: SoundName; label: string; hint: string; Icon: typeof LogIn
 
 const LABEL: Record<AlertType, string> = { arrival: "Arrival", late: "Late arrival", departure: "Departure", absence: "Absence", early: "Early release" };
 
-export type Channels = { sms: boolean; whatsapp: boolean; waTemplates: Record<AlertType, boolean> };
+/** smsOn: SMS is switched on at all (SMS_ENABLED=1). Off: WhatsApp only, no channel choice. */
+export type Channels = { sms: boolean; smsOn: boolean; whatsapp: boolean; waTemplates: Record<AlertType, boolean> };
 
 export function TestPanel({ templates, schoolName, channels }: { templates: Record<AlertType, string>; schoolName: string; channels: Channels }) {
-  const [via, setVia] = useState<"sms" | "whatsapp">(channels.sms || !channels.whatsapp ? "sms" : "whatsapp");
+  const [via, setVia] = useState<"sms" | "whatsapp">(channels.smsOn && (channels.sms || !channels.whatsapp) ? "sms" : "whatsapp");
   const [playing, setPlaying] = useState<SoundName | null>(null);
   const [type, setType] = useState<AlertType>("arrival");
   const [state, action, pending] = useActionState<TestAlertState, FormData>(sendTestAlert, {});
@@ -88,7 +89,7 @@ export function TestPanel({ templates, schoolName, channels }: { templates: Reco
         </div>
         <FormError state={state} />
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          {channels.whatsapp && (
+          {channels.smsOn && channels.whatsapp && (
             <div className="space-y-1.5 sm:col-span-2">
               <span className="text-sm font-medium text-ink">Send by</span>
               <div role="radiogroup" aria-label="Send by" className="flex gap-2">
@@ -123,7 +124,7 @@ export function TestPanel({ templates, schoolName, channels }: { templates: Reco
               {state.data.sent
                 ? state.data.via === "whatsapp" ? "Sent by WhatsApp, using your approved template." : "Delivered to the SMS provider."
                 : state.errors?._form ? "Not sent: see the reason above."
-                : state.data.via === "whatsapp" ? "Not sent: no WhatsApp template for this alert yet." : "Not sent: SMS isn't connected yet (waiting for the sender ID)."}
+                : state.data.via === "whatsapp" ? "Not sent: WhatsApp isn't connected, or there is no template for this alert yet." : "Not sent: SMS isn't connected yet (waiting for the sender ID)."}
             </p>
           )}
         </div>
