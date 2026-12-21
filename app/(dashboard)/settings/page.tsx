@@ -1,5 +1,7 @@
 import { schoolTeam } from "@/lib/team";
-import { roleLabel, isAdminRole } from "@/lib/auth/roles";
+import { inviteTemplateReady, linkStates, type LinkState } from "@/lib/invite-send";
+import { NewTeamLinkDialog, SendLinksDialog } from "./team-links";
+import { roleLabel, isAdminRole, mayManageRole } from "@/lib/auth/roles";
 import type { Metadata } from "next";
 import { smsEnabled } from "@/lib/termii";
 import { CalendarOff, Trash2 } from "lucide-react";
@@ -50,6 +52,9 @@ export default async function SettingsPage() {
     supabase.rpc("my_subscription"), // plan name, renewal date and status only: never a price
     supabase.rpc("staff_pin_status"), // who has a PIN: never the PIN
   ]);
+  // Who has signed in, and whose personal link is waiting or out of date.
+  const links = await linkStates(createAdminClient(), user.schoolId, team.map((m) => m.id));
+  const notIn = new Set(team.filter((m) => links.get(m.id)?.state !== "active" && mayManageRole(user.role, m.role)).map((m) => m.id)).size;
   const photosOn = await schoolHas(createAdminClient(), user.schoolId, "photo_snap");
   const photos = photosOn ? await photoSettings(createAdminClient(), user.schoolId) : null;
   const walletLimits = (await schoolHas(createAdminClient(), user.schoolId, "wallet")) ? await topupLimits(createAdminClient(), user.schoolId) : null;
@@ -276,6 +281,12 @@ export default async function SettingsPage() {
         <section className="surface rounded-xl p-6 shadow-sm xl:col-span-2" aria-labelledby="team">
           <h2 id="team" className="text-lg font-semibold text-ink">Team</h2>
           <p className="mt-1 text-sm text-muted-foreground">{user.schoolKind === "church" ? "Logins for your church. Admins see and manage everything. A room leader sees the children in their own rooms: choose their rooms on the Rooms page." : org ? "Dashboard logins for your organisation. Admins see and manage everything." : "Dashboard logins for your school. The Director and school admins see and manage everything; only a Director can add or change a Director. Teachers see attendance for their own classes only. One person can have several roles, here or at another school."}</p>
+          {notIn > 0 && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/50 px-4 py-3 text-sm">
+              <p className="text-muted-foreground">{notIn === 1 ? "1 person hasn't" : `${notIn} people haven't`} signed in yet.{inviteTemplateReady() ? "" : " Until TapIn can send links by WhatsApp, use New link to get each person's link and send it yourself."}</p>
+              {inviteTemplateReady() && <SendLinksDialog count={notIn} />}
+            </div>
+          )}
           <ul className="mt-4 divide-y divide-border rounded-xl border border-border">
             {team.map((m) => (
               <li key={`${m.id}:${m.role}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
@@ -283,7 +294,10 @@ export default async function SettingsPage() {
                   <p className="truncate font-medium text-ink">{m.name}{m.id === user.id && <span className="text-muted-foreground"> (you)</span>}</p>
                   <p className="truncate text-muted-foreground">{m.email}</p>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                  <LinkStatus state={links.get(m.id)} tz={school.timezone} />
+                  {links.get(m.id)?.state !== "active" && links.get(m.id) && mayManageRole(user.role, m.role) && m.id !== user.id
+                    && <NewTeamLinkDialog member={{ key: `${m.id}:${m.role}`, name: m.name }} phone={links.get(m.id)?.phone ?? null} />}
                   <StatusPill tone={isAdminRole(m.role) ? "teal" : "slate"} dot={false}>{roleLabel(m.role, user.schoolKind, m.title)}</StatusPill>
                   <TeamMemberActions member={m} actor={user.role} isSelf={m.id === user.id} staff={staffList ?? []} kind={user.schoolKind ?? "school"} />
                 </div>
@@ -296,4 +310,14 @@ export default async function SettingsPage() {
       </div>
     </>
   );
+}
+
+/** Signed in (and when), link waiting, or link out of date. */
+function LinkStatus({ state, tz }: { state: LinkState | undefined; tz: string }) {
+  if (!state) return null;
+  const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: tz }).format(new Date(iso));
+  if (state.state === "active") return state.lastSignIn ? <span className="text-xs text-muted-foreground">Last signed in {day(state.lastSignIn)}</span> : null;
+  if (state.state === "invited") return <StatusPill tone="amber">Invited{state.expires ? `, link until ${day(state.expires)}` : ""}</StatusPill>;
+  if (state.state === "expired") return <StatusPill tone="red">Link expired</StatusPill>;
+  return <StatusPill tone="slate">Not signed in yet</StatusPill>;
 }

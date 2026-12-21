@@ -1,34 +1,16 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Copy, KeyRound, MessageCircle, UserPlus } from "lucide-react";
-import { toast } from "sonner";
+import { KeyRound, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FormError, SelectField } from "@/components/forms/field";
-import type { Invite } from "@/lib/invites";
 import { createSchoolUser, newInvite, type FormState } from "./actions";
 
 type School = { id: string; name: string; kind: string };
 
-/** A set-password link, shown once, with a ready WhatsApp message. TapIn's own team presses send. */
-export function InvitePanel({ invite }: { invite: Invite }) {
-  const copy = () => navigator.clipboard.writeText(invite.link).then(() => toast.success("Link copied."), () => toast.error("Could not copy. Select the link instead."));
-  const to = invite.phone ? invite.phone.replace(/\D/g, "") : "";
-  return (
-    <div className="space-y-3 rounded-xl border border-brand/25 bg-brand-light/60 p-4">
-      <div>
-        <p className="text-sm font-semibold text-ink">Link for {invite.name}</p>
-        <p className="mt-0.5 text-xs leading-5 text-muted-foreground">They choose their own password with it. It works once and lasts 7 days. Copy or send it now: it isn&apos;t shown again.</p>
-      </div>
-      <p className="break-all rounded-lg bg-card px-3 py-2 font-mono text-xs text-ink select-all">{invite.link}</p>
-      <div className="flex flex-wrap gap-2">
-        <Button asChild size="sm"><a href={`https://wa.me/${to}?text=${encodeURIComponent(invite.message)}`} target="_blank" rel="noreferrer"><MessageCircle className="size-4" aria-hidden /> Open in WhatsApp</a></Button>
-        <Button type="button" size="sm" variant="outline" onClick={copy}><Copy className="size-4" aria-hidden /> Copy link</Button>
-      </div>
-    </div>
-  );
-}
+export { InvitePanel } from "@/components/forms/invite-panel";
+import { InvitePanel } from "@/components/forms/invite-panel";
 
 function AddLoginForm({ school, close }: { school: School; close: () => void }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createSchoolUser, {});
@@ -85,11 +67,12 @@ function NewLinkForm({ schoolId, person, close }: { schoolId: string; person: { 
     <form action={action} className="space-y-4">
       <DialogHeader>
         <DialogTitle>New link for {person.name}</DialogTitle>
-        <DialogDescription>For choosing a password. Any link you sent before stops working.</DialogDescription>
+        <DialogDescription>For choosing a password. Any link sent before stops working. It goes to them by WhatsApp when TapIn can send it; otherwise you get it here to send.</DialogDescription>
       </DialogHeader>
       <input type="hidden" name="id" value={schoolId} />
       <input type="hidden" name="user_id" value={person.id} />
       <FormError state={state} />
+      {state.ok && !state.invite && <p role="status" className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">{state.ok}</p>}
       {state.invite && <InvitePanel invite={state.invite} />}
       <DialogFooter>{state.ok
         ? <Button type="button" onClick={close}>Done</Button>

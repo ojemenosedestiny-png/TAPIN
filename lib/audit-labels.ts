@@ -46,7 +46,7 @@ export const AUDIT_GROUPS: Record<string, { label: string; actions: Record<strin
   security: {
     label: "Logins and security",
     actions: {
-      "user.create": "Created a login", "user.invite": "Made a set-password link", "user.invite_used": "Chose their password", "user.password_reset": "Reset a password", "user.email_change": "Changed a login email",
+      "user.create": "Created a login", "user.invite": "Sent a personal sign-in link", "user.invite_used": "Chose their password", "user.password_reset": "Reset a password", "user.email_change": "Changed a login email",
       "auth.mfa_enabled": "Turned on two-factor login", "auth.mfa_disabled": "Turned off two-factor login", "auth.mfa_verified": "Signed in with two-factor",
     },
   },

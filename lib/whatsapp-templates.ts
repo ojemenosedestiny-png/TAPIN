@@ -48,9 +48,11 @@ export const MESSAGE_KINDS: MessageKind[] = [
   { type: "church_uncollected", label: "Child still waiting after the service", group: "Churches" },
   { type: "church_welcome", label: "Welcome for first-timers", group: "Churches" },
   { type: "church_pass", label: "First-timer's day pass", group: "Churches" },
+  { type: "account_invite", label: "Personal link to set up a staff account", group: "Sign-in" },
 ];
 
 export type TemplateStatus = "own" | "notice" | "missing";
+const NO_NOTICE = new Set(["account_invite"]);
 
 /** How each kind of message goes out right now: its own template, the general notice, or not at all. */
 export function templateChecklist() {
@@ -63,7 +65,8 @@ export function templateChecklist() {
     otp: otp?.name ?? null,
     kinds: MESSAGE_KINDS.map((k) => {
       const own = ready ? metaTemplateFor(k.type) : null;
-      const status: TemplateStatus = own ? "own" : notice ? "notice" : "missing";
+      // A personal link needs its own template (with a button); without it the admin sends the link from their own WhatsApp.
+      const status: TemplateStatus = own ? "own" : notice && !NO_NOTICE.has(k.type) ? "notice" : "missing";
       return { ...k, template: own?.name ?? null, status };
     }),
   };

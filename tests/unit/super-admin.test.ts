@@ -3,6 +3,10 @@ import { acceptInvite, createInvite, inviteHash, openInvite } from "@/lib/invite
 import { changedFields, logoBytes, personSchema } from "@/lib/school-schema";
 import { OPEN_WHEN_SUSPENDED, canAccessAs } from "@/lib/auth/roles";
 import { PLATFORM_ACTIONS, auditDetail, auditLabel } from "@/lib/audit-labels";
+import { deliverInvite, linkStates } from "@/lib/invite-send";
+
+const audits = vi.hoisted(() => [] as Record<string, unknown>[]);
+vi.mock("@/lib/audit", () => ({ writeAudit: async (a: Record<string, unknown>) => { audits.push(a); } }));
 
 // ---- a small stand-in for the database: login_invites plus the people and schools they point to ----
 type Row = Record<string, unknown>;
@@ -21,6 +25,8 @@ function table(rows: () => Row[]) {
       eq: (k: string, v: unknown) => (filters.push((r) => r[k] === v), b),
       is: (k: string, v: unknown) => (filters.push((r) => (r[k] ?? null) === v), b),
       gt: (k: string, v: string) => (filters.push((r) => String(r[k]) > v), b),
+      in: (k: string, v: unknown[]) => (filters.push((r) => v.includes(r[k])), b),
+      order: () => b,
       select: () => ((wantRows = true), b),
       maybeSingle: async () => ({ data: run()[0] ?? null, error: null }),
       then: (ok: (v: unknown) => void) => { const data = run(); ok({ data: wantRows ? data : null, error: null }); },
@@ -126,5 +132,58 @@ describe("a suspended school", () => {
     for (const shut of ["today", "students", "wallet", "fees", "moments", "lessons", "reports", "settings", "staff"] as const) expect(OPEN_WHEN_SUSPENDED).not.toContain(shut);
     expect(canAccessAs("teacher", "room", "church")).toBe(true);
     expect(canAccessAs("school_admin", "emergency", "school")).toBe(true);
+  });
+});
+
+describe("sending someone their personal link", () => {
+  const person = { userId: "u1", name: "Ada Obi", schoolId: "s1", school: "Test School", role: "Accountant", phone: "+2348031234567", actorId: "me" };
+  beforeEach(() => {
+    Object.assign(db, { invites: [], signedIn: new Set(), passwords: new Map(), failPassword: false });
+    audits.length = 0;
+    vi.stubEnv("WHATSAPP_ACCESS_TOKEN", "EAAtest"); vi.stubEnv("WHATSAPP_PHONE_NUMBER_ID", "123");
+    vi.stubEnv("WHATSAPP_TEMPLATE_ACCOUNT_INVITE", "school_account_invite:3");
+  });
+
+  it("sends it by WhatsApp naming the person, their role and the school, with the code in the button", async () => {
+    const send = vi.fn(async () => ({ ok: true as const, messageId: "m1" }));
+    const d = await deliverInvite(fake, person, send);
+    expect(d.status).toBe("sent");
+    const [to, template, data] = send.mock.calls[0] as unknown as [string, { name: string }, Record<string, string>];
+    expect(to).toBe("+2348031234567");
+    expect(template.name).toBe("school_account_invite");
+    expect(data).toMatchObject({ 1: "Ada Obi", 2: "Accountant", 3: "Test School" });
+    expect(db.invites[0]!.token_hash).toBe(inviteHash(data.button!));
+    expect(audits[0]).toMatchObject({ action: "user.invite", details: { name: "Ada Obi", role: "Accountant", sent: "by WhatsApp" } });
+    expect(JSON.stringify(audits)).not.toContain(data.button!); // the link never goes in the History
+  });
+
+  it("hands the link over to send by hand when there is no template, no number, or WhatsApp fails", async () => {
+    const send = vi.fn(async () => ({ ok: false as const, error: "Meta 400", retryable: false }));
+    expect((await deliverInvite(fake, person, send)).status).toBe("share");
+    expect((await deliverInvite(fake, { ...person, phone: null }, send)).status).toBe("share");
+    vi.stubEnv("WHATSAPP_TEMPLATE_ACCOUNT_INVITE", "");
+    const d = await deliverInvite(fake, person, send);
+    expect(d.status === "share" && d.invite.message).toContain("your TapIn Accountant account at Test School");
+    expect(send).toHaveBeenCalledTimes(1); // only the first had both a number and a template
+    expect(audits.at(-1)).toMatchObject({ details: { sent: "link shown to send" } });
+    expect(db.invites.filter((r) => !r.used_at)).toHaveLength(1); // each new link replaced the one before
+  });
+
+  it("makes no link for someone who has signed in", async () => {
+    db.signedIn.add("u1");
+    expect((await deliverInvite(fake, person, vi.fn())).status).toBe("signed_in");
+    expect(db.invites).toHaveLength(0);
+  });
+
+  it("tells the team list who is active, invited or out of date", async () => {
+    db.signedIn.add("u3");
+    db.invites.push({ id: "a", user_id: "u1", school_id: "s1", expires_at: "2999-01-01T00:00:00Z", used_at: null, phone: "+2348031234567" });
+    db.invites.push({ id: "b", user_id: "u2", school_id: "s1", expires_at: "2020-01-01T00:00:00Z", used_at: null, phone: null });
+    const st = await linkStates(fake, "s1", ["u1", "u2", "u3", "u4", "u1"]);
+    expect([...st.keys()]).toEqual(["u1", "u2", "u3", "u4"]);
+    expect(st.get("u1")).toMatchObject({ state: "invited", phone: "+2348031234567" });
+    expect(st.get("u2")?.state).toBe("expired");
+    expect(st.get("u3")).toMatchObject({ state: "active", lastSignIn: "2026-12-01T10:00:00Z" });
+    expect(st.get("u4")?.state).toBe("none");
   });
 });

@@ -11,6 +11,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { fieldErrors, passwordSchema } from "@/lib/validation";
 import type { ActionState } from "@/components/forms/field";
+import { homePath } from "@/lib/auth/roles";
+import { LAST_SIGN_IN_COOKIE, LAST_SIGN_IN_OPTIONS, groupOf, pickRole } from "@/lib/auth/sign-in-pages";
+import { myMemberships } from "@/lib/team";
 
 const schema = z.object({ token: z.string(), password: passwordSchema, confirm: z.string() })
   .refine((v) => v.password === v.confirm, { message: "The two passwords don't match.", path: ["confirm"] });
@@ -30,6 +33,14 @@ export async function choosePassword(_prev: ActionState, fd: FormData): Promise<
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email: invite.email, password: parsed.data.password });
   if (error) redirect("/login"); // the password is saved; they can type it
-  (await cookies()).set(LAST_ACTIVE_COOKIE, String(Date.now()), LAST_ACTIVE_OPTIONS);
-  redirect("/today");
+  const jar = await cookies();
+  jar.set(LAST_ACTIVE_COOKIE, String(Date.now()), LAST_ACTIVE_OPTIONS);
+  // Straight to their own page, at the school that invited them, in the role they were added for.
+  const db = createAdminClient();
+  const role = pickRole((await myMemberships(db, invite.userId)).filter((m) => m.schoolId === invite.schoolId));
+  if (!role) redirect("/today");
+  const group = groupOf(role.role, role.title);
+  if (group) jar.set(LAST_SIGN_IN_COOKIE, group, LAST_SIGN_IN_OPTIONS);
+  await db.rpc("member_switch", { p_user: invite.userId, p_school: invite.schoolId, p_role: role.role });
+  redirect(homePath(role.role, role.kind));
 }

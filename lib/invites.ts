@@ -12,7 +12,8 @@ export const inviteHash = (token: string) => createHash("sha256").update(token).
 /** Nobody ever sees this one: the person chooses their own with the link. */
 export const unusedPassword = () => `aA1${randomBytes(32).toString("base64url")}`;
 
-export type Invite = { link: string; name: string; school: string; phone: string | null; message: string };
+/** token: the end of the link, for a WhatsApp template's button. */
+export type Invite = { link: string; token: string; name: string; school: string; phone: string | null; message: string };
 
 /** Has this login ever been used? Then a link must not be able to change its password: they use "Forgot password". */
 export async function hasSignedIn(db: Db, userId: string): Promise<boolean> {
@@ -21,7 +22,7 @@ export async function hasSignedIn(db: Db, userId: string): Promise<boolean> {
 }
 
 /** A fresh link; any earlier one for the same person stops working. Null if they have signed in before. */
-export async function createInvite(db: Db, o: { userId: string; name: string; schoolId: string; school: string; phone: string | null; actorId: string }): Promise<Invite | null> {
+export async function createInvite(db: Db, o: { userId: string; name: string; schoolId: string; school: string; phone: string | null; actorId: string; role?: string }): Promise<Invite | null> {
   if (await hasSignedIn(db, o.userId)) return null;
   const token = randomBytes(32).toString("base64url");
   const { error: old } = await db.from("login_invites").delete().eq("user_id", o.userId).is("used_at", null);
@@ -31,7 +32,8 @@ export async function createInvite(db: Db, o: { userId: string; name: string; sc
   });
   if (error) throw new Error(`invite ${error.code}`);
   const link = `${SITE_URL}/welcome/${token}`;
-  return { link, name: o.name, school: o.school, phone: o.phone, message: `Hello ${o.name}, your TapIn login for ${o.school} is ready. Choose your password here: ${link}\nThe link works once and lasts ${INVITE_DAYS} days. Please don't share it.` };
+  const what = o.role ? `your TapIn ${o.role} account at ${o.school}` : `your TapIn login for ${o.school}`;
+  return { link, token, name: o.name, school: o.school, phone: o.phone, message: `Hello ${o.name}, ${what} is ready. Choose your password here: ${link}\nThe link works once and lasts ${INVITE_DAYS} days. Please don't share it.` };
 }
 
 export type OpenInvite = { id: string; userId: string; schoolId: string; name: string; email: string; school: string };
@@ -47,7 +49,7 @@ export async function openInvite(db: Db, token: string): Promise<OpenInvite | nu
 }
 
 export type Accepted = { ok: true; invite: OpenInvite } | { ok: false; error: string };
-const EXPIRED = "This link has been used or is too old. Ask TapIn for a new one, or use Forgot password if you already have one.";
+const EXPIRED = "This link has been used or is too old. Ask whoever added you for a new one, or use Forgot password if you already chose a password.";
 
 /** Uses the link up and sets the password. Two people pressing at once: only one gets through. */
 export async function acceptInvite(db: Db, token: string, password: string): Promise<Accepted> {

@@ -5,7 +5,8 @@ import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, FormError, SelectField, useActionFeedback } from "@/components/forms/field";
 import { jobParts, jobsFor, mayManageRole, roleLabel, type Job, type OrgKind, type Role } from "@/lib/auth/roles";
-import { createTeamLogin } from "./actions";
+import { InvitePanel } from "@/components/forms/invite-panel";
+import { createTeamLogin, type TeamState } from "./actions";
 
 const NOTE: Partial<Record<Job, string>> = {
   nurse: " (sick bay only)",
@@ -26,7 +27,7 @@ export function TeamRoles({ kind, actor }: { kind: OrgKind; actor: Role }) {
 
 export function TeamForm({ kind = "school", actor }: { kind?: OrgKind; actor: Role }) {
   const ref = useRef<HTMLFormElement>(null);
-  const [state, action, pending] = useActionState(createTeamLogin, {});
+  const [state, action, pending] = useActionState<TeamState, FormData>(createTeamLogin, {});
   useActionFeedback(state, () => ref.current?.reset());
   const e = state.errors ?? {};
   return (
@@ -37,8 +38,8 @@ export function TeamForm({ kind = "school", actor }: { kind?: OrgKind; actor: Ro
         <Field name="email" label="Email" type="email" autoComplete="off" error={e.email} required />
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field name="password" label="Temporary password" type="password" autoComplete="new-password" error={e.password}
-          hint="10+ characters with upper and lower case and a number." required />
+        <Field name="phone" label="WhatsApp number" type="tel" autoComplete="off" placeholder="0803 123 4567" error={e.phone}
+          hint="Their personal link goes here. They choose their own password." />
         {kind === "organisation" ? (
           <div className="space-y-1.5">
             <input type="hidden" name="role" value="school_admin" />
@@ -51,7 +52,8 @@ export function TeamForm({ kind = "school", actor }: { kind?: OrgKind; actor: Ro
           </SelectField>
         )}
       </div>
-      <Button type="submit" disabled={pending}><UserPlus className="size-4" /> {pending ? "Creating…" : "Create login"}</Button>
+      <Button type="submit" disabled={pending}><UserPlus className="size-4" /> {pending ? "Adding…" : "Add and send link"}</Button>
+      {state.invite && <InvitePanel invite={state.invite} />}
     </form>
   );
 }

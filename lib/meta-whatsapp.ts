@@ -82,7 +82,10 @@ export function sendMetaText(to: string, text: string, fetchImpl: typeof fetch =
   return post({ to: digits(to), type: "text", text: { preview_url: false, body: text.slice(0, 4096) } }, fetchImpl);
 }
 
-/** An approved template message (alerts, sign-in codes): {{1}}, {{2}}… (or the named variables, in order) filled from data["1"], data["2"]… */
+/**
+ * An approved template message (alerts, sign-in codes): {{1}}, {{2}}… (or the named variables, in order) filled from
+ * data["1"], data["2"]… data.button fills a link button's {{1}} (the end of its web address), e.g. a personal link's code.
+ */
 export function sendMetaTemplate(to: string, template: MetaTemplate, data: Record<string, string>, fetchImpl: typeof fetch = fetch): Promise<MetaResult> {
   const keys = Object.keys(data).filter((k) => /^\d+$/.test(k)).sort((a, b) => Number(a) - Number(b));
   const count = template.params ?? keys.length;
@@ -90,6 +93,7 @@ export function sendMetaTemplate(to: string, template: MetaTemplate, data: Recor
   const components: Record<string, unknown>[] = values.length ? [{ type: "body", parameters: values.map((text, i) => ({ type: "text", ...(template.names?.[i] ? { parameter_name: template.names[i] } : {}), text: text.slice(0, 1000) })) }] : [];
   // Authentication template: the code again in the "Copy code" button.
   if (template.auth && values[0]) components.push({ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: values[0].slice(0, 15) }] });
+  else if (data.button) components.push({ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: data.button.slice(0, 200) }] });
   return post({
     to: digits(to), type: "template",
     template: { name: template.name, language: { code: process.env.WHATSAPP_TEMPLATE_LANG?.trim() || "en" }, components },

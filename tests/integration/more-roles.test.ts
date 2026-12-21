@@ -56,7 +56,13 @@ describe.skipIf(!enabled)("accountant, cashier and transport officer", () => {
   afterAll(async () => {
     if (!db) return;
     for (const s of schools) await db.from("schools").delete().eq("id", s);
-    for (const l of logins) await db.auth.admin.deleteUser(l);
+    for (const l of logins) {
+      // Try twice: a missed delete would leave a test login behind.
+      if ((await db.auth.admin.deleteUser(l)).error) {
+        const again = await db.auth.admin.deleteUser(l);
+        if (again.error) console.error("test login left behind", l, again.error.message);
+      }
+    }
   });
 
   it("each reads only its own pages' tables, at its own school", async () => {

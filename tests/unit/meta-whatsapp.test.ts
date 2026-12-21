@@ -44,6 +44,18 @@ describe("Meta WhatsApp", () => {
     ] }] });
   });
 
+  it("puts a personal link's code in the template's button", async () => {
+    vi.stubEnv("WHATSAPP_ACCESS_TOKEN", "EAAtest");
+    vi.stubEnv("WHATSAPP_PHONE_NUMBER_ID", "123");
+    const g = ok();
+    await sendMetaTemplate("+2348031234567", { name: "school_account_invite", params: 3 }, { 1: "Ada", 2: "Teacher", 3: "Bright Stars", button: "abc_DEF-123" }, g);
+    const body = JSON.parse((g as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0]![1].body as string);
+    expect(body.template.components).toEqual([
+      { type: "body", parameters: [{ type: "text", text: "Ada" }, { type: "text", text: "Teacher" }, { type: "text", text: "Bright Stars" }] },
+      { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: "abc_DEF-123" }] },
+    ]);
+  });
+
   it("templates made with named variables send each value under its name", async () => {
     vi.stubEnv("WHATSAPP_ACCESS_TOKEN", "EAAtest");
     vi.stubEnv("WHATSAPP_PHONE_NUMBER_ID", "123");

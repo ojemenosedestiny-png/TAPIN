@@ -1,13 +1,15 @@
 "use server";
 
-import { isAdminRole, isRole, type Role } from "@/lib/auth/roles";
+import { isAdminRole, isOrgKind, isRole, roleLabel, type Role } from "@/lib/auth/roles";
+import { pickRole } from "@/lib/auth/sign-in-pages";
+import { deliverInvite, type Delivery } from "@/lib/invite-send";
 import { addTeamMember } from "@/lib/team";
 import { revalidatePath } from "next/cache";
 import { requireArea } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { writeAudit } from "@/lib/audit";
-import { createInvite, unusedPassword, type Invite } from "@/lib/invites";
+import { unusedPassword, type Invite } from "@/lib/invites";
 import { FEATURES, FEATURE_LABEL, isPlan, type Feature } from "@/lib/plans";
 import { brandingSchema, changedFields, logoBytes, personSchema } from "@/lib/school-schema";
 import { ROOT_DOMAIN } from "@/lib/school-site";
@@ -34,13 +36,20 @@ async function storeLogo(db: Db, schoolId: string, bytes: Uint8Array<ArrayBuffer
 }
 
 /** Adds someone to a school with no password, and makes the link they choose one with (null: they already use TapIn). */
-async function addPerson(db: Db, actorId: string, school: { id: string; name: string }, person: { name: string; email: string; phone: string | null }, role: Role) {
+async function addPerson(db: Db, actorId: string, school: { id: string; name: string; kind: string }, person: { name: string; email: string; phone: string | null }, role: Role) {
   const added = await addTeamMember(db, { schoolId: school.id, name: person.name, email: person.email, password: unusedPassword(), role });
   if (!added.ok) return added;
   await writeAudit({ schoolId: school.id, actorId, action: "user.create", entity: "users", entityId: added.id, details: { email: person.email, role, existing_login: added.existing } });
-  const invite = await createInvite(db, { userId: added.id, name: person.name, schoolId: school.id, school: school.name, phone: person.phone, actorId })
-    .catch((e) => { console.error("invite", (e as Error).message); return undefined; });
-  return { ok: true as const, existing: added.existing, invite };
+  const delivery = await deliverInvite(db, { userId: added.id, name: person.name, schoolId: school.id, school: school.name, role: roleLabel(role, isOrgKind(school.kind) ? school.kind : "school"), phone: person.phone, actorId });
+  return { ok: true as const, existing: added.existing, delivery };
+}
+
+/** What to say about a link, and the link itself when it is for the presser to send. */
+function linkNote(d: Delivery, name: string): { note: string; invite: Invite | null } {
+  if (d.status === "sent") return { note: `${name}'s link was sent to them by WhatsApp.`, invite: null };
+  if (d.status === "share") return { note: "", invite: d.invite };
+  if (d.status === "signed_in") return { note: "They already use TapIn, so they sign in with their own password.", invite: null };
+  return { note: "The link wasn't made: press New link next to their name.", invite: null };
 }
 
 const pick = (fd: FormData, prefix: string) => ({ name: fd.get(`${prefix}name`) ?? "", email: fd.get(`${prefix}email`) ?? "", phone: fd.get(`${prefix}phone`) ?? "" });
@@ -81,8 +90,11 @@ export async function createSchool(_prev: FormState, formData: FormData): Promis
   if (person?.success) {
     const added = await addPerson(db, actor.id, school, person.data, school.kind === "school" ? "director" : "school_admin");
     if (!added.ok) notes.push(`The login wasn't made (${added.error}) Add it on the school's page.`);
-    else if (added.invite) invite = added.invite;
-    else notes.push(added.invite === null ? `${person.data.email} already uses TapIn, so they sign in with their own password.` : "The link wasn't made: press New link on the school's page.");
+    else {
+      const l = linkNote(added.delivery, person.data.name);
+      invite = l.invite;
+      if (l.note) notes.push(l.note);
+    }
   }
   if (school.slug) notes.push(`To open ${school.slug}.${ROOT_DOMAIN}, add it in Vercel and Cloudflare.`);
   revalidatePath("/platform", "layout");
@@ -121,10 +133,9 @@ export async function createSchoolUser(_prev: FormState, formData: FormData): Pr
   const added = await addPerson(db, actor.id, school, parsed.data, role);
   if (!added.ok) return { errors: { [added.field]: added.error } };
   revalidatePath("/platform", "layout");
-  if (added.invite) return { ok: `Login made for ${parsed.data.name}.`, invite: added.invite };
-  return { ok: added.invite === null
-    ? `${parsed.data.email} already has a TapIn login, so they keep their own name and password. They can switch to this school from the menu.`
-    : "Login made, but the link wasn't. Press New link next to their name." };
+  if (added.delivery.status === "signed_in") return { ok: `${parsed.data.email} already has a TapIn login, so they keep their own name and password. They can switch to this school from the menu.` };
+  const l = linkNote(added.delivery, parsed.data.name);
+  return { ok: [`Login made for ${parsed.data.name}.`, l.note].filter(Boolean).join(" "), invite: l.invite };
 }
 
 /** A new set-password link for someone who hasn't signed in yet. The one before it stops working. */
@@ -134,17 +145,19 @@ export async function newInvite(_prev: FormState, formData: FormData): Promise<F
   const userId = idSchema.safeParse(formData.get("user_id"));
   if (!id.success || !userId.success) return { errors: { _form: "Invalid request." } };
   const db = createAdminClient();
-  const { data: member } = await db.from("school_members").select("users!inner(name), schools!inner(name)").eq("school_id", id.data).eq("user_id", userId.data).limit(1).maybeSingle();
+  const { data: rows } = await db.from("school_members").select("role, users!inner(name), schools!inner(name, kind)").eq("school_id", id.data).eq("user_id", userId.data);
+  const roles = (rows ?? []).filter((r) => isRole(r.role)) as unknown as { role: Role; users: { name: string }; schools: { name: string; kind: string } }[];
+  const member = pickRole(roles);
   if (!member) return { errors: { _form: "They don't have a login at this school." } };
   const { data: last } = await db.from("login_invites").select("phone").eq("user_id", userId.data).order("created_at", { ascending: false }).limit(1).maybeSingle();
-  const invite = await createInvite(db, {
-    userId: userId.data, name: (member.users as unknown as { name: string }).name, schoolId: id.data, school: (member.schools as unknown as { name: string }).name,
+  const kind = isOrgKind(member.schools.kind) ? member.schools.kind : "school";
+  const d = await deliverInvite(db, {
+    userId: userId.data, name: member.users.name, schoolId: id.data, school: member.schools.name, role: roleLabel(member.role, kind),
     phone: (last?.phone as string | null | undefined) ?? null, actorId: actor.id,
-  }).catch((e) => { console.error("invite", (e as Error).message); return undefined; });
-  if (invite === null) return { errors: { _form: "They have already signed in. They can use Forgot password on the sign-in page." } };
-  if (!invite) return { errors: { _form: "Could not make a link. Please try again." } };
-  await writeAudit({ schoolId: id.data, actorId: actor.id, action: "user.invite", entity: "users", entityId: userId.data, details: { name: invite.name } });
-  return { ok: "New link ready.", invite };
+  });
+  if (d.status === "signed_in") return { errors: { _form: "They have already signed in. They can use Forgot password on the sign-in page." } };
+  if (d.status === "error") return { errors: { _form: "Could not make a link. Please try again." } };
+  return d.status === "sent" ? { ok: `New link sent to ${member.users.name} by WhatsApp.` } : { ok: "New link ready.", invite: d.invite };
 }
 
 /**
