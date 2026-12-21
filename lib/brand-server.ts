@@ -1,14 +1,16 @@
 /** Reads a school's look (server only). */
 import { cache } from "react";
 import { headers } from "next/headers";
+import { connection } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isColour, type SchoolBrand } from "@/lib/brand";
 import { SCHOOL_HEADER, isSlug } from "@/lib/school-site";
 
 async function load(column: "id" | "slug", value: string): Promise<SchoolBrand | null> {
+  await connection(); // only for a real visit: a lookup started while Next.js prepares a page ahead of time is cut off
   // Only what a sign-in page may show to anyone: never add private columns here.
   const { data, error } = await createAdminClient().from("schools").select("id, slug, name, kind, motto, phone, logo_url, primary_color, accent_color").eq(column, value).maybeSingle();
-  if (error) console.error("school brand", error.code); // a missing look must never stop anyone working
+  if (error) console.error("school brand", error.code || error.message); // a missing look must never stop anyone working
   if (!data) return null;
   const version = /logo-(\d+)\.png$/.exec(data.logo_url ?? "")?.[1];
   return {
