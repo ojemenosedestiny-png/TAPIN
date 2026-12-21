@@ -38,7 +38,7 @@ export function RoleSwitcher({ memberships, current, parentHere }: { memberships
           <label className="block text-xs text-muted-foreground">Working as
             <select key={current} name="membership" defaultValue={current} onChange={(e) => e.currentTarget.form?.requestSubmit()}
               className="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-ink">
-              {memberships.map((m) => <option key={`${m.schoolId}:${m.role}`} value={`${m.schoolId}:${m.role}`}>{roleLabel(m.role, m.kind)}, {m.schoolName}</option>)}
+              {memberships.map((m) => <option key={`${m.schoolId}:${m.role}`} value={`${m.schoolId}:${m.role}`}>{roleLabel(m.role, m.kind, m.title)}, {m.schoolName}</option>)}
             </select>
           </label>
           <noscript><button type="submit" className={LINK}>Switch</button></noscript>

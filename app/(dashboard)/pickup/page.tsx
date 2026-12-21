@@ -4,6 +4,7 @@ import { requireSchoolArea } from "@/lib/auth/session";
 import { requireFeature } from "@/lib/feature-guard";
 import { createClient } from "@/lib/supabase/server";
 import { signPhotos } from "@/lib/photos";
+import { isAdminRole } from "@/lib/auth/roles";
 import { formatNgPhone } from "@/lib/phone";
 import { friendlyTime, localDate } from "@/lib/time";
 import { EmptyState, PageHeader } from "@/components/dashboard/page-header";
@@ -29,6 +30,7 @@ export default async function PickupPage({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const user = await requireSchoolArea("pickup");
   await requireFeature(user.schoolId, "pickup");
+  const canEdit = isAdminRole(user.role); // the transport officer sees the list and the log, and changes nothing
   const supabase = await createClient();
   const { data: school } = await supabase.from("schools").select("timezone").eq("id", user.schoolId).single();
   const tz = school?.timezone ?? "Africa/Lagos";
@@ -62,16 +64,18 @@ export default async function PickupPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader title="Safe pickup" description="Who may collect each child. Staff see the person's photo next to the children and confirm before anyone leaves.">
-        <div className="flex flex-wrap gap-2">
-          <CodeDialog students={opts} />
-          <ParentDialog parents={parentOpts} />
-          <PersonDialog students={opts} />
-        </div>
+        {canEdit ? (
+          <div className="flex flex-wrap gap-2">
+            <CodeDialog students={opts} />
+            <ParentDialog parents={parentOpts} />
+            <PersonDialog students={opts} />
+          </div>
+        ) : <p className="text-sm text-muted-foreground">View only. The Director or a school admin adds and changes pickup people.</p>}
       </PageHeader>
 
       {pending.length > 0 && (
         <p className="mb-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950 ring-1 ring-amber-200">
-          {pending.length === 1 ? "1 person is" : `${pending.length} people are`} waiting for a parent&apos;s approval. You can approve them here after speaking to the parent.
+          {pending.length === 1 ? "1 person is" : `${pending.length} people are`} waiting for a parent&apos;s approval.{canEdit ? " You can approve them here after speaking to the parent." : ""}
         </p>
       )}
 
@@ -111,7 +115,7 @@ export default async function PickupPage({ searchParams }: { searchParams: Promi
               <li key={c.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
                 <span className="min-w-0 flex-1"><span className="font-medium text-ink">{c.person_name}</span>
                   <span className="text-muted-foreground"> · {(c.pickup_code_students as { student_id: string }[]).map((s) => nameOf.get(s.student_id)).filter(Boolean).join(", ")} · {c.valid_date === today ? "today" : c.valid_date}</span></span>
-                {c.used_at ? <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">Used {friendlyTime(c.used_at, tz)}</span> : (
+                {c.used_at ? <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">Used {friendlyTime(c.used_at, tz)}</span> : canEdit && (
                   <ConfirmAction action={cancelPickupCode} fields={{ id: c.id }} title={`Cancel ${c.person_name}'s code?`} description="The code stops working straight away." confirmLabel="Cancel code"
                     trigger={<Button variant="ghost" size="sm" className="text-red-700">Cancel</Button>} />
                 )}
@@ -126,8 +130,8 @@ export default async function PickupPage({ searchParams }: { searchParams: Promi
         <h2 id="people-h" className="text-lg font-semibold text-ink">Pickup people</h2>
         {list.length === 0 ? (
           <div className="mt-3"><EmptyState icon={<ShieldCheck className="size-7" aria-hidden />} title="No pickup people yet"
-            body="Add parents, relatives and drivers who collect children. Give each a pickup card, or use a one-day code for someone collecting once."
-            action={<PersonDialog students={opts} />} /></div>
+            body={canEdit ? "Add parents, relatives and drivers who collect children. Give each a pickup card, or use a one-day code for someone collecting once." : "The school hasn't added anyone yet."}
+            action={canEdit ? <PersonDialog students={opts} /> : undefined} /></div>
         ) : (
           <ul className="mt-3 grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
             {list.map((p) => {
@@ -144,10 +148,10 @@ export default async function PickupPage({ searchParams }: { searchParams: Promi
                         <span className="text-xs text-muted-foreground">{p.card_uid ? `Card …${p.card_uid.slice(-4)}` : "No card"}{p.qr_issued_at ? " · QR pass" : ""}{p.added_by === "parent" ? " · added by parent" : ""}</span>
                       </div>
                     </div>
-                    <PersonDialog students={opts} person={{ id: p.id, name: p.name, relationship: p.relationship, phone: p.phone ? formatNgPhone(p.phone) : "", student_ids: p.pickup_people_students.map((l) => l.student_id) }} />
+                    {canEdit && <PersonDialog students={opts} person={{ id: p.id, name: p.name, relationship: p.relationship, phone: p.phone ? formatNgPhone(p.phone) : "", student_ids: p.pickup_people_students.map((l) => l.student_id) }} />}
                   </div>
                   <p className="text-sm text-ink"><span className="text-muted-foreground">Collects: </span>{kids.join(", ") || "no children"}</p>
-                  <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                  {canEdit && <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
                     <PhotoEditor schoolId={user.schoolId} holderType="pickup" holderId={p.id} name={p.name} photoUrl={p.photo_url ? photos.get(p.photo_url) ?? null : null} />
                     <CardDialog id={p.id} name={p.name} hasCard={!!p.card_uid} />
                     <QrPassDialog id={p.id} name={p.name} hasPass={!!p.qr_issued_at} />
@@ -168,7 +172,7 @@ export default async function PickupPage({ searchParams }: { searchParams: Promi
                       <ConfirmDelete action={deletePickupPerson} id={p.id} label={`Remove ${p.name}`} variant="ghost" title={`Remove ${p.name}?`}
                         body={<p>Their card stops working. The pickup log keeps their name.</p>} />
                     </span>
-                  </div>
+                  </div>}
                 </li>
               );
             })}

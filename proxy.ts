@@ -6,6 +6,8 @@ import { LAST_ACTIVE_COOKIE, LAST_ACTIVE_OPTIONS, isIdleExpired } from "@/lib/au
 
 /** Pages that look different on a school's own address before anyone signs in: shown from app/s/[slug]/… instead. */
 const SCHOOL_PAGES = ["/login", "/forgot", "/parent/login"];
+/** A school's sign-in page for each group (lib/auth/sign-in-pages.ts). /staff is also the dashboard's Staff page once signed in. */
+const GROUP_PAGES = ["/director", "/staff", "/teacher"];
 const DEV = process.env.NODE_ENV !== "production";
 
 const known = new Map<string, number>(); // addresses found in the last minute, so most page views don't ask again
@@ -93,12 +95,23 @@ export async function proxy(request: NextRequest) {
   };
   // The school versions of the sign-in pages are only reached through a school's address.
   if (pathname.startsWith("/s/")) return redirectTo("/login");
+  const rewriteTo = (path: string) => {
+    const url = request.nextUrl.clone();
+    url.pathname = path;
+    const res = NextResponse.rewrite(url, { request });
+    response.cookies.getAll().forEach((c) => res.cookies.set(c));
+    return res;
+  };
+  const groupPage = GROUP_PAGES.includes(pathname);
 
   const isParentPage = pathname === "/parent" || (pathname.startsWith("/parent/") && pathname !== "/parent/login");
   if (!user) {
+    // A school's address: its front page has a button for each way in, and each group has its own sign-in page.
+    if (slug && pathname === "/") return rewriteTo(`/s/${slug}/signin`);
+    if (slug && groupPage) return rewriteTo(`/s/${slug}/signin${pathname}`);
+    if (groupPage && pathname !== "/staff") return redirectTo("/login"); // only schools have these
     if (isParentPage) return redirectTo("/parent/login");
     if (protectedArea) return redirectTo("/login"); // "/" is the public home page
-    if (slug && pathname === "/") return redirectTo("/login"); // a school's address opens on its sign-in page
     return response;
   }
   // Parents sign in with a phone number and have no email; staff always have an email.
@@ -111,6 +124,9 @@ export async function proxy(request: NextRequest) {
     res.cookies.delete(LAST_ACTIVE_COOKIE);
     return res;
   }
+
+  // Already signed in: a group's sign-in page goes to their dashboard (/staff is the Staff page itself).
+  if (groupPage && pathname !== "/staff") return redirectTo("/");
 
   if (isParent) {
     // Parents only ever see the parent portal.

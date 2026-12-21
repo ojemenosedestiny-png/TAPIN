@@ -63,7 +63,7 @@ export function Sidebar({ role, name, schoolName, kind = "school", features, saf
         </span>
         <div className="min-w-0 flex-1">
           <Link href="/account" onClick={() => setOpen(false)} className="block truncate text-sm font-semibold text-ink hover:text-brand">{name}</Link>
-          <p className="truncate text-xs text-muted-foreground">{roleLabel(role, kind)}</p>
+          <p className="truncate text-xs text-muted-foreground">{roleLabel(role, kind, memberships.find((m) => `${m.schoolId}:${m.role}` === current)?.title)}</p>
         </div>
         <form action={logout}>
           <button type="submit" aria-label="Sign out" title="Sign out"

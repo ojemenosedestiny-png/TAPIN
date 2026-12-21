@@ -4,6 +4,8 @@ import { Receipt, Trash2 } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { requireFeature } from "@/lib/feature-guard";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { isAdminRole } from "@/lib/auth/roles";
 import { formatKobo } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { EmptyState, PageHeader } from "@/components/dashboard/page-header";
@@ -32,6 +34,7 @@ type Filter = keyof typeof FILTERS;
 export default async function FeesPage({ searchParams }: { searchParams: Promise<{ term?: string; show?: string; class?: string }> }) {
   const user = await requireSchoolArea("fees");
   await requireFeature(user.schoolId, "fees");
+  const canMoveMoney = isAdminRole(user.role); // the accountant runs fees; the bank account and payouts stay with admins
   const sp = await searchParams;
   const supabase = await createClient();
   const [{ data: termsData }, { data: classes }, { data: discounts }] = await Promise.all([
@@ -95,7 +98,8 @@ export default async function FeesPage({ searchParams }: { searchParams: Promise
   ];
   const [{ data: feeWallet }, { data: bank }, { data: payouts }, { data: settings }] = await Promise.all([
     supabase.from("wallets").select("balance_kobo, held_kobo").eq("kind", "school_fees").eq("school_id", user.schoolId).maybeSingle(),
-    supabase.from("bank_accounts").select("bank_name, account_name, account_last4").eq("owner", "school").eq("school_id", user.schoolId).eq("status", "active").maybeSingle(),
+    // Only the safe columns (never the encrypted number), so the accountant sees where payouts go too.
+    createAdminClient().from("bank_accounts").select("bank_name, account_name, account_last4").eq("owner", "school").eq("school_id", user.schoolId).eq("status", "active").maybeSingle(),
     supabase.from("payouts").select("id, net_kobo, fee_kobo, status, created_at, paid_at, provider_reference, note").eq("kind", "school_fees").eq("school_id", user.schoolId).order("created_at", { ascending: false }).limit(5),
     supabase.from("wallet_settings").select("fees_tapin_bps").eq("school_id", user.schoolId).maybeSingle(),
   ]);
@@ -279,8 +283,8 @@ export default async function FeesPage({ searchParams }: { searchParams: Promise
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <SchoolBankDialog banks={BANKS} current={bank ?? null} />
-            {bank && available > 0 && !openPayout && (
+            {canMoveMoney && <SchoolBankDialog banks={BANKS} current={bank ?? null} />}
+            {canMoveMoney && bank && available > 0 && !openPayout && (
               <ConfirmAction action={requestPayout} fields={{}} destructive={false}
                 trigger={<Button size="sm">Request payout</Button>} title={`Pay out ${formatKobo(available - Math.floor((available * feeBps) / 10000))}?`} confirmLabel="Request payout"
                 description={`TapIn sends it to ${bank.bank_name} ****${bank.account_last4} (${bank.account_name})${feeBps > 0 ? `, after its ${feeBps / 100}% fee of ${formatKobo(Math.floor((available * feeBps) / 10000))}` : ""}. You'll see a notice here when it's sent.`} />

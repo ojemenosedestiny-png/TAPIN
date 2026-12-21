@@ -24,6 +24,7 @@ const form = z.object({ id: idSchema, decision: z.enum(["approve", "decline"]) }
 export async function answerEarlyPickup(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireSchoolArea("pickup");
   await requireFeature(user.schoolId, "pickup");
+  if (!isAdminRole(user.role)) return { errors: { _form: "Only the Director or a school admin can answer this." } };
   const parsed = form.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: { _form: "Invalid request." } };
   const { id, decision } = parsed.data;

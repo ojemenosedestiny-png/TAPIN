@@ -1,6 +1,7 @@
 "use server";
 
 import { cookies, headers } from "next/headers";
+import { LAST_SIGN_IN_COOKIE, LAST_SIGN_IN_OPTIONS } from "@/lib/auth/sign-in-pages";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -47,7 +48,9 @@ export async function verifyCode(_prev: ParentLoginState, formData: FormData): P
   const supabase = await createClient();
   const { error } = await supabase.auth.verifyOtp({ phone, token, type: "sms" });
   if (error) return { step: "code", phone, error: "That code didn't work or has expired. Check it, or ask for a new one." };
-  (await cookies()).set(LAST_ACTIVE_COOKIE, String(Date.now()), LAST_ACTIVE_OPTIONS);
+  const jar = await cookies();
+  jar.set(LAST_ACTIVE_COOKIE, String(Date.now()), LAST_ACTIVE_OPTIONS);
+  jar.set(LAST_SIGN_IN_COOKIE, "parent", LAST_SIGN_IN_OPTIONS); // a school's address opens on the parent sign-in next time
   redirect("/parent");
 }
 

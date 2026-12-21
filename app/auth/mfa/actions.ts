@@ -1,11 +1,14 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { checkRateLimitShared } from "@/lib/rate-limit-shared";
 import { homePath, isRole } from "@/lib/auth/roles";
 import { writeAudit } from "@/lib/audit";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { membershipKey, myMemberships } from "@/lib/team";
+import { LANDING_COOKIE } from "@/lib/auth/landing";
 
 export type MfaState = { error?: string };
 
@@ -32,11 +35,24 @@ export async function verifyMfaCode(_prev: MfaState, formData: FormData): Promis
 
   const { data: profile } = await supabase.from("users").select("role, school_id").eq("id", auth.user.id).maybeSingle();
   await writeAudit({ schoolId: profile?.school_id ?? null, actorId: auth.user.id, action: "auth.mfa_verified", entity: "users", entityId: auth.user.id });
+  // The role of the sign-in page they used (app/(auth)/login/actions.ts), now that the code is in. Only one of their own.
+  const jar = await cookies();
+  const wanted = jar.get(LANDING_COOKIE)?.value;
+  if (wanted) {
+    jar.delete(LANDING_COOKIE);
+    const db = createAdminClient();
+    const pick = (await myMemberships(db, auth.user.id)).find((m) => membershipKey(m.schoolId, m.role) === wanted);
+    if (pick) {
+      const { data: switched } = await db.rpc("member_switch", { p_user: auth.user.id, p_school: pick.schoolId, p_role: pick.role });
+      if (switched) redirect(homePath(pick.role, pick.kind));
+    }
+  }
   redirect(profile && isRole(profile.role) ? homePath(profile.role) : "/");
 }
 
 export async function cancelMfa() {
   const supabase = await createClient();
   await supabase.auth.signOut();
+  (await cookies()).delete(LANDING_COOKIE);
   redirect("/login");
 }

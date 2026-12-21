@@ -167,7 +167,7 @@ async function Logins({ school }: { school: School }) {
           return (
             <li key={`${m.id}:${m.role}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 text-sm first:pt-0">
               <div className="min-w-0 flex-1 basis-56">
-                <p className="font-medium text-ink">{m.name} <span className="font-normal text-muted-foreground">{roleLabel(m.role, school.kind)}</span></p>
+                <p className="font-medium text-ink">{m.name} <span className="font-normal text-muted-foreground">{roleLabel(m.role, school.kind, m.title)}</span></p>
                 <p className="truncate text-xs text-muted-foreground">{m.email}</p>
               </div>
               {last

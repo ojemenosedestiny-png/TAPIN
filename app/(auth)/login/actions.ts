@@ -10,9 +10,12 @@ import { homePath, isRole } from "@/lib/auth/roles";
 import { siteSchool } from "@/lib/brand-server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { SITE_URL } from "@/lib/site";
-import { myMemberships } from "@/lib/team";
+import { membershipKey, myMemberships } from "@/lib/team";
+import { LANDING_COOKIE, LANDING_OPTIONS } from "@/lib/auth/landing";
+import { GROUP_TEXT, LAST_SIGN_IN_COOKIE, LAST_SIGN_IN_OPTIONS, PAGE_PATH, groupOf, isSignInGroup, pickRole, wrongPage } from "@/lib/auth/sign-in-pages";
 
-export type LoginState = { errors?: Record<string, string>; email?: string };
+/** `link`: where to go instead, when this was the wrong sign-in page for them. */
+export type LoginState = { errors?: Record<string, string>; email?: string; link?: { href: string; label: string } };
 
 export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
   const raw = { email: formData.get("email"), password: formData.get("password") };
@@ -48,22 +51,42 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   }
 
   // On a school's own address: only people who work there (and TapIn).
-  const site = profile.role === "super_admin" ? null : await siteSchool();
+  const group = formData.get("group");
+  const onGroupPage = isSignInGroup(group);
+  const site = profile.role === "super_admin" && !onGroupPage ? null : await siteSchool();
   const here = site ? (await myMemberships(createAdminClient(), profile.id)).filter((m) => m.schoolId === site.id) : [];
   if (site && !here.length) {
     await supabase.auth.signOut();
     return { errors: { _form: `This login isn't for ${site.name}. Sign in at ${new URL(SITE_URL).hostname} instead.` }, email: parsed.data.email };
   }
+  // A role's own page (/director, /staff, /teacher) signs in only that group, and points anyone else to theirs.
+  let landing: (typeof here)[number] | null = here[0] ?? null;
+  if (site && onGroupPage) {
+    const mine = here.filter((m) => groupOf(m.role, m.title) === group);
+    if (!mine.length) {
+      await supabase.auth.signOut();
+      const theirs = here.map((m) => groupOf(m.role, m.title)).find(isSignInGroup);
+      return theirs
+        ? { errors: { _form: wrongPage(group, theirs) }, link: { href: PAGE_PATH[theirs], label: `Go to the ${GROUP_TEXT[theirs].name} sign-in` }, email: parsed.data.email }
+        : { errors: { _form: `This sign-in is for ${GROUP_TEXT[group].who}.` }, email: parsed.data.email };
+    }
+    landing = pickRole(mine, profile.school_id === site.id ? profile.role : null);
+    (await cookies()).set(LAST_SIGN_IN_COOKIE, group, LAST_SIGN_IN_OPTIONS);
+  }
 
   // A fresh sign-in starts a fresh idle timer (a stale stamp from an old session would sign them straight out).
   (await cookies()).set(LAST_ACTIVE_COOKIE, String(Date.now()), LAST_ACTIVE_OPTIONS);
-  // Two-factor on: the password is only half of it.
+  // They work at several schools, or have several roles here: carry on in this school, in the role of the page they used.
+  const move = site && landing && (profile.school_id !== site.id || (onGroupPage && profile.role !== landing.role)) ? landing : null;
+  // Two-factor on: the password is only half of it, so nothing changes until the code is in (the role waits for it).
   const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2") redirect("/auth/mfa");
-  // They work at several schools and were last in another one: carry on in this one.
-  if (site && profile.school_id !== site.id) {
-    const { data: switched } = await createAdminClient().rpc("member_switch", { p_user: profile.id, p_school: site.id, p_role: here[0]!.role });
-    if (switched) redirect(homePath(here[0]!.role, here[0]!.kind));
+  if (aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2") {
+    if (move) (await cookies()).set(LANDING_COOKIE, membershipKey(move.schoolId, move.role), LANDING_OPTIONS);
+    redirect("/auth/mfa");
+  }
+  if (move) {
+    const { data: switched } = await createAdminClient().rpc("member_switch", { p_user: profile.id, p_school: move.schoolId, p_role: move.role });
+    if (switched) redirect(homePath(move.role, move.kind));
   }
   redirect(homePath(profile.role));
 }

@@ -4,16 +4,24 @@ import { useActionState, useRef } from "react";
 import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, FormError, SelectField, useActionFeedback } from "@/components/forms/field";
-import { mayManageRole, roleLabel, rolesFor, type OrgKind, type Role } from "@/lib/auth/roles";
+import { jobParts, jobsFor, mayManageRole, roleLabel, type Job, type OrgKind, type Role } from "@/lib/auth/roles";
 import { createTeamLogin } from "./actions";
 
-const NOTE: Partial<Record<Role, string>> = { nurse: " (sick bay only)" };
+const NOTE: Partial<Record<Job, string>> = {
+  nurse: " (sick bay only)",
+  accountant: " (fees and tuck shop money)",
+  cashier: " (tuck shop only)",
+  transport: " (safe pickup, view only)",
+  principal: " (runs the school, as a school admin)",
+  head_of_department: " (as a teacher)",
+};
 
-/** The roles this person may give at this kind of place. Only a Director sees Director. */
+/** The jobs this person may give at this kind of place. Only a Director sees Director. */
 export function TeamRoles({ kind, actor }: { kind: OrgKind; actor: Role }) {
-  return rolesFor(kind).filter((r) => mayManageRole(actor, r)).map((r) => (
-    <option key={r} value={r}>{roleLabel(r, kind)}{kind === "church" && r === "teacher" ? " (their own rooms only)" : NOTE[r]}</option>
-  ));
+  return jobsFor(kind).filter((j) => mayManageRole(actor, jobParts(j).role)).map((j) => {
+    const { role, title } = jobParts(j);
+    return <option key={j} value={j}>{roleLabel(role, kind, title)}{kind === "church" && j === "teacher" ? " (their own rooms only)" : NOTE[j]}</option>;
+  });
 }
 
 export function TeamForm({ kind = "school", actor }: { kind?: OrgKind; actor: Role }) {

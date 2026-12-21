@@ -10,6 +10,7 @@ import { BrandStyle } from "@/components/brand/school-brand";
 import { SchoolLogo } from "@/components/brand/school-logo";
 import { brandColours, panelColour, type SchoolBrand } from "@/lib/brand";
 import { formatNgPhone } from "@/lib/phone";
+import { GROUP_TEXT, type SignInGroup } from "@/lib/auth/sign-in-pages";
 
 
 const NOTICES: Record<string, string> = {
@@ -19,9 +20,9 @@ const NOTICES: Record<string, string> = {
 
 export type SearchParams = Promise<{ reason?: string }>;
 
-async function LoginFormWithNotice({ searchParams }: { searchParams: SearchParams }) {
+async function LoginFormWithNotice({ searchParams, group }: { searchParams: SearchParams; group?: SignInGroup }) {
   const { reason } = await searchParams;
-  return <LoginForm notice={reason ? NOTICES[reason] : undefined} />;
+  return <LoginForm notice={reason ? NOTICES[reason] : undefined} group={group} />;
 }
 
 function FormSkeleton() {
@@ -41,7 +42,7 @@ const POINTS = [
 ] as const;
 
 /** The sign-in page: TapIn's own, or a school's on its own address. */
-export function LoginView({ searchParams, brand = null }: { searchParams: SearchParams; brand?: SchoolBrand | null }) {
+export function LoginView({ searchParams, brand = null, group }: { searchParams: SearchParams; brand?: SchoolBrand | null; group?: SignInGroup }) {
   const tint = brand ? brandColours(brand.primary, brand.accent).dark : {};
   const glow = tint["--brand"];
   return (
@@ -82,16 +83,18 @@ export function LoginView({ searchParams, brand = null }: { searchParams: Search
         <div className="motion-rise w-full max-w-sm">
           <div className="mb-8 flex flex-col items-center text-center lg:items-start lg:text-left">
             {brand ? <SchoolLogo brand={brand} className="size-16 lg:hidden" /> : <Logo className="size-14 lg:hidden" />}
-            <h1 className="mt-4 text-3xl font-semibold text-ink lg:mt-0">{brand ? "Sign in" : "Sign in to TapIn"}</h1>
+            <h1 className="mt-4 text-3xl font-semibold text-ink lg:mt-0">{group ? GROUP_TEXT[group].heading : brand ? "Sign in" : "Sign in to TapIn"}</h1>
             <p className="mt-1.5 text-sm text-muted-foreground">{brand ? brand.name : TAGLINE}</p>
           </div>
           <div className="surface rounded-2xl p-6 sm:p-7">
             <Suspense fallback={<FormSkeleton />}>
-              <LoginFormWithNotice searchParams={searchParams} />
+              <LoginFormWithNotice searchParams={searchParams} group={group} />
             </Suspense>
           </div>
           <p className="mt-6 text-center text-sm lg:text-left"><Link href="/forgot" className="font-medium text-brand hover:underline">Forgot password?</Link></p>
-          {brand?.kind === "school" && <p className="mt-2 text-center text-sm lg:text-left"><Link href="/parent/login" className="font-medium text-brand hover:underline">Parents, sign in here</Link></p>}
+          {group
+            ? <p className="mt-2 text-center text-sm lg:text-left"><Link href="/?choose=1" className="font-medium text-brand hover:underline">Not {GROUP_TEXT[group].who}? Choose your sign-in</Link></p>
+            : brand?.kind === "school" && <p className="mt-2 text-center text-sm lg:text-left"><Link href="/parent/login" className="font-medium text-brand hover:underline">Parents, sign in here</Link></p>}
           <p className="mt-2 text-center text-xs text-muted-foreground lg:text-left">Accounts are created by your school admin{brand?.phone ? ` (${formatNgPhone(brand.phone)})` : ""}. <Link href="/privacy" className="hover:underline">Privacy</Link></p>
           <div className="mt-10 flex justify-center"><PoweredBy /></div>
         </div>

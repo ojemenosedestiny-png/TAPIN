@@ -1,5 +1,27 @@
-export const ROLES = ["super_admin", "director", "school_admin", "teacher", "nurse"] as const;
+export const ROLES = ["super_admin", "director", "school_admin", "teacher", "nurse", "accountant", "cashier", "transport"] as const;
 export type Role = (typeof ROLES)[number];
+
+/**
+ * Job titles that ride on a role, with exactly its access: a Principal is a school admin, a Head of department a
+ * teacher (school_members.title).
+ */
+export const TITLES = { principal: "school_admin", head_of_department: "teacher" } as const;
+export type Title = keyof typeof TITLES;
+export function isTitle(v: unknown): v is Title {
+  return typeof v === "string" && Object.hasOwn(TITLES, v);
+}
+
+/** What the team form offers: a role, or a role with a title. */
+export type Job = Role | Title;
+export function jobOf(role: Role, title?: Title | null): Job {
+  return title && TITLES[title] === role ? title : role;
+}
+export function isJob(v: unknown): v is Job {
+  return isRole(v) || isTitle(v);
+}
+export function jobParts(job: Job): { role: Role; title: Title | null } {
+  return isTitle(job) ? { role: TITLES[job], title: job } : { role: job, title: null };
+}
 
 /** Runs the school: the Director, or a school admin (an office's or a church's "Admin"). */
 export function isAdminRole(role: string | null | undefined): boolean {
@@ -7,11 +29,16 @@ export function isAdminRole(role: string | null | undefined): boolean {
 }
 
 /** What a role is called at this kind of place. */
-export function roleLabel(role: Role, kind?: OrgKind | null): string {
+export function roleLabel(role: Role, kind?: OrgKind | null, title?: Title | null): string {
+  if (title === "principal" && role === "school_admin") return "Principal";
+  if (title === "head_of_department" && role === "teacher") return "Head of department";
+  if (role in OTHER_LABELS) return OTHER_LABELS[role as keyof typeof OTHER_LABELS];
   if (role === "school_admin") return kind === "organisation" || kind === "church" ? "Admin" : "School admin";
   if (role === "teacher") return kind === "church" ? "Room leader" : "Teacher";
   return role === "super_admin" ? "Super admin" : role === "director" ? "Director" : "Nurse";
 }
+
+const OTHER_LABELS = { accountant: "Accountant", cashier: "Cashier", transport: "Transport officer" } as const;
 
 /**
  * May someone with this role give or take away `role`? Only a Director (or TapIn, from the platform page) makes or
@@ -23,7 +50,15 @@ export function mayManageRole(actor: Role, role: string): boolean {
 
 /** The logins a school, an office or a church can have. A church's room leader is saved as "teacher". */
 export function rolesFor(kind: OrgKind | null | undefined): readonly Role[] {
-  return kind === "organisation" ? ["school_admin"] : kind === "church" ? ["teacher", "school_admin"] : ["teacher", "nurse", "school_admin", "director"];
+  return kind === "organisation" ? ["school_admin"] : kind === "church" ? ["teacher", "school_admin"] : ["teacher", "nurse", "accountant", "cashier", "transport", "school_admin", "director"];
+}
+
+/** The jobs the team form offers at this kind of place, in order. Titles are for schools only. */
+export function jobsFor(kind: OrgKind | null | undefined): readonly Job[] {
+  return rolesFor(kind).flatMap((r): Job[] => {
+    if (kind !== "school" && kind != null) return [r];
+    return r === "teacher" ? ["teacher", "head_of_department"] : r === "school_admin" ? ["school_admin", "principal"] : [r];
+  });
 }
 
 export type Area =
@@ -70,6 +105,12 @@ const ACCESS: Record<Role, readonly Area[]> = {
   teacher: ["today", "room", "students", "reports", "my-report", "emergency", "help", "account", "safety", "incident-report", "moments"],
   // The nurse sees the sick bay list and nothing else about the children.
   nurse: ["sick-bay", "help", "account", "safety"],
+  // Fees, the tuck shop's money and TapIn's invoices. Changing the bank account or asking for a payout stays with admins.
+  accountant: ["fees", "wallet", "invoices", "help", "account", "safety"],
+  // The tuck shop's sales and wallets (read only: the till itself is the tablet at the counter).
+  cashier: ["wallet", "help", "account", "safety"],
+  // Who may collect which child, and pickups today (read only), and the emergency roll call.
+  transport: ["pickup", "emergency", "help", "account", "safety"],
 };
 
 export function canAccess(role: Role, area: Area): boolean {
@@ -112,6 +153,9 @@ export function isOrgKind(v: unknown): v is OrgKind {
 /** Where a user lands after logging in. */
 export function homePath(role: Role, kind?: OrgKind | null): string {
   if (kind === "church" && role === "teacher") return "/room";
+  if (role === "accountant") return "/fees";
+  if (role === "cashier") return "/wallet";
+  if (role === "transport") return "/pickup";
   return role === "super_admin" ? "/platform" : role === "nurse" ? "/sick-bay" : "/today";
 }
 

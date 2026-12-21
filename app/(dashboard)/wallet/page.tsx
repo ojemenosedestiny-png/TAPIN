@@ -9,6 +9,7 @@ import { CATEGORY_LABEL, declineText, isCategory, type DeclineReason } from "@/l
 import { EmptyState, PageHeader } from "@/components/dashboard/page-header";
 import { StatusPill } from "@/components/dashboard/status-pill";
 import { ConfirmAction } from "@/components/forms/confirm-action";
+import { isAdminRole } from "@/lib/auth/roles";
 import { Button } from "@/components/ui/button";
 import { BankDialog, ProductDialog, ProductToggle, StatementForm, VendorDialog, kindLabel, type ProductRow, type VendorRow } from "./dialogs";
 import { decideSchoolPayout, refundAsSchool, sendWalletNotices, setChildWallet, settleNow } from "./actions";
@@ -34,6 +35,7 @@ type Sale = {
 export default async function WalletPage() {
   const user = await requireSchoolArea("wallet");
   await requireFeature(user.schoolId, "wallet");
+  const canEdit = isAdminRole(user.role); // the accountant and cashier see the shop, its sales and payouts, and change nothing
   const supabase = await createClient();
   const today = lagosDay();
   const [{ data: vendors }, { data: products }, { data: sales }, { data: unpaid }, { data: frozen }, { data: tills }, { data: vendorWallets }, { data: banks }, { data: payouts }] = await Promise.all([
@@ -77,20 +79,21 @@ export default async function WalletPage() {
     <>
       <PageHeader title="Tuck shop" description="Shops, the items on each till, and what children bought with their cards.">
         <div className="flex flex-wrap gap-2">
-          {list.length > 0 && (
+          {!canEdit && <p className="text-sm text-muted-foreground">View only. The Director or a school admin makes changes.</p>}
+          {canEdit && list.length > 0 && (
             <ConfirmAction action={sendWalletNotices} fields={{}} destructive={false}
               title="Send the end-of-term wallet message?"
               description="Every parent whose child has money in their wallet gets a WhatsApp message: the balance carries over to next term, or they can reply WITHDRAW to have it paid to their bank account. Use it at the end of term, or after children leave."
               confirmLabel="Send to parents" trigger={<Button variant="outline">End-of-term message</Button>} />
           )}
-          <VendorDialog />
+          {canEdit && <VendorDialog />}
         </div>
       </PageHeader>
 
       {list.length === 0 ? (
         <EmptyState icon={<Store className="size-7" aria-hidden />} title="No shops yet"
-          body="Add your tuck shop or canteen, put its items on the till, then register an Android phone as its till on the Devices page."
-          action={<VendorDialog />} />
+          body={canEdit ? "Add your tuck shop or canteen, put its items on the till, then register an Android phone as its till on the Devices page." : "The school hasn't set up a shop yet."}
+          action={canEdit ? <VendorDialog /> : undefined} />
       ) : (
         <div className="space-y-8">
           <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -118,15 +121,15 @@ export default async function WalletPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       {v.status === "active" ? <StatusPill tone="green">Open</StatusPill> : <StatusPill tone="slate">Closed</StatusPill>}
-                      <VendorDialog existing={v} />
-                      <ProductDialog vendorId={v.id} />
+                      {canEdit && <VendorDialog existing={v} />}
+                      {canEdit && <ProductDialog vendorId={v.id} />}
                     </div>
                   </header>
                   <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border bg-muted/30 px-5 py-3 text-sm">
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                       <span>Owed to the shop: <strong className="tabular-nums text-ink">{formatKobo(owed.get(v.id) ?? 0)}</strong></span>
-                      <BankDialog vendorId={v.id} vendorName={v.name} banks={bankList} current={bankOf.get(v.id) ?? null} />
-                      {(owed.get(v.id) ?? 0) > 0 && bankOf.has(v.id) && (
+                      {canEdit && <BankDialog vendorId={v.id} vendorName={v.name} banks={bankList} current={bankOf.get(v.id) ?? null} />}
+                      {canEdit && (owed.get(v.id) ?? 0) > 0 && bankOf.has(v.id) && (
                         <ConfirmAction action={settleNow} fields={{ vendor_id: v.id }} destructive={false} title={`Settle ${v.name} now?`}
                           description="Works out what the shop is owed (minus TapIn's fee and your commission) and holds it for payment. You approve it below, then TapIn pays it to the shop's bank account."
                           confirmLabel="Settle now" trigger={<Button variant="outline" size="sm">Settle now</Button>} />
@@ -145,8 +148,8 @@ export default async function WalletPage() {
                           </span>
                           <span className="flex items-center gap-1">
                             <span className="mr-2 tabular-nums font-medium">{formatKobo(Number(p.price_kobo))}</span>
-                            <ProductDialog vendorId={v.id} existing={p} />
-                            <ProductToggle product={p} />
+                            {canEdit && <ProductDialog vendorId={v.id} existing={p} />}
+                            {canEdit && <ProductToggle product={p} />}
                           </span>
                         </li>
                       ))}
@@ -174,12 +177,12 @@ export default async function WalletPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       <StatusPill tone={p.status === "paid" ? "green" : p.status === "pending_approval" ? "amber" : p.status === "approved" ? "teal" : "slate"}>{PAYOUT_STATUS_LABEL[p.status]}</StatusPill>
-                      {p.status === "pending_approval" && (
+                      {canEdit && p.status === "pending_approval" && (
                         <ConfirmAction action={decideSchoolPayout} fields={{ payout_id: p.id, action: "approve" }} destructive={false} title={`Approve ${formatKobo(Number(p.net_kobo))} to ${who(p)}?`}
                           description={`TapIn will pay it to ${p.bank_accounts?.bank_name} ****${p.bank_accounts?.account_last4} in the name of ${p.bank_accounts?.account_name}. Check the name is right before approving.`}
                           confirmLabel="Approve" trigger={<Button size="sm">Approve</Button>} />
                       )}
-                      {(p.status === "pending_approval" || p.status === "approved") && (
+                      {canEdit && (p.status === "pending_approval" || p.status === "approved") && (
                         <ConfirmAction action={decideSchoolPayout} fields={{ payout_id: p.id, action: "cancel" }} title="Cancel this payout?"
                           description="The money goes back into the wallet. For a parent's withdrawal, tell them why."
                           confirmLabel="Cancel payout" trigger={<Button variant="ghost" size="sm">Cancel</Button>} />
@@ -195,7 +198,7 @@ export default async function WalletPage() {
             <section aria-labelledby="unpaid" className="space-y-3">
               <h2 id="unpaid" className="text-lg font-semibold text-ink">Unpaid offline sales</h2>
               <p className="text-sm text-muted-foreground">These were sold while a till was offline and went past what the child could spend when they synced. Nothing was taken from the wallet: settle them with the parent.</p>
-              <SalesTable rows={unpaid as Sale[]} name={name} shop={shop} />
+              <SalesTable rows={unpaid as Sale[]} name={name} shop={shop} canEdit={canEdit} />
             </section>
           )}
 
@@ -207,10 +210,10 @@ export default async function WalletPage() {
                 {(frozen ?? []).map((w) => (
                   <li key={w.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
                     <span className="flex items-center gap-2 text-ink"><Snowflake className="size-4 text-sky-600" aria-hidden /> {name.get(w.student_id ?? "") ?? "Student"}</span>
-                    <ConfirmAction action={setChildWallet} fields={{ wallet_id: w.id, status: "active" }} destructive={false}
+                    {canEdit && <ConfirmAction action={setChildWallet} fields={{ wallet_id: w.id, status: "active" }} destructive={false}
                       title={`Unfreeze ${name.get(w.student_id ?? "") ?? "this card"}?`}
                       description="Only unfreeze once the child has their card back or a new one. The parent can also reply FOUND on WhatsApp."
-                      confirmLabel="Unfreeze" trigger={<Button variant="outline" size="sm">Unfreeze</Button>} />
+                      confirmLabel="Unfreeze" trigger={<Button variant="outline" size="sm">Unfreeze</Button>} />}
                   </li>
                 ))}
               </ul>
@@ -221,7 +224,7 @@ export default async function WalletPage() {
             <h2 id="recent" className="text-lg font-semibold text-ink">Latest sales</h2>
             {(sales ?? []).length === 0
               ? <p className="text-sm text-muted-foreground">No sales yet.</p>
-              : <SalesTable rows={sales as Sale[]} name={name} shop={shop} />}
+              : <SalesTable rows={sales as Sale[]} name={name} shop={shop} canEdit={canEdit} />}
           </section>
         </div>
       )}
@@ -239,7 +242,7 @@ function Stat({ label, value, hint, tone }: { label: string; value: string; hint
   );
 }
 
-function SalesTable({ rows, name, shop }: { rows: Sale[]; name: Map<string, string>; shop: Map<string, string> }) {
+function SalesTable({ rows, name, shop, canEdit }: { rows: Sale[]; name: Map<string, string>; shop: Map<string, string>; canEdit: boolean }) {
   return (
     <div className="surface overflow-x-auto rounded-xl">
       <table className="w-full min-w-[640px] text-sm">
@@ -262,9 +265,9 @@ function SalesTable({ rows, name, shop }: { rows: Sale[]; name: Map<string, stri
               <td className="px-4 py-2.5">
                 {s.status === "approved" ? (
                   <span className="flex items-center gap-2"><StatusPill tone="green">Paid</StatusPill>
-                    <ConfirmAction action={refundAsSchool} fields={{ sale_id: s.id }} title={`Refund ${formatKobo(Number(s.total_kobo))}?`}
+                    {canEdit && <ConfirmAction action={refundAsSchool} fields={{ sale_id: s.id }} title={`Refund ${formatKobo(Number(s.total_kobo))}?`}
                       description="The money goes back to the child's wallet from the shop's takings, and the parent gets a message."
-                      confirmLabel="Refund" trigger={<Button variant="ghost" size="sm">Refund</Button>} />
+                      confirmLabel="Refund" trigger={<Button variant="ghost" size="sm">Refund</Button>} />}
                   </span>
                 ) : s.status === "refunded" ? <StatusPill tone="slate">Refunded</StatusPill>
                   : s.status === "unpaid" ? <StatusPill tone="amber">Unpaid</StatusPill>

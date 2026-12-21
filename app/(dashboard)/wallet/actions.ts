@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireSchoolArea } from "@/lib/auth/session";
+import { requireSchoolArea, type SchoolUser } from "@/lib/auth/session";
+import { isAdminRole } from "@/lib/auth/roles";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
 import { schoolHas } from "@/lib/plans";
@@ -17,10 +18,11 @@ import { processOutbox } from "@/lib/alerts";
 import { formatKobo } from "@/lib/money";
 
 /** Vendors and products are written by the server only (read-only to signed-in users), always scoped to the admin's school. */
-async function walletAdmin() {
+async function walletAdmin(): Promise<{ error: string } | { user: SchoolUser; db: ReturnType<typeof createAdminClient> }> {
   const user = await requireSchoolArea("wallet");
+  if (!isAdminRole(user.role)) return { error: "Only the Director or a school admin can change the tuck shop." };
   const db = createAdminClient();
-  if (!(await schoolHas(db, user.schoolId, "wallet"))) return null;
+  if (!(await schoolHas(db, user.schoolId, "wallet"))) return { error: "The wallet isn't part of your package." };
   return { user, db };
 }
 
@@ -36,7 +38,7 @@ const vendorSchema = z.object({
 
 export async function saveVendor(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const ctx = await walletAdmin();
-  if (!ctx) return { errors: { _form: "The wallet isn't part of your package." } };
+  if ("error" in ctx) return { errors: { _form: ctx.error } };
   const parsed = vendorSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const phone = parsed.data.contact_phone ? normaliseNgPhone(parsed.data.contact_phone) : null;
@@ -64,7 +66,7 @@ const productSchema = z.object({
 
 export async function saveProduct(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const ctx = await walletAdmin();
-  if (!ctx) return { errors: { _form: "The wallet isn't part of your package." } };
+  if ("error" in ctx) return { errors: { _form: ctx.error } };
   const parsed = productSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const { data: vendor } = await ctx.db.from("vendors").select("id").eq("id", parsed.data.vendor_id).eq("school_id", ctx.user.schoolId).maybeSingle();
@@ -88,7 +90,7 @@ export async function saveProduct(_prev: ActionState, fd: FormData): Promise<Act
 /** Take an item off the till (or put it back). Past sales keep their own copy of the name and price. */
 export async function toggleProduct(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const ctx = await walletAdmin();
-  if (!ctx) return { errors: { _form: "The wallet isn't part of your package." } };
+  if ("error" in ctx) return { errors: { _form: ctx.error } };
   const id = idSchema.safeParse(fd.get("id"));
   if (!id.success) return { errors: { _form: "Invalid item." } };
   const active = fd.get("active") === "true";
@@ -103,7 +105,7 @@ export async function toggleProduct(_prev: ActionState, fd: FormData): Promise<A
 /** The school unfreezes (or freezes) a child's card, e.g. after giving them a new one. */
 export async function setChildWallet(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const ctx = await walletAdmin();
-  if (!ctx) return { errors: { _form: "The wallet isn't part of your package." } };
+  if ("error" in ctx) return { errors: { _form: ctx.error } };
   const id = idSchema.safeParse(fd.get("wallet_id"));
   const to = fd.get("status") === "frozen" ? "frozen" : "active";
   if (!id.success) return { errors: { _form: "Invalid wallet." } };
@@ -126,7 +128,7 @@ const bankSchema = z.object({
 /** The shop's bank account for settlements. Stored encrypted; only the last 4 digits are ever shown. */
 export async function saveVendorBank(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const ctx = await walletAdmin();
-  if (!ctx) return { errors: { _form: "The wallet isn't part of your package." } };
+  if ("error" in ctx) return { errors: { _form: ctx.error } };
   if (!bankStorageReady()) return { errors: { _form: "Bank accounts can't be saved yet. TapIn needs to finish setting up payouts." } };
   const parsed = bankSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
@@ -145,7 +147,7 @@ export async function saveVendorBank(_prev: ActionState, fd: FormData): Promise<
 
 export async function removeVendorBank(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const ctx = await walletAdmin();
-  if (!ctx) return { errors: { _form: "The wallet isn't part of your package." } };
+  if ("error" in ctx) return { errors: { _form: ctx.error } };
   const id = idSchema.safeParse(fd.get("vendor_id"));
   if (!id.success) return { errors: { _form: "Invalid shop." } };
   const { data: vendor } = await ctx.db.from("vendors").select("id").eq("id", id.data).eq("school_id", ctx.user.schoolId).maybeSingle();
@@ -159,7 +161,7 @@ export async function removeVendorBank(_prev: ActionState, fd: FormData): Promis
 /** Settle a shop now instead of waiting for its schedule. The payout still needs approving. */
 export async function settleNow(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const ctx = await walletAdmin();
-  if (!ctx) return { errors: { _form: "The wallet isn't part of your package." } };
+  if ("error" in ctx) return { errors: { _form: ctx.error } };
   const id = idSchema.safeParse(fd.get("vendor_id"));
   if (!id.success) return { errors: { _form: "Invalid shop." } };
   const { data: vendor } = await ctx.db.from("vendors").select("id, name").eq("id", id.data).eq("school_id", ctx.user.schoolId).maybeSingle();
@@ -174,7 +176,7 @@ export async function settleNow(_prev: ActionState, fd: FormData): Promise<Actio
 /** The school approves a payout (TapIn then sends it) or cancels it (the money goes back to the wallet). */
 export async function decideSchoolPayout(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const ctx = await walletAdmin();
-  if (!ctx) return { errors: { _form: "The wallet isn't part of your package." } };
+  if ("error" in ctx) return { errors: { _form: ctx.error } };
   const id = idSchema.safeParse(fd.get("payout_id"));
   const action = fd.get("action") === "approve" ? "approve" : fd.get("action") === "cancel" ? "cancel" : null;
   if (!id.success || !action) return { errors: { _form: "Invalid payout." } };
@@ -191,7 +193,7 @@ export async function decideSchoolPayout(_prev: ActionState, fd: FormData): Prom
 /** The school refunds a sale (any time). The parent is told. */
 export async function refundAsSchool(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const ctx = await walletAdmin();
-  if (!ctx) return { errors: { _form: "The wallet isn't part of your package." } };
+  if ("error" in ctx) return { errors: { _form: ctx.error } };
   const id = idSchema.safeParse(fd.get("sale_id"));
   if (!id.success) return { errors: { _form: "Invalid sale." } };
   const { data: sale } = await ctx.db.from("sales").select("id").eq("id", id.data).eq("school_id", ctx.user.schoolId).maybeSingle();
@@ -208,7 +210,7 @@ export async function refundAsSchool(_prev: ActionState, fd: FormData): Promise<
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export async function sendWalletNotices(_prev: ActionState, _fd: FormData): Promise<ActionState> {
   const ctx = await walletAdmin();
-  if (!ctx) return { errors: { _form: "The wallet isn't part of your package." } };
+  if ("error" in ctx) return { errors: { _form: ctx.error } };
   const n = await queueWalletNotices(ctx.db, ctx.user.schoolId);
   await writeAudit({ schoolId: ctx.user.schoolId, actorId: ctx.user.id, action: "wallet.notices", entity: "schools", entityId: ctx.user.schoolId, details: { queued: n } });
   return { ok: n ? `${n} message${n === 1 ? "" : "s"} queued for parents.` : "No child has money in their wallet, or the parents were already told today." };

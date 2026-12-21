@@ -3,6 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { requireSchoolArea } from "@/lib/auth/session";
+import { isAdminRole } from "@/lib/auth/roles";
 import { requireFeature } from "@/lib/feature-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
@@ -22,6 +23,8 @@ async function feeAdmin() {
 }
 const done = (msg: string): ActionState => { revalidatePath("/fees"); return { ok: msg }; };
 const fail = (msg: string): ActionState => ({ errors: { _form: msg } });
+/** Where the money goes, and sending it, stay with the Director and school admins (not the accountant). */
+const MONEY_OUT = "Only the Director or a school admin can change the bank account or ask for a payout.";
 
 /** A bill of this school (the id came from the browser, so it is checked). */
 async function ownBill(db: ReturnType<typeof createAdminClient>, schoolId: string, billId: string) {
@@ -180,6 +183,7 @@ const schoolBankSchema = z.object({
 /** The school's own bank account, where fee payouts go. Stored encrypted; only the last 4 digits are ever shown. */
 export async function saveSchoolBank(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const { user, db } = await feeAdmin();
+  if (!isAdminRole(user.role)) return fail(MONEY_OUT);
   if (!bankStorageReady()) return fail("Bank accounts can't be saved yet. TapIn needs to finish setting up payouts.");
   const parsed = schoolBankSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
@@ -203,6 +207,7 @@ const PAYOUT_PROBLEM: Record<string, string> = {
 /** The school asks for the fee money collected online: the whole balance, to its bank account. */
 export async function requestPayout(): Promise<ActionState> {
   const { user, db } = await feeAdmin();
+  if (!isAdminRole(user.role)) return fail(MONEY_OUT);
   const r = await requestFeesPayout(db, user.schoolId, user.id);
   if (!r.ok) return fail(PAYOUT_PROBLEM[r.reason ?? ""] ?? "Could not request the payout.");
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "fees.payout_request", entity: "payouts", entityId: String(r.payout_id), details: { gross_kobo: r.gross_kobo, fee_kobo: r.fee_kobo, net_kobo: r.net_kobo } });

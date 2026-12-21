@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSchoolAreaAny } from "@/lib/auth/session";
+import { isAdminRole } from "@/lib/auth/roles";
 import { requireFeature } from "@/lib/feature-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
@@ -19,8 +20,9 @@ import type { ActionState } from "@/components/forms/field";
 const requirePickup = async () => {
   const user = await requireSchoolAreaAny(["pickup", "families"]);
   await requireFeature(user.schoolId, user.schoolKind === "church" ? "church_checkin" : "pickup");
-  return user;
+  return isAdminRole(user.role) ? user : null; // the transport officer only looks
 };
+const READ_ONLY: ActionState = { errors: { _form: "Only the Director or a school admin can change who may collect children." } };
 const refresh = () => { revalidatePath("/pickup"); revalidatePath("/families", "layout"); };
 
 const personSchema = z.object({
@@ -42,6 +44,7 @@ function readPerson(fd: FormData) {
 /** Adds someone who may collect children. Active straight away when the parent has approved them. */
 export async function savePickupPerson(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requirePickup();
+  if (!user) return READ_ONLY;
   const parsed = readPerson(fd);
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const v = parsed.data;
@@ -82,6 +85,7 @@ const idForm = z.object({ id: idSchema });
 /** Approve, revoke or restore a pickup person. */
 export async function setPickupStatus(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requirePickup();
+  if (!user) return READ_ONLY;
   const parsed = idForm.extend({ status: z.enum(["active", "revoked"]) }).safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: { _form: "Invalid request." } };
   const db = createAdminClient();
@@ -96,6 +100,7 @@ export async function setPickupStatus(_prev: ActionState, fd: FormData): Promise
 /** Links a pickup card (typed by a USB reader, or read with this phone's NFC). */
 export async function linkPickupCard(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requirePickup();
+  if (!user) return READ_ONLY;
   const parsed = idForm.safeParse(Object.fromEntries(fd));
   const uid = normaliseUid(String(fd.get("uid") ?? ""));
   if (!parsed.success) return { errors: { _form: "Invalid person." } };
@@ -115,6 +120,7 @@ export async function linkPickupCard(_prev: ActionState, fd: FormData): Promise<
 /** Block a lost card (it then shows "Not authorised"), or unblock it. */
 export async function setPickupCardBlocked(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requirePickup();
+  if (!user) return READ_ONLY;
   const parsed = idForm.extend({ blocked: z.enum(["1", "0"]) }).safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: { _form: "Invalid request." } };
   const blocked = parsed.data.blocked === "1";
@@ -129,6 +135,7 @@ export async function setPickupCardBlocked(_prev: ActionState, fd: FormData): Pr
 
 export async function deletePickupPerson(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requirePickup();
+  if (!user) return READ_ONLY;
   const parsed = idForm.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: { _form: "Invalid person." } };
   const db = createAdminClient();
@@ -150,6 +157,7 @@ const codeSchema = z.object({
 /** A one-day code for someone collecting once. Shown once; texted to them if a phone is given. */
 export async function createPickupCode(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requirePickup();
+  if (!user) return READ_ONLY;
   const parsed = codeSchema.safeParse({ ...Object.fromEntries(fd), student_ids: fd.getAll("student_ids").map(String) });
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const v = parsed.data;
@@ -189,6 +197,7 @@ export async function createPickupCode(_prev: ActionState, fd: FormData): Promis
 /** A QR pickup pass for a person (on paper or their phone). A new pass cancels the old one. */
 export async function issuePickupQr(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requirePickup();
+  if (!user) return READ_ONLY;
   const parsed = idForm.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: { _form: "Invalid person." } };
   const token = newQrToken();
@@ -203,6 +212,7 @@ export async function issuePickupQr(_prev: ActionState, fd: FormData): Promise<A
 
 export async function cancelPickupCode(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requirePickup();
+  if (!user) return READ_ONLY;
   const parsed = idForm.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: { _form: "Invalid code." } };
   const db = createAdminClient();
@@ -221,6 +231,7 @@ const parentForm = z.object({ guardian_id: idSchema });
  */
 export async function addParentHolder(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requirePickup();
+  if (!user) return READ_ONLY;
   const parsed = parentForm.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: { guardian_id: "Choose a parent." } };
   const db = createAdminClient();
