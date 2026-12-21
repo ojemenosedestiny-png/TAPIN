@@ -6,6 +6,9 @@ import { getSchoolAccess } from "@/lib/plans";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { safetyRoleOf } from "@/lib/safety-server";
 import { myMemberships, isParentAtSchool, membershipKey } from "@/lib/team";
+import { brandById, siteSchool } from "@/lib/brand-server";
+import { BrandStyle } from "@/components/brand/school-brand";
+import { WrongSchool } from "@/components/dashboard/wrong-school";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PoweredBy } from "@/components/brand/powered-by";
 
@@ -19,9 +22,14 @@ async function Shell({ children }: { children: React.ReactNode }) {
   const [memberships, parentHere] = user.schoolId
     ? await Promise.all([myMemberships(createAdminClient(), user.id), access.features.parent_portal ? isParentAtSchool(createAdminClient(), user.id, user.schoolId) : Promise.resolve(false)])
     : [[], false];
+  // The look always belongs to the school whose records are on screen.
+  const [brand, site] = user.schoolId ? await Promise.all([brandById(user.schoolId), siteSchool()]) : [null, null];
+  const here = site ? memberships.filter((m) => m.schoolId === site.id) : memberships;
+  if (site && site.id !== user.schoolId) return <WrongSchool site={site} working={user.schoolName} here={here} />;
   return (
     <div className="canvas min-h-dvh lg:flex">
-      <Sidebar role={user.role} name={user.name} schoolName={user.schoolName} kind={user.schoolKind} features={access.features} safety={safety} memberships={memberships} current={membershipKey(user.schoolId, user.role)} parentHere={parentHere} />
+      <BrandStyle brand={brand} />
+      <Sidebar role={user.role} name={user.name} schoolName={user.schoolName} kind={user.schoolKind} features={access.features} safety={safety} brand={brand} memberships={here} current={membershipKey(user.schoolId, user.role)} parentHere={parentHere} />
       <main id="main" className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-12 lg:py-12">
         {children}
         <footer className="mt-16 flex justify-center pb-2">

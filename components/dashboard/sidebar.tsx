@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { LogOut, Menu, X } from "lucide-react";
 import { Wordmark } from "@/components/brand/logo";
+import { SchoolWordmark } from "@/components/brand/school-logo";
+import type { SchoolBrand } from "@/lib/brand";
 import { ThemeToggle } from "@/components/theme/theme";
 import { cn } from "@/lib/utils";
 import { logout } from "@/app/(auth)/login/actions";
@@ -15,7 +17,7 @@ import { initials } from "./person-avatar";
 import { navFor } from "./nav";
 import type { Feature } from "@/lib/plans";
 
-export function Sidebar({ role, name, schoolName, kind = "school", features, safety = false, memberships = [], current = "", parentHere = false }: { role: Role; name: string; schoolName: string | null; kind?: OrgKind | null; features?: Record<Feature, boolean>; safety?: boolean; memberships?: Membership[]; current?: string; parentHere?: boolean }) {
+export function Sidebar({ role, name, schoolName, kind = "school", features, safety = false, memberships = [], current = "", parentHere = false, brand: look = null }: { role: Role; name: string; schoolName: string | null; kind?: OrgKind | null; features?: Record<Feature, boolean>; safety?: boolean; memberships?: Membership[]; current?: string; parentHere?: boolean; brand?: SchoolBrand | null }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   // A feature that's switched off for the school is hidden from the menu (TapIn staff see everything).
@@ -73,7 +75,9 @@ export function Sidebar({ role, name, schoolName, kind = "school", features, saf
     </div>
   );
 
-  const brand = (
+  // A school with its own address has its own mark at the top; "Powered by TapIn" stays at the foot of every page.
+  const own = look?.slug ? look : null;
+  const brand = own ? <div className="min-w-0 px-6 pb-4 pt-6"><SchoolWordmark brand={own} /></div> : (
     <div className="px-6 pb-3 pt-6">
       <Wordmark className="text-base" />
       {schoolName && (
@@ -89,7 +93,7 @@ export function Sidebar({ role, name, schoolName, kind = "school", features, saf
     <>
       {/* Mobile top bar */}
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-background/80 px-4 py-3 backdrop-blur-lg lg:hidden">
-        <Wordmark className="text-sm" markClassName="size-8" />
+        {own ? <SchoolWordmark brand={{ ...own, motto: null }} className="pr-3" logoClassName="size-8 rounded-lg text-sm" /> : <Wordmark className="text-sm" markClassName="size-8" />}
         <button
           type="button"
           onClick={() => setOpen(true)}

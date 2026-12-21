@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { MfaForm } from "./mfa-form";
+import { BrandStyle } from "@/components/brand/school-brand";
+import { siteSchool } from "@/lib/brand-server";
 import { PoweredBy } from "@/components/brand/powered-by";
 
 export const metadata: Metadata = { title: "Two-factor code" };
@@ -14,7 +16,7 @@ async function Gate() {
   if (!data.user) redirect("/login");
   const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
   if (aal?.currentLevel === "aal2" || aal?.nextLevel !== "aal2") redirect("/");
-  return <MfaForm />;
+  return <><BrandStyle brand={await siteSchool()} /><MfaForm /></>;
 }
 
 export default function MfaPage() {

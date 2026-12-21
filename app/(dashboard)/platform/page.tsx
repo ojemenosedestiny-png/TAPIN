@@ -1,3 +1,5 @@
+import { BrandingDialog, type BrandingRow } from "./branding";
+import { schoolAddress } from "@/lib/school-site";
 import type { Metadata } from "next";
 import { Building2 } from "lucide-react";
 import { requireArea } from "@/lib/auth/session";
@@ -28,11 +30,12 @@ export default async function PlatformPage() {
   ]);
   // The feature catalogue and each school's exceptions (read with the service role: platform page only).
   const admin = createAdminClient();
-  const [{ data: catalogue }, { data: overrides }, { data: moduleList }, { data: switches }, access] = await Promise.all([
+  const [{ data: catalogue }, { data: overrides }, { data: moduleList }, { data: switches }, { data: looks }, access] = await Promise.all([
     admin.from("features").select("*").order("sort"),
     admin.from("school_features").select("school_id, feature, enabled"),
     admin.from("modules").select("key, name, description, package, addon_in, built").order("sort"),
     admin.from("school_modules").select("school_id, module, enabled, starts_on, ends_on"),
+    admin.from("schools").select("id, slug, motto, primary_color, accent_color, address, phone, email"), // separate, as with plan above
     // What each school has right now, worked out by the database (package, switches and dates).
     Promise.all((schools ?? []).filter((s) => s.kind === "school").map(async (s) => {
       const { data } = await admin.rpc("school_access", { p_school: s.id });
@@ -65,6 +68,7 @@ export default async function PlatformPage() {
   const planOf = new Map(((plans ?? []) as { id: string; plan: string }[]).map((p) => [p.id, p.plan]));
   const planOfSchool = (id: string): Plan => { const p = planOf.get(id); return isPlan(p) ? p : "standard"; };
 
+  const look = new Map(((looks ?? []) as (BrandingRow & { id: string })[]).map((l) => [l.id, l]));
   const list = schools ?? [];
   const count = (schoolId: string, role: string) => (users ?? []).filter((u) => u.school_id === schoolId && u.role === role).length;
   const deviceCount = (schoolId: string) => (devices ?? []).filter((d) => d.school_id === schoolId && !d.revoked_at).length;
@@ -97,7 +101,7 @@ export default async function PlatformPage() {
             <tbody>
               {list.map((s) => (
                 <tr key={s.id} className={`border-t border-border ${subStatus.get(s.id) === "overdue" ? "bg-red-50/60" : ""}`}>
-                  <td className="px-4 py-3 font-medium text-ink">{s.name}{s.kind === "organisation" && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-900">Organisation</span>}{s.kind === "church" && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-900">Church</span>}{(() => { const p = planOf.get(s.id); return isPlan(p) && <span className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${p === "premium" ? "bg-amber-100 text-amber-900" : p === "basic" ? "bg-muted text-muted-foreground" : "bg-emerald-100 text-emerald-900"}`}>{planLabel(p, s.kind)}</span>; })()}
+                  <td className="px-4 py-3 font-medium text-ink">{s.name}{look.get(s.id)?.slug && <span className="block text-xs font-normal text-muted-foreground">{schoolAddress(look.get(s.id)!.slug!)}</span>}{s.kind === "organisation" && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-900">Organisation</span>}{s.kind === "church" && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-900">Church</span>}{(() => { const p = planOf.get(s.id); return isPlan(p) && <span className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${p === "premium" ? "bg-amber-100 text-amber-900" : p === "basic" ? "bg-muted text-muted-foreground" : "bg-emerald-100 text-emerald-900"}`}>{planLabel(p, s.kind)}</span>; })()}
                     {subStatus.get(s.id) === "overdue" && <Link href="/platform/subscriptions" className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-red-800 hover:underline">Overdue</Link>}
                     {subStatus.get(s.id) === "due" && <Link href="/platform/subscriptions" className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-900 hover:underline">Renews soon</Link>}</td>
                   <td className="px-4 py-3 text-muted-foreground">{s.resumption_time.slice(0, 5)}–{s.closing_time.slice(0, 5)}</td>
@@ -106,7 +110,7 @@ export default async function PlatformPage() {
                   <td className="px-4 py-3">{deviceCount(s.id)}</td>
                   <td className="px-4 py-2 text-right"><div className="flex justify-end gap-1">{s.kind === "school" && moduleList?.length
                     ? <SchoolModulesDialog school={s} plan={planOfSchool(s.id)} modules={modulesFor(s.id, planOfSchool(s.id))} />
-                    : <SchoolFeaturesDialog school={s} plan={planOfSchool(s.id)} features={featuresFor(s.id, planOfSchool(s.id), s.kind)} />}<EditSchoolDialog school={{ ...s, plan: planOfSchool(s.id) }} /><DeleteSchoolButton school={s} /></div></td>
+                    : <SchoolFeaturesDialog school={s} plan={planOfSchool(s.id)} features={featuresFor(s.id, planOfSchool(s.id), s.kind)} />}{look.has(s.id) && <BrandingDialog school={s} branding={look.get(s.id)!} />}<EditSchoolDialog school={{ ...s, plan: planOfSchool(s.id) }} /><DeleteSchoolButton school={s} /></div></td>
                 </tr>
               ))}
             </tbody>

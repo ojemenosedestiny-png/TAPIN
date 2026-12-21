@@ -22,6 +22,9 @@ import { AssistantCard } from "@/components/parent/assistant-card";
 import { loadAssistantNumber } from "@/lib/assistant-number";
 import { ParentPickup, type ParentPickupPerson } from "./pickup";
 import { parentSignOut } from "./login/actions";
+import { BrandStyle } from "@/components/brand/school-brand";
+import { SchoolWordmark } from "@/components/brand/school-logo";
+import { siteSchool } from "@/lib/brand-server";
 import { PoweredBy } from "@/components/brand/powered-by";
 import { ParentBank, WalletCard, type ParentWallet } from "@/components/parent/wallet-card";
 import { BANKS } from "@/lib/bank";
@@ -283,14 +286,20 @@ async function walletData(kids: { id: string; first: string }[], guardianIds: st
   return out;
 }
 
+/** The school's name and colours on its own address, TapIn's otherwise (a parent may have children at two schools). */
+async function PortalMark() {
+  const brand = await siteSchool();
+  return brand ? <><BrandStyle brand={brand} /><SchoolWordmark brand={brand} className="pr-3" /></> : <Wordmark className="text-sm" markClassName="size-8" />;
+}
+
 export default function ParentPage() {
   return (
     <div className="min-h-dvh bg-background">
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
-          <Wordmark className="text-sm" markClassName="size-8" />
+          <Suspense fallback={<span className="h-8" />}><PortalMark /></Suspense>
           <form action={parentSignOut}>
-            <button type="submit" className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-ink"><LogOut className="size-4" aria-hidden /> Sign out</button>
+            <button type="submit" className="flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground hover:text-ink"><LogOut className="size-4" aria-hidden /> Sign out</button>
           </form>
         </div>
       </header>

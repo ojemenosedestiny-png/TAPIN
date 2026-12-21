@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { Logo } from "@/components/brand/logo";
+import { SiteMark } from "@/components/brand/school-brand";
 import { createClient } from "@/lib/supabase/server";
 import { NewPasswordForm } from "./new-password-form";
 import { PoweredBy } from "@/components/brand/powered-by";
@@ -20,7 +20,7 @@ export default function NewPasswordPage() {
     <main id="main" className="flex min-h-dvh items-center justify-center canvas px-4 py-12">
       <div className="motion-rise w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center text-center">
-          <Logo className="size-14" />
+          <Suspense fallback={<span className="size-14" />}><SiteMark /></Suspense>
           <h1 className="mt-4 text-[28px] font-semibold leading-tight text-ink sm:text-[34px]">Choose a new password</h1>
         </div>
         <div className="surface rounded-xl p-6 shadow-sm">

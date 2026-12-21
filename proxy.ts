@@ -1,17 +1,53 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { areaForPath } from "@/lib/auth/roles";
+import { DEV_SCHOOL_COOKIE, SCHOOL_HEADER, isSlug, slugFromHost } from "@/lib/school-site";
 import { LAST_ACTIVE_COOKIE, LAST_ACTIVE_OPTIONS, isIdleExpired } from "@/lib/auth/idle";
+
+/** Pages that look different on a school's own address before anyone signs in: shown from app/s/[slug]/… instead. */
+const SCHOOL_PAGES = ["/login", "/forgot", "/parent/login"];
+const DEV = process.env.NODE_ENV !== "production";
+
+const known = new Map<string, number>(); // addresses found in the last minute, so most page views don't ask again
+/** Is there a school at this address? If the database can't be asked, carry on: an outage must not look like "not found". */
+async function schoolExists(slug: string, ask: () => PromiseLike<{ data: unknown; error: unknown }>): Promise<boolean> {
+  if (!isSlug(slug)) return false;
+  if ((known.get(slug) ?? 0) > Date.now()) return true;
+  const { data, error } = await ask();
+  if (error) return true;
+  if (data === true) known.set(slug, Date.now() + 60_000);
+  return data === true;
+}
 
 /**
  * Runs before every page request:
+ *  - works out which school's address this is (emerald.tapinsafe.app) and tells the pages
  *  - refreshes the Supabase session cookie
  *  - sends logged-out visitors on dashboard pages to /login
  *  - ends sessions after 30 minutes of inactivity
  * Role checks happen again in each page/action (requireArea) — the proxy is not the only guard.
  */
 export async function proxy(request: NextRequest) {
-  let response = NextResponse.next({ request });
+  // Which school's address is this? Never believe the header from a browser.
+  request.headers.delete(SCHOOL_HEADER);
+  const asked = DEV ? request.nextUrl.searchParams.get("school") : null; // ?school=emerald, on a developer's computer only
+  const slug = slugFromHost(request.headers.get("x-forwarded-host") ?? request.headers.get("host"), DEV)
+    ?? ((DEV && (asked ?? request.cookies.get(DEV_SCHOOL_COOKIE)?.value)) || null);
+  if (slug) request.headers.set(SCHOOL_HEADER, slug);
+
+  const page = () => {
+    let res: NextResponse;
+    if (slug && SCHOOL_PAGES.includes(request.nextUrl.pathname)) {
+      const to = request.nextUrl.clone();
+      to.pathname = `/s/${slug}${to.pathname}`;
+      res = NextResponse.rewrite(to, { request });
+    } else {
+      res = NextResponse.next({ request });
+    }
+    if (asked !== null) res.cookies.set(DEV_SCHOOL_COOKIE, asked, { path: "/", httpOnly: true }); // ?school= (empty) goes back to TapIn
+    return res;
+  };
+  let response = page();
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -26,14 +62,22 @@ export async function proxy(request: NextRequest) {
         getAll: () => request.cookies.getAll(),
         setAll: (toSet) => {
           toSet.forEach(({ name, value }) => request.cookies.set(name, value));
-          response = NextResponse.next({ request });
+          response = page();
           toSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
         },
       },
     },
   );
 
-  const { data } = await supabase.auth.getUser();
+  const [{ data }, exists] = await Promise.all([
+    supabase.auth.getUser(),
+    slug ? schoolExists(slug, () => supabase.rpc("school_slug_exists", { p_slug: slug })) : true,
+  ]);
+  if (!exists) {
+    const to = request.nextUrl.clone();
+    to.pathname = "/school-not-found";
+    return NextResponse.rewrite(to, { status: 404 });
+  }
   const user = data.user;
   const { pathname } = request.nextUrl;
   const protectedArea = areaForPath(pathname) !== null;
@@ -47,11 +91,14 @@ export async function proxy(request: NextRequest) {
     response.cookies.getAll().forEach((c) => res.cookies.set(c));
     return res;
   };
+  // The school versions of the sign-in pages are only reached through a school's address.
+  if (pathname.startsWith("/s/")) return redirectTo("/login");
 
   const isParentPage = pathname === "/parent" || (pathname.startsWith("/parent/") && pathname !== "/parent/login");
   if (!user) {
     if (isParentPage) return redirectTo("/parent/login");
     if (protectedArea) return redirectTo("/login"); // "/" is the public home page
+    if (slug && pathname === "/") return redirectTo("/login"); // a school's address opens on its sign-in page
     return response;
   }
   // Parents sign in with a phone number and have no email; staff always have an email.
@@ -80,5 +127,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Skip static files, images, the kiosk, the till, a church's hall screen and passes, and their APIs (no staff session).
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|opengraph-image|manifest.webmanifest|sw.js|pwa-icon|apple-icon|icon.svg|kiosk|till|hall/|pass/|reader|api/pos|api/reader|api/tap|api/lesson|api/pickup|api/emergency|api/whatsapp|api/kiosk|api/church|api/voice|api/flutterwave|api/opay|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|opengraph-image|manifest.webmanifest|sw.js|pwa-icon|apple-icon|icon.svg|kiosk|till|hall/|pass/|reader|api/pos|api/reader|api/tap|api/lesson|api/pickup|api/emergency|api/whatsapp|api/kiosk|api/church|api/school-logo|api/voice|api/flutterwave|api/opay|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };
