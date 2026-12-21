@@ -99,6 +99,12 @@ export function canAccessAs(role: Role, area: Area, kind: OrgKind | null | undef
   return !CHURCH_ONLY.includes(area) && !(kind === "organisation" && ORG_HIDDEN.includes(area));
 }
 
+/**
+ * What stays open while TapIn has suspended a school: keeping children safe, the person's own login, and paying TapIn.
+ * (The database keeps the matching features on: features.keeps_when_suspended.)
+ */
+export const OPEN_WHEN_SUSPENDED: readonly Area[] = ["emergency", "pickup", "room", "safety", "incident-report", "account", "help", "invoices"];
+
 export function isOrgKind(v: unknown): v is OrgKind {
   return v === "school" || v === "organisation" || v === "church";
 }
@@ -126,4 +132,4 @@ export function isRole(value: unknown): value is Role {
  * What every signed-in page reads about the user (tests/integration/church.test.ts runs the same lookup).
  * The link is named because safety_people also joins users to schools.
  */
-export const PROFILE_COLUMNS = "id, email, name, role, school_id, schools!users_school_id_fkey(name, kind)";
+export const PROFILE_COLUMNS = "id, email, name, role, school_id, schools!users_school_id_fkey(name, kind, status)";

@@ -15,7 +15,7 @@ import { saveBranding } from "./branding-actions";
 export type BrandingRow = { slug: string | null; motto: string | null; primary_color: string | null; accent_color: string | null; address: string | null; phone: string | null; email: string | null };
 
 /** The colour box and its code. Empty means TapIn's own colour. */
-function ColourField({ id, name, label, value, fallback, error, onChange }: { id: string; name: string; label: string; value: string; fallback: string; error?: string; onChange: (v: string) => void }) {
+export function ColourField({ id, name, label, value, fallback, error, onChange }: { id: string; name: string; label: string; value: string; fallback: string; error?: string; onChange: (v: string) => void }) {
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id}>{label}</Label>
@@ -28,7 +28,23 @@ function ColourField({ id, name, label, value, fallback, error, onChange }: { id
   );
 }
 
-/** A school's own web address, colours, motto and contact details. The logo is uploaded in the school's Settings. */
+/** How the colours will look on the sign-in page. */
+export function LookPreview({ primary, accent }: { primary: string; accent: string }) {
+  const { light } = brandColours(primary || null, accent || null);
+  const main = light["--brand"] ?? "#0f766e";
+  return (
+    <>
+      <div aria-hidden className="flex items-center gap-4 rounded-xl p-4" style={{ background: panelColour(primary || null) }}>
+        <span className="rounded-lg px-4 py-2 text-sm font-semibold text-white" style={{ background: main, boxShadow: `0 0 0 3px ${light["--ring"] ?? "#f59e0b"}` }}>Sign in</span>
+        <span className="rounded-lg bg-white px-3 py-2 text-sm font-medium" style={{ color: main }}>Forgot password?</span>
+        <span className="text-xs text-white/70">Preview</span>
+      </div>
+      {isColour(primary) && main !== primary && <p className="text-xs text-muted-foreground">Darkened a little so white text stays easy to read.</p>}
+    </>
+  );
+}
+
+/** A school's own web address, colours, motto and contact details. */
 export function BrandingDialog({ school, branding }: { school: { id: string; name: string }; branding: BrandingRow }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState<FormState, FormData>(saveBranding, {});
@@ -38,18 +54,16 @@ export function BrandingDialog({ school, branding }: { school: { id: string; nam
   const [accent, setAccent] = useState(branding.accent_color ?? "");
   const e = state.errors ?? {};
   const id = (n: string) => `look-${school.id}-${n}`;
-  const { light } = brandColours(primary || null, accent || null);
-  const main = light["--brand"] ?? "#0f766e";
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={`Address and look for ${school.name}`}><Palette className="size-4" aria-hidden /> Look</Button>
+        <Button variant="outline" size="sm" aria-label={`Address and look for ${school.name}`}><Palette className="size-4" aria-hidden /> Edit</Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <form action={action} className="space-y-4" noValidate>
           <DialogHeader>
             <DialogTitle>Address and look</DialogTitle>
-            <DialogDescription>{school.name}. The logo is added in the school&apos;s own Settings page.</DialogDescription>
+            <DialogDescription>{school.name}</DialogDescription>
           </DialogHeader>
           <input type="hidden" name="id" value={school.id} />
           <FormError state={state} />
@@ -66,12 +80,7 @@ export function BrandingDialog({ school, branding }: { school: { id: string; nam
             <ColourField id={id("primary")} name="primary_color" label="Main colour" value={primary} fallback="#0f766e" error={e.primary_color} onChange={setPrimary} />
             <ColourField id={id("accent")} name="accent_color" label="Second colour" value={accent} fallback="#f59e0b" error={e.accent_color} onChange={setAccent} />
           </div>
-          <div aria-hidden className="flex items-center gap-4 rounded-xl p-4" style={{ background: panelColour(primary || null) }}>
-            <span className="rounded-lg px-4 py-2 text-sm font-semibold text-white" style={{ background: main, boxShadow: `0 0 0 3px ${light["--ring"] ?? "#f59e0b"}` }}>Sign in</span>
-            <span className="rounded-lg bg-white px-3 py-2 text-sm font-medium" style={{ color: main }}>Forgot password?</span>
-            <span className="text-xs text-white/70">Preview</span>
-          </div>
-          {isColour(primary) && main !== primary && <p className="text-xs text-muted-foreground">Darkened a little so white text stays easy to read.</p>}
+          <LookPreview primary={primary} accent={accent} />
           <Field id={id("motto")} name="motto" label="Motto" maxLength={120} defaultValue={branding.motto ?? ""} error={e.motto} />
           <Field id={id("address")} name="address" label="School address" maxLength={200} defaultValue={branding.address ?? ""} error={e.address} />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

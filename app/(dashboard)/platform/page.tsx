@@ -1,16 +1,18 @@
-import { BrandingDialog, type BrandingRow } from "./branding";
 import { schoolAddress } from "@/lib/school-site";
 import type { Metadata } from "next";
 import { Building2 } from "lucide-react";
 import { requireArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { EmptyState, PageHeader } from "@/components/dashboard/page-header";
-import { CreateSchoolForm, CreateUserForm, DeleteSchoolButton, DemoHandledButton, EditSchoolDialog, SchoolFeaturesDialog, SchoolModulesDialog, type SchoolFeatureRow, type SchoolModuleRow } from "./forms";
-import { FEATURE_LABEL, FEATURE_PLAN, planLabel, accessFor, featureForKind, isFeature, isPlan, type Feature, type Plan } from "@/lib/plans";
+import { StatusPill } from "@/components/dashboard/status-pill";
+import { Button } from "@/components/ui/button";
+import { DemoHandledButton } from "./forms";
+import { loadSchoolStates } from "./load";
+import { planLabel, isPlan, type Plan } from "@/lib/plans";
 import { formatNgPhone } from "@/lib/phone";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BACKUP_BUCKET, backupIsStale } from "@/lib/backup";
-import { DatabaseBackup, ShoppingCart } from "lucide-react";
+import { DatabaseBackup, Plus, ShoppingCart } from "lucide-react";
 import { subscriptionStatus } from "@/lib/subscriptions";
 import Link from "next/link";
 
@@ -20,62 +22,31 @@ export default async function PlatformPage() {
   await requireArea("platform");
   const supabase = await createClient(); // RLS: super admin can read schools, users and devices — not students
 
-  const [{ data: schools }, { data: users }, { data: devices }, { data: demos }, { data: plans }, { data: subs }] = await Promise.all([
+  const [{ data: schools }, { data: users }, { data: devices }, { data: demos }, { data: plans }, { data: subs }, { data: more }] = await Promise.all([
     supabase.from("schools").select("id, name, kind, timezone, resumption_time, absence_cutoff_time, closing_time, sms_sender_name, created_at").order("name"),
     supabase.from("school_members").select("school_id, role"),
     supabase.from("devices").select("school_id, last_seen, revoked_at"),
     supabase.from("demo_requests").select("id, name, school, phone, pupils, kind, created_at, handled_at").order("created_at", { ascending: false }).limit(50),
     supabase.from("schools").select("id, plan"), // separate, so a database without plans still lists schools
     supabase.from("subscriptions").select("school_id, renews_on, suspended"),
+    createAdminClient().from("schools").select("*"), // address and status, which a database not updated yet doesn't have
   ]);
-  // The feature catalogue and each school's exceptions (read with the service role: platform page only).
-  const admin = createAdminClient();
-  const [{ data: catalogue }, { data: overrides }, { data: moduleList }, { data: switches }, { data: looks }, access] = await Promise.all([
-    admin.from("features").select("*").order("sort"),
-    admin.from("school_features").select("school_id, feature, enabled"),
-    admin.from("modules").select("key, name, description, package, addon_in, built").order("sort"),
-    admin.from("school_modules").select("school_id, module, enabled, starts_on, ends_on"),
-    admin.from("schools").select("id, slug, motto, primary_color, accent_color, address, phone, email"), // separate, as with plan above
-    // What each school has right now, worked out by the database (package, switches and dates).
-    Promise.all((schools ?? []).filter((s) => s.kind === "school").map(async (s) => {
-      const { data } = await admin.rpc("school_access", { p_school: s.id });
-      return [s.id as string, data as { features?: Record<string, boolean>; modules?: Record<string, boolean> } | null] as const;
-    })).then((rows) => new Map(rows)),
-  ]);
-  const featureRows = ((catalogue ?? []) as { key: string; name: string; package: string; status: string }[])
-    .filter((f) => isFeature(f.key) && isPlan(f.package)) as { key: Feature; name: string; package: Plan; status: "live" | "coming_soon" }[];
-  const featurePlan = Object.fromEntries(featureRows.map((f) => [f.key, f.package])) as Record<Feature, Plan>;
-  const featuresFor = (schoolId: string, plan: Plan, kind: string): SchoolFeatureRow[] => {
-    const mine = new Map(((overrides ?? []) as { school_id: string; feature: string; enabled: boolean }[]).filter((o) => o.school_id === schoolId).map((o) => [o.feature, o.enabled]));
-    const access = accessFor(plan, Object.fromEntries(mine) as Partial<Record<Feature, boolean>>, { ...FEATURE_PLAN, ...featurePlan });
-    return featureRows.filter((f) => featureForKind(f.key, kind)).map((f) => ({ key: f.key, name: f.name || FEATURE_LABEL[f.key], package: f.package, status: f.status, override: mine.has(f.key) ? mine.get(f.key)! : null, on: access.features[f.key] }));
-  };
-  const moduleOf = new Map(((catalogue ?? []) as { key: string; module?: string | null }[]).map((f) => [f.key, f.module ?? null]));
-  const modulesFor = (schoolId: string, plan: Plan): SchoolModuleRow[] => {
-    const now = access.get(schoolId);
-    const features = featuresFor(schoolId, plan, "school").map((f) => ({ ...f, on: now?.features?.[f.key] ?? f.on }));
-    return ((moduleList ?? []) as { key: string; name: string; description: string | null; package: Plan; addon_in: string[]; built: boolean }[]).map((m) => {
-      const own = ((switches ?? []) as { school_id: string; module: string; enabled: boolean; starts_on: string | null; ends_on: string | null }[]).find((x) => x.school_id === schoolId && x.module === m.key);
-      return {
-        key: m.key, name: m.name, description: m.description, package: m.package, built: m.built, addon: m.addon_in.includes(plan),
-        enabled: own?.enabled ?? null, starts_on: own?.starts_on ?? null, ends_on: own?.ends_on ?? null,
-        on: now?.modules?.[m.key] === true, features: features.filter((f) => moduleOf.get(f.key) === m.key),
-      };
-    });
-  };
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
   const subStatus = new Map(((subs ?? []) as { school_id: string; renews_on: string; suspended: boolean }[]).map((x) => [x.school_id, subscriptionStatus(x.renews_on, x.suspended, today)]));
   const planOf = new Map(((plans ?? []) as { id: string; plan: string }[]).map((p) => [p.id, p.plan]));
   const planOfSchool = (id: string): Plan => { const p = planOf.get(id); return isPlan(p) ? p : "standard"; };
 
-  const look = new Map(((looks ?? []) as (BrandingRow & { id: string })[]).map((l) => [l.id, l]));
   const list = schools ?? [];
+  const extra = new Map((more ?? []).map((m) => [m.id as string, m as { slug?: string | null; status?: string }]));
+  const states = await loadSchoolStates(list.map((s) => ({ id: s.id, kind: s.kind, plan: planOfSchool(s.id) })));
   const count = (schoolId: string, role: string) => (users ?? []).filter((u) => u.school_id === schoolId && u.role === role).length;
   const deviceCount = (schoolId: string) => (devices ?? []).filter((d) => d.school_id === schoolId && !d.revoked_at).length;
 
   return (
     <>
-      <PageHeader title="Schools" description="Create schools, organisations and churches, and their admin accounts." />
+      <PageHeader title="Schools" description="Every school, organisation and church on TapIn.">
+        <Button asChild><Link href="/platform/new"><Plus className="size-4" aria-hidden /> New school</Link></Button>
+      </PageHeader>
       <BackupStatus />
       <OpenOrders />
 
@@ -83,36 +54,48 @@ export default async function PlatformPage() {
         <EmptyState
           icon={<Building2 className="size-7" aria-hidden />}
           title="No schools yet"
-          body="Create the first school below, then give it a school admin account."
+          body="Add the first one and send its Director a link to sign in."
         />
       ) : (
         <div className="overflow-x-auto surface rounded-xl">
-          <table className="w-full min-w-[560px] text-sm tabular-nums">
+          <table className="w-full min-w-[760px] text-sm tabular-nums">
             <thead className="bg-muted/60 text-left text-muted-foreground">
               <tr>
                 <th scope="col" className="px-4 py-3 font-medium">School</th>
-                <th scope="col" className="px-4 py-3 font-medium">Hours</th>
-                <th scope="col" className="px-4 py-3 font-medium">Admins</th>
-                <th scope="col" className="px-4 py-3 font-medium">Teachers</th>
+                <th scope="col" className="px-4 py-3 font-medium">Status</th>
+                <th scope="col" className="px-4 py-3 font-medium">Package</th>
+                <th scope="col" className="px-4 py-3 font-medium">On now</th>
+                <th scope="col" className="px-4 py-3 font-medium">Team</th>
                 <th scope="col" className="px-4 py-3 font-medium">Kiosks</th>
-                <th scope="col" className="px-4 py-3"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
-              {list.map((s) => (
-                <tr key={s.id} className={`border-t border-border ${subStatus.get(s.id) === "overdue" ? "bg-red-50/60" : ""}`}>
-                  <td className="px-4 py-3 font-medium text-ink">{s.name}{look.get(s.id)?.slug && <span className="block text-xs font-normal text-muted-foreground">{schoolAddress(look.get(s.id)!.slug!)}</span>}{s.kind === "organisation" && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-900">Organisation</span>}{s.kind === "church" && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-900">Church</span>}{(() => { const p = planOf.get(s.id); return isPlan(p) && <span className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${p === "premium" ? "bg-amber-100 text-amber-900" : p === "basic" ? "bg-muted text-muted-foreground" : "bg-emerald-100 text-emerald-900"}`}>{planLabel(p, s.kind)}</span>; })()}
-                    {subStatus.get(s.id) === "overdue" && <Link href="/platform/subscriptions" className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-red-800 hover:underline">Overdue</Link>}
-                    {subStatus.get(s.id) === "due" && <Link href="/platform/subscriptions" className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-900 hover:underline">Renews soon</Link>}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{s.resumption_time.slice(0, 5)}–{s.closing_time.slice(0, 5)}</td>
-                  <td className="px-4 py-3">{count(s.id, "school_admin") + count(s.id, "director")}</td>
-                  <td className="px-4 py-3">{count(s.id, "teacher")}</td>
-                  <td className="px-4 py-3">{deviceCount(s.id)}</td>
-                  <td className="px-4 py-2 text-right"><div className="flex justify-end gap-1">{s.kind === "school" && moduleList?.length
-                    ? <SchoolModulesDialog school={s} plan={planOfSchool(s.id)} modules={modulesFor(s.id, planOfSchool(s.id))} />
-                    : <SchoolFeaturesDialog school={s} plan={planOfSchool(s.id)} features={featuresFor(s.id, planOfSchool(s.id), s.kind)} />}{look.has(s.id) && <BrandingDialog school={s} branding={look.get(s.id)!} />}<EditSchoolDialog school={{ ...s, plan: planOfSchool(s.id) }} /><DeleteSchoolButton school={s} /></div></td>
-                </tr>
-              ))}
+              {list.map((s) => {
+                const more = extra.get(s.id);
+                const state = states.get(s.id);
+                const on = (s.kind === "school" && state?.modules.length ? state.modules.filter((m) => m.built) : (state?.features ?? [])).filter((m) => m.on).map((m) => m.name);
+                const sub = subStatus.get(s.id);
+                const admins = count(s.id, "school_admin") + count(s.id, "director");
+                const teachers = count(s.id, "teacher");
+                return (
+                  <tr key={s.id} className="border-t border-border align-top hover:bg-muted/40">
+                    <td className="px-4 py-3 font-medium text-ink">
+                      <Link href={`/platform/schools/${s.id}`} className="text-brand underline-offset-4 hover:underline">{s.name}</Link>
+                      <span className="block text-xs font-normal text-muted-foreground">{[s.kind === "church" ? "Church" : s.kind === "organisation" ? "Organisation" : null, more?.slug ? schoolAddress(more.slug) : null].filter(Boolean).join(" · ")}</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      {more?.status === "suspended" ? <StatusPill tone="red">Suspended</StatusPill>
+                        : sub === "overdue" ? <Link href="/platform/subscriptions"><StatusPill tone="amber">Payment overdue</StatusPill></Link>
+                        : sub === "due" ? <Link href="/platform/subscriptions"><StatusPill tone="teal">Renews soon</StatusPill></Link>
+                        : <StatusPill tone="green">Active</StatusPill>}
+                    </td>
+                    <td className="px-4 py-3 text-ink">{planLabel(planOfSchool(s.id), s.kind)}</td>
+                    <td className="max-w-72 px-4 py-3 text-xs leading-5 text-muted-foreground"><span className="text-sm text-ink">{on.length}</span> {on.join(", ")}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{admins} {admins === 1 ? "admin" : "admins"}{teachers > 0 && `, ${teachers} ${teachers === 1 ? "teacher" : "teachers"}`}</td>
+                    <td className="px-4 py-3">{deviceCount(s.id)}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -162,17 +145,6 @@ export default async function PlatformPage() {
           </div>
         )}
       </section>
-
-      <div className="mt-10 grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <section className="surface rounded-xl p-6 shadow-sm" aria-labelledby="new-school">
-          <h2 id="new-school" className="mb-4 font-heading text-lg font-semibold text-ink">New school, organisation or church</h2>
-          <CreateSchoolForm />
-        </section>
-        <section className="surface rounded-xl p-6 shadow-sm" aria-labelledby="new-user">
-          <h2 id="new-user" className="mb-4 font-heading text-lg font-semibold text-ink">New staff account</h2>
-          <CreateUserForm schools={list.map(({ id, name, kind }) => ({ id, name, kind }))} />
-        </section>
-      </div>
     </>
   );
 }

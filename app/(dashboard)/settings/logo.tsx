@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/brand/logo";
 import { createClient } from "@/lib/supabase/client";
 import { PHOTO_BUCKET } from "@/lib/photos";
-import { loadImage } from "@/lib/image";
+import { logoPng } from "@/lib/image";
 import { setSchoolLogo } from "./school-actions";
 
 /** School logo for the kiosk and ID cards: any image, scaled to at most 512 px, saved as PNG (keeps transparency). */
@@ -22,14 +22,7 @@ export function LogoUpload({ schoolId, logoUrl }: { schoolId: string; logoUrl: s
     if (!file.type.startsWith("image/")) return toast.error("Choose an image file (PNG or JPEG).");
     setBusy(true);
     try {
-      const img = await loadImage(file);
-      const scale = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(img.naturalWidth * scale);
-      canvas.height = Math.round(img.naturalHeight * scale);
-      canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/png"));
-      if (!blob || blob.size > 200 * 1024) throw new Error("That logo is too detailed to fit in 200 KB. Try a simpler or smaller image.");
+      const blob = await logoPng(file);
       const path = `${schoolId}/logo-${Date.now()}.png`;
       const supabase = createClient();
       const { error } = await supabase.storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: "image/png" });

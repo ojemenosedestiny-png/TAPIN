@@ -29,7 +29,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="canvas min-h-dvh lg:flex">
       <BrandStyle brand={brand} />
-      <Sidebar role={user.role} name={user.name} schoolName={user.schoolName} kind={user.schoolKind} features={access.features} safety={safety} brand={brand} memberships={here} current={membershipKey(user.schoolId, user.role)} parentHere={parentHere} />
+      <Sidebar role={user.role} name={user.name} schoolName={user.schoolName} kind={user.schoolKind} features={access.features} safety={safety} brand={brand} memberships={here} current={membershipKey(user.schoolId, user.role)} parentHere={parentHere} suspended={user.suspended} />
       <main id="main" className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-12 lg:py-12">
         {children}
         <footer className="mt-16 flex justify-center pb-2">

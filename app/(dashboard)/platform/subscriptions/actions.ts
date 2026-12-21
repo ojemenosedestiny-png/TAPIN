@@ -21,8 +21,7 @@ const schema = z.object({
 });
 
 function refresh() {
-  revalidatePath("/platform/subscriptions");
-  revalidatePath("/platform");
+  revalidatePath("/platform", "layout");
 }
 
 /** Feature level follows the plan: a premium plan unlocks the emergency roll call. */
@@ -60,17 +59,17 @@ export async function renewSubscription(_prev: ActionState, fd: FormData): Promi
   const parsed = idOnly.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: { _form: "Invalid." } };
   const db = createAdminClient();
-  const { data: sub } = await db.from("subscriptions").select("renews_on, billing").eq("school_id", parsed.data.school_id).maybeSingle();
+  const { data: sub } = await db.from("subscriptions").select("renews_on, billing, suspended").eq("school_id", parsed.data.school_id).maybeSingle();
   if (!sub) return { errors: { _form: "This school has no subscription." } };
   const renews = nextRenewal(sub.renews_on as string, sub.billing as Billing);
   const { error } = await db.from("subscriptions").update({ renews_on: renews, suspended: false, reminded_for: null, updated_by: user.id, updated_at: new Date().toISOString() }).eq("school_id", parsed.data.school_id);
   if (error) return { errors: { _form: "Could not renew." } };
-  await writeAudit({ schoolId: parsed.data.school_id, actorId: user.id, action: "subscription.renew", entity: "subscriptions", entityId: parsed.data.school_id, details: { from: sub.renews_on, to: renews } });
+  await writeAudit({ schoolId: parsed.data.school_id, actorId: user.id, action: "subscription.renew", entity: "subscriptions", entityId: parsed.data.school_id, details: { from: sub.renews_on, to: renews, ...(sub.suspended ? { reactivated: true } : {}) } });
   refresh();
   return { ok: `Renewed until ${renews}.` };
 }
 
-/** Suspend or resume. Suspending only marks the account; it does not stop the school's kiosks. */
+/** Suspend or resume, the same as on the school's own page: the database keeps schools.status in step. */
 export async function toggleSuspend(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireArea("platform");
   const parsed = idOnly.safeParse(Object.fromEntries(fd));
@@ -83,7 +82,7 @@ export async function toggleSuspend(_prev: ActionState, fd: FormData): Promise<A
   if (error) return { errors: { _form: "Could not save." } };
   await writeAudit({ schoolId: parsed.data.school_id, actorId: user.id, action: suspended ? "subscription.suspend" : "subscription.resume", entity: "subscriptions", entityId: parsed.data.school_id, details: {} });
   refresh();
-  return { ok: suspended ? "Suspended." : "Resumed." };
+  return { ok: suspended ? "School suspended. Gate taps, pickup and roll call carry on." : "School is active again." };
 }
 
 /** Moves a school from its agreed price to its plan's current price. Only when you choose to. */

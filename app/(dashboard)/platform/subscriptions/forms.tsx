@@ -81,7 +81,7 @@ export function RenewButton({ schoolId, until }: { schoolId: string; until: stri
   return <RowAction schoolId={schoolId} act={renewSubscription} label="Renew" confirm={`Mark as paid and renew until ${until}?`} />;
 }
 export function SuspendButton({ schoolId, suspended }: { schoolId: string; suspended: boolean }) {
-  return <RowAction schoolId={schoolId} act={toggleSuspend} variant="ghost" label={suspended ? "Resume" : "Suspend"} confirm={suspended ? undefined : "Mark this school as suspended?"} />;
+  return <RowAction schoolId={schoolId} act={toggleSuspend} variant="ghost" label={suspended ? "Resume" : "Suspend"} confirm={suspended ? undefined : "Suspend this school? Its dashboards, parent portal and paid extras stop now. Gate taps, safe pickup and the emergency roll call keep working."} />;
 }
 export function RepriceButton({ schoolId, price }: { schoolId: string; price: string }) {
   return <RowAction schoolId={schoolId} act={moveToCurrentPrice} variant="ghost" label="Move to current price" confirm={`Change this school's monthly price to ${price}?`} />;

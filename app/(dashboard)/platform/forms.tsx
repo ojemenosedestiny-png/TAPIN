@@ -1,15 +1,13 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useState } from "react";
 import { Pencil } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Field as FormField, FormError, useActionFeedback } from "@/components/forms/field";
+import { Field, FormError, useActionFeedback } from "@/components/forms/field";
 import { ConfirmDelete } from "@/components/forms/confirm-delete";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { createSchool, createSchoolUser, deleteSchool, setDemoHandled, setSchoolFeatures, updateSchool, type FormState } from "./actions";
-import { PLANS, PLAN_LABEL, SCHOOL_PLAN_LABEL, planLabel, type Feature, type Plan } from "@/lib/plans";
+import { deleteSchool, setDemoHandled, setSchoolFeatures, updateSchool, type FormState } from "./actions";
+import { PLANS, PLAN_LABEL, SCHOOL_PLAN_LABEL, isPlan, planLabel, type Feature, type Plan } from "@/lib/plans";
 
 const PLAN_HINT: Record<Plan, string> = {
   basic: "Gate, alerts, pickup",
@@ -33,7 +31,7 @@ export function SchoolFeaturesDialog({ school, plan, features }: { school: { id:
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={`Features for ${school.name}`}>
+        <Button variant="outline" size="sm" aria-label={`Features for ${school.name}`}>
           Features{exceptions > 0 && <span className="ml-1 rounded-full bg-accent px-1.5 text-[10px] font-semibold text-ink">{exceptions}</span>}
         </Button>
       </DialogTrigger>
@@ -84,7 +82,7 @@ export function SchoolModulesDialog({ school, plan, modules }: { school: { id: s
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={`Modules for ${school.name}`}>
+        <Button variant="outline" size="sm" aria-label={`Modules for ${school.name}`}>
           Modules <span className="ml-1 rounded-full bg-accent px-1.5 text-[10px] font-semibold tabular-nums text-ink">{ready.filter((m) => m.on).length}</span>
         </Button>
       </DialogTrigger>
@@ -169,45 +167,23 @@ function FeatureSelect({ f, school }: { f: SchoolFeatureRow; school: string }) {
   );
 }
 
-function Field({ name, label, error, ...props }: { name: string; label: string; error?: string } & React.ComponentProps<"input">) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={name}>{label}</Label>
-      <Input id={name} name={name} aria-invalid={!!error} aria-describedby={error ? `${name}-error` : undefined} {...props} />
-      {error && <p id={`${name}-error`} className="text-sm text-red-700">{error}</p>}
-    </div>
-  );
-}
-
-function Status({ state }: { state: FormState }) {
-  if (state.errors?._form) return <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{state.errors._form}</p>;
-  if (state.ok) return <p role="status" className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">{state.ok}</p>;
-  return null;
-}
-
-function useResetOnSuccess(state: FormState) {
-  const ref = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (state.ok) ref.current?.reset();
-  }, [state]);
-  return ref;
-}
-
 const KINDS = [
   { key: "school", label: "School", hint: "Pupils, parents and staff" },
   { key: "organisation", label: "Organisation", hint: "An office or company: staff only" },
   { key: "church", label: "Church", hint: "Children's check-in: families, rooms, services" },
 ] as const;
-type Kind = (typeof KINDS)[number]["key"];
+export type Kind = (typeof KINDS)[number]["key"];
 
-function KindChoice({ name, defaultValue, idPrefix }: { name: string; defaultValue: Kind; idPrefix: string }) {
+const CHOICE = "cursor-pointer rounded-lg border border-border px-3 py-2.5 text-sm has-[:checked]:border-brand has-[:checked]:bg-accent has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50";
+
+export function KindChoice({ name, value, defaultValue, onChange, idPrefix }: { name: string; value?: Kind; defaultValue?: Kind; onChange?: (k: Kind) => void; idPrefix: string }) {
   return (
     <div className="space-y-1.5">
       <span className="text-sm font-medium text-ink">Type</span>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Type">
         {KINDS.map((k) => (
-          <label key={k.key} htmlFor={`${idPrefix}-kind-${k.key}`} className="cursor-pointer rounded-lg border border-border px-3 py-2.5 text-sm has-[:checked]:border-brand has-[:checked]:bg-accent">
-            <input id={`${idPrefix}-kind-${k.key}`} type="radio" name={name} value={k.key} defaultChecked={defaultValue === k.key} className="sr-only" />
+          <label key={k.key} htmlFor={`${idPrefix}-kind-${k.key}`} className={CHOICE}>
+            <input id={`${idPrefix}-kind-${k.key}`} type="radio" name={name} value={k.key} {...(onChange ? { checked: value === k.key, onChange: () => onChange(k.key) } : { defaultChecked: defaultValue === k.key })} className="sr-only" />
             <span className="block font-medium text-ink">{k.label}</span>
             <span className="block text-xs text-muted-foreground">{k.hint}</span>
           </label>
@@ -217,67 +193,21 @@ function KindChoice({ name, defaultValue, idPrefix }: { name: string; defaultVal
   );
 }
 
-export function CreateSchoolForm() {
-  const [state, action, pending] = useActionState<FormState, FormData>(createSchool, {});
-  const ref = useResetOnSuccess(state);
-  const e = state.errors ?? {};
+export function PackageChoice({ kind, defaultValue, error }: { kind: string | null | undefined; defaultValue: Plan; error?: string }) {
   return (
-    <form ref={ref} action={action} className="space-y-4" noValidate>
-      <Status state={state} />
-      <KindChoice name="kind" defaultValue="school" idPrefix="new" />
-      <Field name="name" label="Name" error={e.name} required />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Field name="resumption_time" label="Resumption" type="time" defaultValue="07:45" error={e.resumption_time} required />
-        <Field name="absence_cutoff_time" label="Absence cutoff" type="time" defaultValue="09:00" error={e.absence_cutoff_time} required />
-        <Field name="closing_time" label="Closing" type="time" defaultValue="14:00" error={e.closing_time} required />
+    <div className="space-y-1.5">
+      <span className="text-sm font-medium text-ink">Package</span>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Package">
+        {PLANS.map((p) => (
+          <label key={p} className={CHOICE}>
+            <input type="radio" name="plan" value={p} defaultChecked={defaultValue === p} className="sr-only" />
+            <span className="block font-medium text-ink">{planLabel(p, kind)}</span>
+            <span className="block text-xs text-muted-foreground">{(kind === "school" ? SCHOOL_PLAN_HINT : PLAN_HINT)[p]}</span>
+          </label>
+        ))}
       </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field name="timezone" label="Timezone" defaultValue="Africa/Lagos" error={e.timezone} required />
-        <Field name="sms_sender_name" label="SMS sender name (only if SMS is turned on)" maxLength={11} error={e.sms_sender_name} />
-      </div>
-      <Button type="submit" disabled={pending}>{pending ? "Creating…" : "Create"}</Button>
-    </form>
-  );
-}
-
-export function CreateUserForm({ schools }: { schools: { id: string; name: string; kind?: string | null }[] }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(createSchoolUser, {});
-  const [schoolId, setSchoolId] = useState("");
-  const org = (schools.find((s) => s.id === schoolId)?.kind ?? "school") !== "school";
-  const ref = useResetOnSuccess(state);
-  const e = state.errors ?? {};
-  const selectClass =
-    "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 outline-none";
-  return (
-    <form ref={ref} action={action} className="space-y-4" noValidate>
-      <Status state={state} />
-      <div className="space-y-1.5">
-        <Label htmlFor="school_id">School, organisation or church</Label>
-        <select id="school_id" name="school_id" className={selectClass} required value={schoolId} onChange={(ev) => setSchoolId(ev.target.value)}>
-          <option value="" disabled>Choose one</option>
-          {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
-        {e.school_id && <p className="text-sm text-red-700">{e.school_id}</p>}
-      </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field name="name" label="Full name" error={e.name} required />
-        <Field name="email" label="Email" type="email" autoComplete="off" error={e.email} required />
-      </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field name="password" label="Temporary password" type="password" autoComplete="new-password" error={e.password} required />
-        <div className="space-y-1.5">
-          <Label htmlFor="role">Role</Label>
-          <select id="role" name="role" key={org ? "org" : "school"} className={selectClass} defaultValue={org ? "school_admin" : "director"}>
-            {!org && <option value="director">Director</option>}
-            <option value="school_admin">{org ? "Admin" : "School admin"}</option>
-            {!org && <option value="teacher">Teacher</option>}
-          </select>
-          {e.role && <p className="text-sm text-red-700">{e.role}</p>}
-        </div>
-      </div>
-      <p className="text-xs text-muted-foreground">At least 10 characters with upper and lower case letters and a number.</p>
-      <Button type="submit" disabled={pending || schools.length === 0}>{pending ? "Creating…" : "Create account"}</Button>
-    </form>
+      {error && <p className="text-sm text-red-700">{error}</p>}
+    </div>
   );
 }
 
@@ -307,7 +237,7 @@ export function EditSchoolDialog({ school }: { school: SchoolRow }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={`Edit ${school.name}`}><Pencil className="size-4" aria-hidden /> Edit</Button>
+        <Button variant="outline" size="sm" aria-label={`Edit ${school.name}`}><Pencil className="size-4" aria-hidden /> Edit</Button>
       </DialogTrigger>
       <DialogContent>
         <form action={action} className="space-y-4" noValidate>
@@ -318,29 +248,17 @@ export function EditSchoolDialog({ school }: { school: SchoolRow }) {
           <input type="hidden" name="id" value={school.id} />
           <FormError state={state} />
           <KindChoice name="kind" defaultValue={school.kind === "organisation" || school.kind === "church" ? school.kind : "school"} idPrefix={school.id} />
-          <FormField id={id("name")} name="name" label="Name" defaultValue={school.name} error={e.name} required />
+          <Field id={id("name")} name="name" label="Name" defaultValue={school.name} error={e.name} required />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <FormField id={id("res")} name="resumption_time" label="Resumption" type="time" defaultValue={school.resumption_time.slice(0, 5)} error={e.resumption_time} required />
-            <FormField id={id("cut")} name="absence_cutoff_time" label="Absence cutoff" type="time" defaultValue={school.absence_cutoff_time.slice(0, 5)} error={e.absence_cutoff_time} required />
-            <FormField id={id("close")} name="closing_time" label="Closing" type="time" defaultValue={school.closing_time.slice(0, 5)} error={e.closing_time} required />
+            <Field id={id("res")} name="resumption_time" label="Resumption" type="time" defaultValue={school.resumption_time.slice(0, 5)} error={e.resumption_time} required />
+            <Field id={id("cut")} name="absence_cutoff_time" label="Absence cutoff" type="time" defaultValue={school.absence_cutoff_time.slice(0, 5)} error={e.absence_cutoff_time} required />
+            <Field id={id("close")} name="closing_time" label="Closing" type="time" defaultValue={school.closing_time.slice(0, 5)} error={e.closing_time} required />
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField id={id("tz")} name="timezone" label="Timezone" defaultValue={school.timezone} error={e.timezone} required />
-            <FormField id={id("sms")} name="sms_sender_name" label="SMS sender name (only if SMS is turned on)" maxLength={11} defaultValue={school.sms_sender_name ?? ""} error={e.sms_sender_name} />
+            <Field id={id("tz")} name="timezone" label="Timezone" defaultValue={school.timezone} error={e.timezone} required />
+            <Field id={id("sms")} name="sms_sender_name" label="SMS sender name (only if SMS is turned on)" maxLength={11} defaultValue={school.sms_sender_name ?? ""} error={e.sms_sender_name} />
           </div>
-          <div className="space-y-1.5">
-            <span className="text-sm font-medium text-ink">Plan</span>
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Package">
-              {PLANS.map((p) => (
-                <label key={p} className="cursor-pointer rounded-lg border border-border px-3 py-2.5 text-sm has-[:checked]:border-brand has-[:checked]:bg-accent">
-                  <input type="radio" name="plan" value={p} defaultChecked={(school.plan ?? "standard") === p} className="sr-only" />
-                  <span className="block font-medium text-ink">{planLabel(p, school.kind)}</span>
-                  <span className="block text-xs text-muted-foreground">{(school.kind === "school" ? SCHOOL_PLAN_HINT : PLAN_HINT)[p]}</span>
-                </label>
-              ))}
-            </div>
-            {e.plan && <p className="text-sm text-red-700">{e.plan}</p>}
-          </div>
+          <PackageChoice kind={school.kind ?? "school"} defaultValue={isPlan(school.plan) ? school.plan : "standard"} error={e.plan} />
           <DialogFooter><Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save school"}</Button></DialogFooter>
         </form>
       </DialogContent>
