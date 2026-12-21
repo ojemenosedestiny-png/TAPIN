@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { authenticateKiosk } from "@/lib/kiosk-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { featureOff } from "@/lib/feature-guard";
 import { resolveMissing } from "@/lib/class-reader-server";
 
 const body = z.object({ alert_id: z.uuid(), reason: z.enum(["with_me", "sick_bay"]) });
@@ -13,6 +14,8 @@ export async function POST(req: NextRequest) {
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   const db = createAdminClient();
+  const off = await featureOff(db, auth.device.school.id, "missing_child");
+  if (off) return off;
   const { data: alert } = await db.from("missing_alerts").select("id, student_id, date")
     .eq("id", parsed.data.alert_id).eq("school_id", auth.device.school.id).eq("class_id", auth.device.classId ?? "00000000-0000-0000-0000-000000000000").maybeSingle();
   if (!alert) return NextResponse.json({ error: "This alert isn't for this class." }, { status: 404 });

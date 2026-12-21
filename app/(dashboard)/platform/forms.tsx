@@ -9,12 +9,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createSchool, createSchoolUser, deleteSchool, setDemoHandled, setSchoolFeatures, updateSchool, type FormState } from "./actions";
-import { PLANS, PLAN_LABEL, type Feature, type Plan } from "@/lib/plans";
+import { PLANS, PLAN_LABEL, SCHOOL_PLAN_LABEL, planLabel, type Feature, type Plan } from "@/lib/plans";
 
 const PLAN_HINT: Record<Plan, string> = {
   basic: "Gate, alerts, pickup",
   standard: "Adds class and safety automations",
-  premium: "Adds wallet, fees, briefing",
+  premium: "Adds everything else",
+};
+const SCHOOL_PLAN_HINT: Record<Plan, string> = {
+  basic: "Gate, pickup, WhatsApp",
+  standard: "Adds class tap, wallet, fees, parent portal",
+  premium: "Adds the director's report and photos",
 };
 
 export type SchoolFeatureRow = { key: Feature; name: string; package: Plan; status: "live" | "coming_soon"; override: boolean | null; on: boolean };
@@ -49,12 +54,7 @@ export function SchoolFeaturesDialog({ school, plan, features }: { school: { id:
                   <p className="font-medium text-ink">{f.name}{f.status === "coming_soon" && <span className="ml-2 text-xs font-normal text-muted-foreground">coming soon</span>}</p>
                   <p className="text-xs text-muted-foreground">{PLAN_LABEL[f.package]} · now {f.on ? "on" : "off"}</p>
                 </div>
-                <select name={`f_${f.key}`} defaultValue={f.override === null ? "package" : f.override ? "on" : "off"} aria-label={`${f.name} for ${school.name}`}
-                  className="h-9 rounded-md border border-input bg-background px-2 text-sm">
-                  <option value="package">Package</option>
-                  <option value="on">On</option>
-                  <option value="off">Off</option>
-                </select>
+                <FeatureSelect f={f} school={school.name} />
               </li>
             ))}
           </ul>
@@ -62,6 +62,110 @@ export function SchoolFeaturesDialog({ school, plan, features }: { school: { id:
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export type SchoolModuleRow = {
+  key: string; name: string; description: string | null; package: Plan; built: boolean; addon: boolean;
+  /** This school's own switch, or null when it follows the package. */
+  enabled: boolean | null; starts_on: string | null; ends_on: string | null;
+  on: boolean; features: SchoolFeatureRow[];
+};
+
+const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm";
+
+/** A school's modules: follow the package, or on / off with optional dates. Modules still to be built are listed last. */
+export function SchoolModulesDialog({ school, plan, modules }: { school: { id: string; name: string }; plan: Plan; modules: SchoolModuleRow[] }) {
+  const [open, setOpen] = useState(false);
+  const [state, action, pending] = useActionState<FormState, FormData>(setSchoolFeatures, {});
+  useActionFeedback(state, () => setOpen(false));
+  const ready = modules.filter((m) => m.built);
+  const later = modules.filter((m) => !m.built);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="sm" aria-label={`Modules for ${school.name}`}>
+          Modules <span className="ml-1 rounded-full bg-accent px-1.5 text-[10px] font-semibold tabular-nums text-ink">{ready.filter((m) => m.on).length}</span>
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+        <form action={action} className="space-y-4">
+          <DialogHeader>
+            <DialogTitle>Modules for {school.name}</DialogTitle>
+            <DialogDescription>
+              On the {SCHOOL_PLAN_LABEL[plan]} package. Switch a module on or off for this school only, with dates if it is a trial or a pause. Changes apply at once, and nothing is deleted when a module is off.
+            </DialogDescription>
+          </DialogHeader>
+          <input type="hidden" name="id" value={school.id} />
+          <input type="hidden" name="modules" value="1" />
+          <FormError state={state} />
+          <ul className="divide-y divide-border rounded-lg border border-border">
+            {ready.map((m) => <ModuleItem key={m.key} m={m} school={school.name} />)}
+          </ul>
+          {later.length > 0 && (
+            <section aria-labelledby={`later-${school.id}`}>
+              <h3 id={`later-${school.id}`} className="text-sm font-semibold text-ink">Coming soon</h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">Not built yet. Only you see these; schools don&apos;t.</p>
+              <ul className="mt-2 grid gap-x-4 gap-y-1 text-sm text-muted-foreground sm:grid-cols-2">
+                {later.map((m) => <li key={m.key}>{m.name} <span className="text-xs">({SCHOOL_PLAN_LABEL[m.package]})</span></li>)}
+              </ul>
+            </section>
+          )}
+          <DialogFooter><Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save modules"}</Button></DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ModuleItem({ m, school }: { m: SchoolModuleRow; school: string }) {
+  const [choice, setChoice] = useState(m.enabled === null ? "package" : m.enabled ? "on" : "off");
+  return (
+    <li className="px-3 py-3 text-sm">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-1 basis-52">
+          <p className="font-medium text-ink">{m.name}
+            <span className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${m.on ? "bg-green-100 text-green-900" : "bg-muted text-muted-foreground"}`}>{m.on ? "On now" : "Off now"}</span>
+          </p>
+          <p className="text-xs text-muted-foreground">{SCHOOL_PLAN_LABEL[m.package]}{m.addon && " · sold as an add-on for this package"}{m.description && ` · ${m.description}`}</p>
+        </div>
+        <select name={`m_${m.key}`} value={choice} onChange={(e) => setChoice(e.target.value)} aria-label={`${m.name} for ${school}`} className={SELECT}>
+          <option value="package">Package</option>
+          <option value="on">On</option>
+          <option value="off">Off</option>
+        </select>
+      </div>
+      {choice !== "package" && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <label className="flex items-center gap-1.5">From <input type="date" name={`ms_${m.key}`} defaultValue={m.starts_on ?? ""} className={SELECT} /></label>
+          <label className="flex items-center gap-1.5">until <input type="date" name={`me_${m.key}`} defaultValue={m.ends_on ?? ""} className={SELECT} /></label>
+          <span>Leave empty for no limit. Outside the dates it follows the package.</span>
+        </div>
+      )}
+      {m.features.length > 1 || m.features.some((f) => f.override !== null) ? (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs text-brand">Switches inside it ({m.features.filter((f) => f.on).length} of {m.features.length} on)</summary>
+          <ul className="mt-1 divide-y divide-border border-l-2 border-border pl-3">
+            {m.features.map((f) => (
+              <li key={f.key} className="flex items-center gap-3 py-1.5">
+                <span className="min-w-0 flex-1 text-ink">{f.name} <span className="text-xs text-muted-foreground">{SCHOOL_PLAN_LABEL[f.package]} · now {f.on ? "on" : "off"}</span></span>
+                <FeatureSelect f={f} school={school} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </li>
+  );
+}
+
+function FeatureSelect({ f, school }: { f: SchoolFeatureRow; school: string }) {
+  return (
+    <select name={`f_${f.key}`} defaultValue={f.override === null ? "package" : f.override ? "on" : "off"} aria-label={`${f.name} for ${school}`} className={SELECT}>
+      <option value="package">Package</option>
+      <option value="on">On</option>
+      <option value="off">Off</option>
+    </select>
   );
 }
 
@@ -229,8 +333,8 @@ export function EditSchoolDialog({ school }: { school: SchoolRow }) {
               {PLANS.map((p) => (
                 <label key={p} className="cursor-pointer rounded-lg border border-border px-3 py-2.5 text-sm has-[:checked]:border-brand has-[:checked]:bg-accent">
                   <input type="radio" name="plan" value={p} defaultChecked={(school.plan ?? "standard") === p} className="sr-only" />
-                  <span className="block font-medium text-ink">{PLAN_LABEL[p]}</span>
-                  <span className="block text-xs text-muted-foreground">{PLAN_HINT[p]}</span>
+                  <span className="block font-medium text-ink">{planLabel(p, school.kind)}</span>
+                  <span className="block text-xs text-muted-foreground">{(school.kind === "school" ? SCHOOL_PLAN_HINT : PLAN_HINT)[p]}</span>
                 </label>
               ))}
             </div>

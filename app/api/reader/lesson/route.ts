@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { authenticateKiosk } from "@/lib/kiosk-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { featureOff } from "@/lib/feature-guard";
 import { endReaderLesson, lessonNotesMode, startReaderLesson, verifyStaffTap } from "@/lib/class-reader-server";
 
 const body = z.discriminatedUnion("action", [
@@ -26,6 +27,9 @@ export async function POST(req: NextRequest) {
     const ended = await endReaderLesson(db, auth.device, staffId, note || null);
     return NextResponse.json({ ok: ended }, { headers: { "Cache-Control": "no-store" } });
   }
+  // Ending a lesson that is already running always works; starting one needs the feature.
+  const off = await featureOff(db, auth.device.school.id, "lessons");
+  if (off) return off;
   const r = await startReaderLesson(db, auth.device, staffId, parsed.data.subject_id, parsed.data.class_id ?? null);
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });
   return NextResponse.json(r, { headers: { "Cache-Control": "no-store" } });

@@ -1,3 +1,4 @@
+import { NOT_ON_PLAN } from "@/lib/feature-guard";
 import { NextResponse, type NextRequest } from "next/server";
 import { authenticateKiosk } from "@/lib/kiosk-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -27,10 +28,13 @@ export async function GET(req: NextRequest) {
     photoSettings(db, device.school.id),
   ]);
 
+  // Neither gate taps nor a church's check-in: nothing for this screen to do.
+  if (!access.features.attendance && !access.features.church_checkin) return NextResponse.json({ error: NOT_ON_PLAN }, { status: 403 });
+
   return NextResponse.json(
     {
       device: { id: device.id, name: device.name },
-      school: { name: device.school.name, logo_url: logo, timezone: device.school.timezone, kind: device.school.kind ?? "school", handover: !!device.school.handover_enabled, help: access.features.child_safety === true },
+      school: { name: device.school.name, logo_url: logo, timezone: device.school.timezone, kind: device.school.kind ?? "school", handover: !!device.school.handover_enabled && access.features.pickup === true, help: access.features.child_safety === true },
       // Photo at every tap: the kiosk keeps its camera ready and snaps at each tap (children with consent; adults if allowed).
       photo_snap: access.features.photo_snap ? { adults: photos.snapAdults } : null,
       today: { arrived: arrived ?? 0, total: total ?? 0 },

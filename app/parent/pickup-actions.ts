@@ -10,9 +10,20 @@ import { QR_CODE_PREFIX, QR_PASS_PREFIX, hashPickupCode, hashQrToken, newPickupC
 import { localDate } from "@/lib/time";
 import { processOutbox } from "@/lib/alerts";
 import { checkRateLimitShared } from "@/lib/rate-limit-shared";
-import { myChildren } from "@/lib/parent-children";
+import { myChildren as allMyChildren } from "@/lib/parent-children";
+import { schoolHas } from "@/lib/plans";
 
 export type ParentPickupState = { ok?: string; error?: string; code?: { code: string; qr: string; person: string; date: string }; pass?: { qr: string; name: string } };
+
+/** The parent's children at schools that have safe pickup. */
+async function myChildren(): ReturnType<typeof allMyChildren> {
+  const me = await allMyChildren();
+  if (!me) return me;
+  const db = createAdminClient();
+  const on = new Set<string>();
+  for (const id of new Set(me.students.map((s) => s.school_id))) if (await schoolHas(db, id, "pickup")) on.add(id);
+  return { ...me, students: me.students.filter((s) => on.has(s.school_id)) };
+}
 
 const addSchema = z.object({
   name: z.string().trim().min(2, "Enter their full name.").max(120),

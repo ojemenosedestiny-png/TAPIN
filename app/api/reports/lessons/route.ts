@@ -2,6 +2,9 @@ import type { NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { canAccessAs } from "@/lib/auth/roles";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { schoolHas } from "@/lib/plans";
+import { NOT_ON_PLAN } from "@/lib/feature-guard";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { parseRange } from "@/lib/reports";
 import { friendlyTime, localDate } from "@/lib/time";
@@ -23,6 +26,7 @@ export async function GET(req: NextRequest) {
   if (!user || user.needsMfa || !user.schoolId || !canAccessAs(user.role, "lessons", user.schoolKind)) return new Response("Sign in first.", { status: 401 });
   if (!checkRateLimit(`export:${user.id}`, { max: 20, windowMs: 10 * 60_000 }).ok) return new Response("Too many exports. Try again in a few minutes.", { status: 429 });
 
+  if (!(await schoolHas(createAdminClient(), user.schoolId, "lessons"))) return new Response(NOT_ON_PLAN, { status: 403 });
   const db = await createClient();
   const { data: school } = await db.from("schools").select("name, timezone").eq("id", user.schoolId).single();
   if (!school) return new Response("School not found.", { status: 404 });

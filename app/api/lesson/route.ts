@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { authenticateKiosk } from "@/lib/kiosk-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { featureOff } from "@/lib/feature-guard";
 import { staffFromMenuTap } from "@/lib/staff-menu-server";
 import { localDate } from "@/lib/time";
 import type { TapResponse } from "@/app/api/tap/route";
@@ -50,6 +51,8 @@ export async function POST(req: NextRequest) {
     return json({ action: "signed_out", ...person, class: "Staff" });
   }
 
+  const off = await featureOff(db, school.id, "lessons");
+  if (off) return off;
   const [{ data: cls }, { data: subject }] = await Promise.all([
     db.from("classes").select("id, name").eq("id", input.class_id).eq("school_id", school.id).maybeSingle(),
     db.from("subjects").select("id, name").eq("id", input.subject_id).eq("school_id", school.id).maybeSingle(),

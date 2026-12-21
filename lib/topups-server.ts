@@ -8,6 +8,7 @@
  * sweepTopups: catches payments whose callback never came, and expires abandoned links.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { schoolHas } from "@/lib/plans";
 import { SITE_URL } from "@/lib/site";
 import { createCashier, opayConfig, opayPaid, queryCashier, type OpayConfig } from "@/lib/opay";
 import { ensureWallet, post, transfer } from "@/lib/wallet";
@@ -61,6 +62,7 @@ export async function startTopup(db: Db, o: {
 }, deps: TopupDeps = {}): Promise<StartResult> {
   const cfg = (deps.config ?? opayConfig)();
   if (!cfg) return { ok: false, error: "Wallet top-ups aren't switched on yet. Please check with the school." };
+  if (!(await schoolHas(db, o.schoolId, "wallet"))) return { ok: false, error: "The wallet isn't available at this school." };
   const problem = topupAmountProblem(o.amountKobo, await topupLimits(db, o.schoolId));
   if (problem) return { ok: false, error: problem };
 

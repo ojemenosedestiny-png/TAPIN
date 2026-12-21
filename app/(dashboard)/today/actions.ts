@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSchoolArea } from "@/lib/auth/session";
+import { requireFeature } from "@/lib/feature-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { resolveMissing } from "@/lib/class-reader-server";
@@ -21,6 +22,7 @@ const form = z.object({ id: idSchema, decision: z.enum(["approve", "decline"]) }
  */
 export async function answerEarlyPickup(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireSchoolArea("pickup");
+  await requireFeature(user.schoolId, "pickup");
   const parsed = form.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: { _form: "Invalid request." } };
   const { id, decision } = parsed.data;
@@ -73,6 +75,7 @@ const calledForm = z.object({ id: idSchema, note: z.string().trim().max(300, "Ke
 /** The office followed up a parent who didn't answer the absence check. */
 export async function markChaseCalled(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireSchoolArea("today");
+  await requireFeature(user.schoolId, "absence_chase");
   if (user.role !== "school_admin") return { errors: { _form: "Only the school office can do this." } };
   const parsed = calledForm.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: { _form: "Invalid request." } };
@@ -94,6 +97,7 @@ const clearForm = z.object({ id: idSchema, reason: z.enum(["with_me", "sick_bay"
 /** A teacher or the office found a child who tapped in at the gate but not in class. Parents who were told get the all-clear. */
 export async function clearMissingAlert(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireSchoolArea("today");
+  await requireFeature(user.schoolId, "missing_child");
   const parsed = clearForm.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: { _form: "Invalid request." } };
   // Through RLS first: a teacher can only clear their own class's children.

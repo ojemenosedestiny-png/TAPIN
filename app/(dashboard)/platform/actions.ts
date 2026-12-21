@@ -87,7 +87,7 @@ export async function updateSchool(_prev: FormState, formData: FormData): Promis
   const parsed = createSchoolSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const plan = formData.get("plan");
-  if (plan !== null && !isPlan(plan)) return { errors: { plan: "Choose Basic, Standard or Premium." } };
+  if (plan !== null && !isPlan(plan)) return { errors: { plan: "Choose a package." } };
   let { error } = await createAdminClient().from("schools").update(plan ? { ...parsed.data, plan } : parsed.data).eq("id", id.data);
   // Database not updated yet (no plan column): save everything else.
   if (error && plan && (error.code === "PGRST204" || error.code === "42703")) ({ error } = await createAdminClient().from("schools").update(parsed.data).eq("id", id.data));
@@ -99,8 +99,33 @@ export async function updateSchool(_prev: FormState, formData: FormData): Promis
   return { ok: `${parsed.data.name} saved.` };
 }
 
+const dateOrNull = (v: FormDataEntryValue | null): string | null | undefined => {
+  if (typeof v !== "string" || !v) return null;
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`)) ? v : undefined;
+};
+
+/** The module switches in the form: On or Off with optional dates, or back to the package. Only built modules. */
+async function readModules(db: ReturnType<typeof createAdminClient>, formData: FormData) {
+  const { data } = await db.from("modules").select("key, name").eq("built", true);
+  const set: { module: string; enabled: boolean; starts_on: string | null; ends_on: string | null }[] = [];
+  const cleared: string[] = [];
+  for (const m of (data ?? []) as { key: string; name: string }[]) {
+    const v = formData.get(`m_${m.key}`);
+    if (v !== "on" && v !== "off") {
+      if (v === "package") cleared.push(m.key);
+      continue;
+    }
+    const starts = dateOrNull(formData.get(`ms_${m.key}`));
+    const ends = dateOrNull(formData.get(`me_${m.key}`));
+    if (starts === undefined || ends === undefined) return { error: `Check the dates for ${m.name}.` };
+    if (starts && ends && ends < starts) return { error: `${m.name}: the last day is before the first day.` };
+    set.push({ module: m.key, enabled: v === "on", starts_on: starts, ends_on: ends });
+  }
+  return { set, cleared };
+}
+
 /**
- * One school's exceptions to its package: each feature follows the package, or is switched on or
+ * One school's modules, and its exceptions to its package: each feature follows the package, or is switched on or
  * off for this school alone. Takes effect at once, everywhere.
  */
 export async function setSchoolFeatures(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -109,6 +134,8 @@ export async function setSchoolFeatures(_prev: FormState, formData: FormData): P
   if (!id.success) return { errors: { _form: "Invalid school." } };
   const db = createAdminClient();
   const now = new Date().toISOString();
+  const modules = formData.get("modules") === "1" ? await readModules(db, formData) : null;
+  if (modules?.error) return { errors: { _form: modules.error } };
   const set: { school_id: string; feature: Feature; enabled: boolean; updated_by: string; updated_at: string }[] = [];
   const cleared: Feature[] = [];
   for (const f of FEATURES) {
@@ -124,12 +151,27 @@ export async function setSchoolFeatures(_prev: FormState, formData: FormData): P
     const { error } = await db.from("school_features").delete().eq("school_id", id.data).in("feature", cleared);
     if (error) return { errors: { _form: "Could not save the features." } };
   }
+  if (modules?.set?.length) {
+    const rows = modules.set.map((m) => ({ ...m, school_id: id.data, updated_by: actor.id, updated_at: now }));
+    const { error } = await db.from("school_modules").upsert(rows, { onConflict: "school_id,module" });
+    if (error) return { errors: { _form: "Could not save the modules." } };
+  }
+  if (modules?.cleared?.length) {
+    const { error } = await db.from("school_modules").delete().eq("school_id", id.data).in("module", modules.cleared);
+    if (error) return { errors: { _form: "Could not save the modules." } };
+  }
+  if (modules) {
+    await writeAudit({
+      schoolId: id.data, actorId: actor.id, action: "school.modules", entity: "school_modules", entityId: id.data,
+      details: Object.fromEntries(modules.set!.map((m) => [m.module, { on: m.enabled, from: m.starts_on, to: m.ends_on }])),
+    });
+  }
   await writeAudit({
     schoolId: id.data, actorId: actor.id, action: "school.features", entity: "school_features", entityId: id.data,
     details: Object.fromEntries(set.map((s) => [s.feature, s.enabled])),
   });
   revalidatePath("/platform");
-  return { ok: "Features saved." };
+  return { ok: modules ? "Modules saved." : "Features saved." };
 }
 
 /**

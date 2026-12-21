@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireArea } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { planLabel } from "@/lib/plans";
 import { writeAudit } from "@/lib/audit";
 import { fieldErrors, idSchema } from "@/lib/validation";
 import { addDays, computeQuote, quoteNumber, schoolMonthly, withPackage } from "@/lib/subscriptions";
@@ -37,18 +38,18 @@ export async function saveQuote(_prev: ActionState, fd: FormData): Promise<Actio
 
   const db = createAdminClient();
   const [{ data: plan }, { data: items }, { data: settings }, school, { data: pkg }] = await Promise.all([
-    db.from("subscription_plans").select("id, name, monthly_price, active, per_student, min_monthly").eq("id", v.plan_id).maybeSingle(),
+    db.from("subscription_plans").select("id, name, monthly_price, active, per_student, min_monthly, audience").eq("id", v.plan_id).maybeSingle(),
     db.from("price_items").select("id, name, unit, unit_price").eq("active", true),
     db.from("platform_settings").select("annual_free_months").eq("id", true).maybeSingle(),
     v.school_id ? db.from("schools").select("id, name").eq("id", v.school_id).maybeSingle().then((r) => r.data) : Promise.resolve(null),
-    db.from("packages").select("name, price_percent").eq("key", v.package).maybeSingle(),
+    db.from("packages").select("price_percent").eq("key", v.package).maybeSingle(),
   ]);
   if (!plan || !plan.active) return { errors: { plan_id: "Choose an active plan." } };
   if (plan.per_student && !v.students) return { errors: { _form: "Enter the number of students: this plan is priced per student." } };
   // What the school pays a month: the plan price, or per student × students (with the plan's minimum).
-  // ...then the package: Basic, Standard or Premium, a percentage of that.
+  // ...then the package, a percentage of that. Schools and offices have different names for the same three.
   const monthly = withPackage(schoolMonthly(plan, v.students), Number(pkg?.price_percent ?? 100));
-  const planName = pkg?.name ? `${plan.name} · ${pkg.name}` : plan.name;
+  const planName = pkg ? `${plan.name} · ${planLabel(v.package, plan.audience === "organisation" ? "organisation" : "school")}` : plan.name;
   const schoolName = school?.name ?? v.school_name ?? "";
   if (schoolName.trim().length < 2) return { errors: { school_name: "Choose a school, or type the school's name." } };
 

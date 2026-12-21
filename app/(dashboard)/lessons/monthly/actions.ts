@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { requireSchoolArea } from "@/lib/auth/session";
+import { requireFeature } from "@/lib/feature-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
 import { createReportLink, REPORT_LINK_DAYS } from "@/lib/teacher-report-data";
@@ -20,6 +21,7 @@ async function origin() {
 /** A private link to the month's report (no login needed), and optionally an SMS to the director. */
 export async function shareMonthlyReport(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireSchoolArea("lessons");
+  await requireFeature(user.schoolId, "lessons");
   const month = parseMonth(String(fd.get("month") ?? ""), "");
   if (!month) return { errors: { _form: "Choose a month." } };
   const sms = fd.get("send") === "sms";

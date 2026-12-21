@@ -25,7 +25,7 @@ export default async function EmergencyPage() {
     return (
       <>
         <PageHeader title="Emergency roll call" description="Know who is safe in seconds, not minutes." />
-        <UpgradePrompt feature="emergency" points={user.schoolKind === "church" ? [
+        <UpgradePrompt feature="emergency" kind={user.schoolKind} points={user.schoolKind === "church" ? [
           "One button puts every child still checked in on a roll call, by room.",
           "Leaders tick children safe on their phones; the list updates for everyone instantly.",
           "Optional message to all parents, and an incident report (PDF) when it's over.",

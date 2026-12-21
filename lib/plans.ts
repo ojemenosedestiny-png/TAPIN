@@ -5,6 +5,10 @@
  * decides which package each feature sits in and which schools have it. Edited in Platform → Pricing
  * (packages and features) and on each school (single-feature exceptions).
  * If a feature is off for a school it is hidden everywhere: menu, pages, kiosk, WhatsApp and messages.
+ *
+ * Schools buy features in groups called modules (modules, school_modules). The database works out what a school
+ * has from its package and both kinds of switch (school_access) and refuses the rest itself. A module that isn't
+ * built yet appears only in Platform, for TapIn.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -14,7 +18,7 @@ export const PLANS: readonly Plan[] = ["basic", "standard", "premium"];
 export const FEATURES = [
   "attendance", "pickup", "whatsapp_assistant", "monthly_reports",
   "lessons", "emergency", "photo_snap", "class_mode", "missing_child", "wrapup", "absence_chase", "pattern_alerts", "teacher_notes",
-  "wallet", "fees", "briefing", "class_updates", "child_safety", "moments",
+  "wallet", "fees", "briefing", "class_updates", "child_safety", "moments", "parent_portal",
   "church_checkin", "wristband_print", "call_parent", "church_reports", "hall_screen", "first_timer_followup", "staff_breaks",
 ] as const;
 export type Feature = (typeof FEATURES)[number];
@@ -24,17 +28,20 @@ export const FEATURE_PLAN: Record<Feature, Plan> = {
   attendance: "basic", pickup: "basic", whatsapp_assistant: "basic", monthly_reports: "basic",
   lessons: "standard", emergency: "standard", photo_snap: "standard", class_mode: "standard", missing_child: "standard",
   wrapup: "standard", absence_chase: "standard", pattern_alerts: "standard", teacher_notes: "standard",
-  wallet: "premium", fees: "premium", briefing: "premium", class_updates: "standard", child_safety: "standard", moments: "premium",
+  wallet: "standard", fees: "standard", parent_portal: "standard", briefing: "premium", class_updates: "standard", child_safety: "standard", moments: "premium",
   church_checkin: "basic", wristband_print: "basic", call_parent: "standard", church_reports: "standard", hall_screen: "standard", first_timer_followup: "standard", staff_breaks: "standard",
 };
 
 /** Features only churches have, and the school ones a church may use too. Matches features.kinds in the database. */
 export const CHURCH_FEATURES: readonly Feature[] = ["church_checkin", "wristband_print", "call_parent", "church_reports", "hall_screen", "first_timer_followup"];
+/** Features only schools have (an office never had pages for them). */
+export const SCHOOL_FEATURES: readonly Feature[] = ["wallet", "fees", "parent_portal"];
 /** Features only offices have. */
 export const OFFICE_FEATURES: readonly Feature[] = ["staff_breaks"];
 const CHURCH_SHARED: readonly Feature[] = ["attendance", "photo_snap", "emergency"];
 export function featureForKind(feature: Feature, kind: string | null | undefined): boolean {
   if (OFFICE_FEATURES.includes(feature)) return kind === "organisation";
+  if (SCHOOL_FEATURES.includes(feature)) return kind !== "organisation" && kind !== "church";
   return CHURCH_FEATURES.includes(feature) ? kind === "church" : kind !== "church" || CHURCH_SHARED.includes(feature);
 }
 
@@ -58,6 +65,7 @@ export const FEATURE_LABEL: Record<Feature, string> = {
   class_updates: "Class updates for parents",
   child_safety: "Child safety",
   moments: "Moments",
+  parent_portal: "Parent portal",
   church_checkin: "Children's check-in",
   wristband_print: "Wristband printing",
   call_parent: "Call a parent",
@@ -68,6 +76,11 @@ export const FEATURE_LABEL: Record<Feature, string> = {
 };
 
 export const PLAN_LABEL: Record<Plan, string> = { basic: "Basic", standard: "Standard", premium: "Premium" };
+/** What the same three packages are called for schools. Offices and churches keep the names above. */
+export const SCHOOL_PLAN_LABEL: Record<Plan, string> = { basic: "Safety", standard: "Smart School", premium: "Full Automation" };
+export function planLabel(plan: Plan, kind: string | null | undefined): string {
+  return kind === "organisation" || kind === "church" ? PLAN_LABEL[plan] : SCHOOL_PLAN_LABEL[plan];
+}
 
 export function isPlan(v: unknown): v is Plan {
   return v === "basic" || v === "standard" || v === "premium";

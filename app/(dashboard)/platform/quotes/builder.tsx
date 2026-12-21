@@ -1,5 +1,6 @@
 "use client";
 
+import { isPlan, planLabel } from "@/lib/plans";
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FormError } from "@/components/forms/field";
@@ -122,7 +123,7 @@ export function QuoteBuilder({ schools, items, plans, freeMonths, packages = [] 
               {packages.map((p) => (
                 <label key={p.key} className="flex items-center gap-2">
                   <input type="radio" name="package" value={p.key} checked={pkgKey === p.key} onChange={() => setPkgKey(p.key)} className="accent-[var(--brand)]" />
-                  {p.name} <span className="text-xs text-muted-foreground">{p.percent}%</span>
+                  {isPlan(p.key) ? planLabel(p.key, audience) : p.name} <span className="text-xs text-muted-foreground">{p.percent}%</span>
                 </label>
               ))}
             </div>

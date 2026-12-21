@@ -26,7 +26,7 @@ import { PoweredBy } from "@/components/brand/powered-by";
 import { ParentBank, WalletCard, type ParentWallet } from "@/components/parent/wallet-card";
 import { BANKS } from "@/lib/bank";
 import type { PayoutStatus } from "@/lib/payouts";
-import { schoolHas } from "@/lib/plans";
+import { schoolHas, type Feature } from "@/lib/plans";
 import { spendingDefaults, walletBalances } from "@/lib/topups-server";
 import { itemsText } from "@/lib/pos";
 
@@ -50,7 +50,7 @@ async function Portal() {
     return (
       <div className="surface rounded-xl p-6 text-center">
         <p className="font-medium text-ink">No children found for this number.</p>
-        <p className="mt-1 text-sm text-muted-foreground">Ask your child&apos;s school to check the phone number they have for you.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Ask your child&apos;s school whether it uses the parent portal, and to check the phone number they have for you.</p>
       </div>
     );
   }
@@ -72,8 +72,9 @@ async function Portal() {
 
   // Pickup people for these children (the database already proved they are this parent's).
   const kidName = new Map(unique.map((c) => [c.student_id, c.first_name]));
-  const { data: pickupLinks } = await createAdminClient().from("pickup_people_students")
-    .select("student_id, pickup_people(id, name, relationship, status, card_uid)").in("student_id", unique.map((c) => c.student_id));
+  const pickupKids = await withFeature(unique.map((c) => c.student_id), "pickup");
+  const { data: pickupLinks } = pickupKids.size ? await createAdminClient().from("pickup_people_students")
+    .select("student_id, pickup_people(id, name, relationship, status, card_uid)").in("student_id", [...pickupKids]) : { data: [] };
   const pickupPeople = new Map<string, ParentPickupPerson>();
   for (const l of pickupLinks ?? []) {
     const p = l.pickup_people as unknown as { id: string; name: string; relationship: string | null; status: string; card_uid: string | null } | null;
@@ -171,7 +172,7 @@ async function Portal() {
         </section>
       )}
 
-      <ParentPickup people={[...pickupPeople.values()]} kids={unique.map((c) => ({ id: c.student_id, name: c.first_name }))} />
+      {pickupKids.size > 0 && <ParentPickup people={[...pickupPeople.values()]} kids={unique.filter((c) => pickupKids.has(c.student_id)).map((c) => ({ id: c.student_id, name: c.first_name }))} />}
 
       <section className="motion-rise rounded-2xl border border-border bg-card p-5" aria-labelledby="alerts-how">
         <h2 id="alerts-how" className="font-semibold text-ink">How should the school reach you?</h2>
@@ -198,6 +199,15 @@ async function photoConsentsFor(studentIds: string[], guardianIds: string[]) {
   const { data: answers } = await db.from("media_consents").select("student_id, answer").in("guardian_id", guardianIds).in("student_id", studentIds);
   const mine = new Map((answers ?? []).map((a) => [a.student_id as string, a.answer as "yes" | "no"]));
   return new Map((rows ?? []).filter((r) => on.has(r.school_id as string)).map((r) => [r.id as string, mine.get(r.id as string) ?? null] as const));
+}
+
+/** The children (already proven to be this parent's) whose school has a feature. */
+async function withFeature(ids: string[], feature: Feature): Promise<Set<string>> {
+  const db = createAdminClient();
+  const { data: rows } = await db.from("students").select("id, school_id").in("id", ids);
+  const schools = [...new Set((rows ?? []).map((r) => r.school_id as string))];
+  const on = new Set((await Promise.all(schools.map(async (id) => [id, await schoolHas(db, id, feature)] as const))).filter(([, yes]) => yes).map(([id]) => id));
+  return new Set((rows ?? []).filter((r) => on.has(r.school_id as string)).map((r) => r.id as string));
 }
 
 /** Lesson-update choices for each child whose school sends class updates (children proven by parent_children). */

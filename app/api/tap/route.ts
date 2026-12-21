@@ -21,6 +21,7 @@ import type { RollCounts } from "@/lib/emergency";
 import type { PickupChild } from "@/lib/pickup";
 import { staffGate, staffTapNotice } from "@/lib/staff-security-server";
 import { schoolHas } from "@/lib/plans";
+import { NOT_ON_PLAN } from "@/lib/feature-guard";
 import type { BreakOption } from "@/lib/staff-breaks";
 import { backDuringEmergency, staffBreakTap } from "@/lib/staff-breaks-server";
 import { MAX_PHOTO_CHARS } from "@/lib/staff-security";
@@ -212,7 +213,7 @@ export async function POST(req: NextRequest) {
   const tapState = readTapState(db, device, card.holder_type, card.holder_id, tappedAt);
   tapState.catch(() => {}); // awaited (and its error handled) only by applyTap
   const office = card.holder_type === "staff" && school.kind === "organisation";
-  const [person, emergency, win, lessonRules, breaksOn] = await Promise.all([
+  const [person, emergency, win, lessonRules, breaksOn, gateOn] = await Promise.all([
     loadHolder(db, card.holder_type, card.holder_id),
     activeEmergency(db, school.id),
     isStudent && fresh ? openWindow(db, device, new Date()) : Promise.resolve(null),
@@ -220,7 +221,10 @@ export async function POST(req: NextRequest) {
       ? db.from("lesson_settings").select("enabled, min_minutes, max_minutes, director_phone, director_alerts").eq("school_id", school.id).maybeSingle().then((r) => r.data)
       : Promise.resolve(null),
     office ? schoolHas(db, school.id, "staff_breaks") : Promise.resolve(false),
+    schoolHas(db, school.id, "attendance"),
   ]);
+  // Gate tap is off for this school: the kiosk stops (403). A running roll call still counts people safe.
+  if (!gateOn && !emergency) return json({ error: NOT_ON_PLAN }, 403);
   if (!person || !person.active) {
     await log("blocked", { holder_type: card.holder_type, holder_id: card.holder_id });
     return json({ action: "blocked", time });
@@ -304,7 +308,7 @@ export async function POST(req: NextRequest) {
         if (r) return json({ ...r, time } as TapResponse);
       }
     }
-    mode = handoverMode({ transport: person.transport, handoverEnabled: !!school.handover_enabled });
+    mode = handoverMode({ transport: person.transport, handoverEnabled: !!school.handover_enabled && (await schoolHas(db, school.id, "pickup")) });
   }
 
   const decision = await applyTap(db, device, card.holder_type, card.holder_id, tappedAt, mode === "handover" && fresh, tapState);

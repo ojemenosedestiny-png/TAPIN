@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FormError, SelectField, useActionFeedback } from "@/components/forms/field";
 import { Label } from "@/components/ui/label";
 import { moveRow, saveAnnualDiscount, saveItem, savePackages, savePlan } from "./actions";
-import type { Plan } from "@/lib/plans";
+import { SCHOOL_PLAN_LABEL, type Plan } from "@/lib/plans";
 
 export type ItemRow = { id: string; name: string; description: string | null; unit: string; unit_price: number; active: boolean };
 export type PlanRow = { id: string; name: string; min_students: number; max_students: number | null; monthly_price: number; features: string[]; tier: "basic" | "premium"; active: boolean; audience?: "school" | "organisation"; per_student?: boolean; min_monthly?: number };
@@ -131,10 +131,11 @@ export function AnnualForm({ months }: { months: number }) {
 }
 
 export type PackageRow = { key: Plan; name: string; description: string | null; price_percent: number };
+export type ModuleRow = { key: string; name: string; description: string | null; package: Plan; built: boolean };
 export type FeatureRow = { key: string; name: string; description: string | null; package: Plan; status: "live" | "coming_soon" };
 
 /** Package prices (a percentage of the size-band price) and which package each feature sits in. */
-export function PackagesForm({ packages, features }: { packages: PackageRow[]; features: FeatureRow[] }) {
+export function PackagesForm({ packages, features, modules = [] }: { packages: PackageRow[]; features: FeatureRow[]; modules?: ModuleRow[] }) {
   const [state, action, pending] = useActionState(savePackages, {});
   useActionFeedback(state);
   const e = state.errors ?? {};
@@ -144,13 +145,34 @@ export function PackagesForm({ packages, features }: { packages: PackageRow[]; f
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {packages.map((p) => (
           <div key={p.key} className="rounded-xl border border-border p-4">
-            <p className="font-semibold text-ink">{p.name}</p>
+            <p className="font-semibold text-ink">{SCHOOL_PLAN_LABEL[p.key]}<span className="ml-2 text-xs font-normal text-muted-foreground">{p.name} for offices and churches</span></p>
             {p.description && <p className="mt-1 text-xs text-muted-foreground">{p.description}</p>}
             <Field name={`pct_${p.key}`} label="Price, % of the size-band price" type="number" min={10} max={500} step="0.01"
               defaultValue={p.price_percent} error={e[`pct_${p.key}`]} className="mt-3" />
           </div>
         ))}
       </div>
+      {modules.length > 0 && (
+        <div className="overflow-x-auto">
+          <h3 className="text-sm font-semibold text-ink">School modules</h3>
+          <table className="mt-1 w-full text-sm">
+            <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-2 pr-3 font-medium">Module</th><th className="py-2 font-medium">Included from</th></tr></thead>
+            <tbody className="divide-y divide-border">
+              {modules.map((m) => (
+                <tr key={m.key}>
+                  <td className="py-2 pr-3"><span className="font-medium text-ink">{m.name}</span>{!m.built && <span className="ml-2 text-xs text-muted-foreground">coming soon</span>}{m.description && <span className="block text-xs text-muted-foreground">{m.description}</span>}</td>
+                  <td className="py-2">
+                    <select name={`mod_${m.key}`} defaultValue={m.package} aria-label={`Package for the ${m.name} module`} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+                      {packages.map((p) => <option key={p.key} value={p.key}>{SCHOOL_PLAN_LABEL[p.key]}</option>)}
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-2 text-xs text-muted-foreground">A school gets a feature below only when its package includes both the feature and the module it belongs to.</p>
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-xs text-muted-foreground">
@@ -162,7 +184,7 @@ export function PackagesForm({ packages, features }: { packages: PackageRow[]; f
                 <td className="py-2 pr-3"><span className="font-medium text-ink">{f.name}</span>{f.description && <span className="block text-xs text-muted-foreground">{f.description}</span>}</td>
                 <td className="py-2 pr-3">
                   <select name={`pkg_${f.key}`} defaultValue={f.package} aria-label={`Package for ${f.name}`} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
-                    {packages.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+                    {packages.map((p) => <option key={p.key} value={p.key}>{SCHOOL_PLAN_LABEL[p.key]} / {p.name}</option>)}
                   </select>
                 </td>
                 <td className="py-2">

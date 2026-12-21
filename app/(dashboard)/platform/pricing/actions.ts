@@ -147,12 +147,19 @@ export async function savePackages(_prev: ActionState, fd: FormData): Promise<Ac
     if (nextPkg !== f.package || nextStatus !== f.status) changes.push({ key: f.key, package: nextPkg, status: nextStatus });
   }
 
+  const { data: modules } = await db.from("modules").select("key, package");
+  const moduleChanges = ((modules ?? []) as { key: string; package: string }[]).flatMap((m) => {
+    const pkg = fd.get(`mod_${m.key}`);
+    return typeof pkg === "string" && pkg !== m.package && (PACKAGE_KEYS as readonly string[]).includes(pkg) ? [{ key: m.key, package: pkg }] : [];
+  });
+
   const results = await Promise.all([
     ...PACKAGE_KEYS.map((k) => db.from("packages").update({ price_percent: percents[k], updated_by: user.id, updated_at: now }).eq("key", k)),
     ...changes.map((c) => db.from("features").update({ package: c.package, status: c.status, updated_by: user.id, updated_at: now }).eq("key", c.key)),
+    ...moduleChanges.map((c) => db.from("modules").update({ package: c.package, updated_by: user.id, updated_at: now }).eq("key", c.key)),
   ]);
   if (results.some((r) => r.error)) return { errors: { _form: "Could not save. Please try again." } };
-  await writeAudit({ schoolId: null, actorId: user.id, action: "pricing.packages", entity: "packages", entityId: null, details: { percents, changes } });
+  await writeAudit({ schoolId: null, actorId: user.id, action: "pricing.packages", entity: "packages", entityId: null, details: { percents, changes, modules: moduleChanges } });
   revalidatePath("/platform/pricing");
   revalidatePath("/platform");
   updateTag(PRICING_TAG);

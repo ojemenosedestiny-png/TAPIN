@@ -339,6 +339,7 @@ export async function latePickupSweep(db: Db, now = new Date(), onlySchoolId?: s
     const [h, m] = local.split(":").map(Number);
     const nowMin = h! * 60 + m!;
     if (nowMin < due || nowMin > due + 180) continue; // only in the hours after the alert time
+    if (!(await schoolHas(db, school.id as string, "pickup"))) continue;
     const date = localDate(now, school.timezone);
     const { data: still } = await db.from("attendance").select("holder_id").eq("school_id", school.id).eq("holder_type", "student")
       .eq("date", date).not("sign_in_at", "is", null).is("sign_out_at", null);

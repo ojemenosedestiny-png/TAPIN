@@ -5,6 +5,7 @@ import { friendlyTime, localDate } from "@/lib/time";
 import { childState, notAuthorisedMessage, type PickupChild } from "@/lib/pickup";
 import { processOutbox } from "@/lib/alerts";
 import { runAfter } from "@/lib/background";
+import { schoolHas } from "@/lib/plans";
 import { codeWindow, personTap, type DroppedOff, type PickupWindow } from "@/lib/handover-server";
 
 type Db = SupabaseClient;
@@ -61,7 +62,7 @@ const PERSON_COLS = "id, name, relationship, photo_url, status, card_blocked, gu
 /** A pickup or parent card was tapped. Null when the card isn't one. */
 export async function pickupCardTap(db: Db, device: KioskDevice, uid: string, tappedAt: Date, log: PickupLog): Promise<OfferResult | null> {
   const { data: person } = await db.from("pickup_people").select(PERSON_COLS).eq("school_id", device.school.id).eq("card_uid", uid).maybeSingle();
-  if (!person) return null;
+  if (!person || !(await schoolHas(db, device.school.id, "pickup"))) return null;
   return offerFor(db, device, person, tappedAt, log, true);
 }
 

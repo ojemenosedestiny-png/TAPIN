@@ -3,11 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSchoolArea } from "@/lib/auth/session";
+import { requireFeature } from "@/lib/feature-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
 import { fieldErrors, idSchema } from "@/lib/validation";
 import { normaliseNgPhone } from "@/lib/phone";
 import type { ActionState } from "@/components/forms/field";
+
+const requireLessons = async () => {
+  const user = await requireSchoolArea("lessons");
+  await requireFeature(user.schoolId, "lessons");
+  return user;
+};
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use 24-hour time, e.g. 17:00.");
 
@@ -23,7 +30,7 @@ const settingsSchema = z.object({
 
 /** Lessons on/off, the short/long rules, auto-close time and the director's alerts. */
 export async function saveLessonSettings(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const user = await requireSchoolArea("lessons");
+  const user = await requireLessons();
   const parsed = settingsSchema.safeParse({ ...Object.fromEntries(fd), enabled: fd.get("enabled") === "on" });
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const v = parsed.data;
@@ -46,7 +53,7 @@ export async function saveLessonSettings(_prev: ActionState, fd: FormData): Prom
 const subjectSchema = z.object({ name: z.string().trim().min(1, "Enter a subject.").max(60, "Keep it under 60 characters.") });
 
 export async function addSubject(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const user = await requireSchoolArea("lessons");
+  const user = await requireLessons();
   const parsed = subjectSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const db = createAdminClient();
@@ -59,7 +66,7 @@ export async function addSubject(_prev: ActionState, fd: FormData): Promise<Acti
 }
 
 export async function deleteSubject(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const user = await requireSchoolArea("lessons");
+  const user = await requireLessons();
   const id = idSchema.safeParse(fd.get("id"));
   if (!id.success) return { errors: { _form: "Invalid subject." } };
   const db = createAdminClient();
@@ -78,7 +85,7 @@ const assignSchema = z.object({
 
 /** "Mrs Obi teaches JSS 2 Mathematics": the kiosk offers this first when she starts a lesson. */
 export async function addAssignment(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const user = await requireSchoolArea("lessons");
+  const user = await requireLessons();
   const parsed = assignSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const db = createAdminClient();
@@ -91,7 +98,7 @@ export async function addAssignment(_prev: ActionState, fd: FormData): Promise<A
 }
 
 export async function removeAssignment(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const user = await requireSchoolArea("lessons");
+  const user = await requireLessons();
   const id = idSchema.safeParse(fd.get("id"));
   if (!id.success) return { errors: { _form: "Invalid entry." } };
   const db = createAdminClient();

@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { Lock, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { FEATURE_LABEL, PLAN_LABEL, lowestPlanFor, type Feature } from "@/lib/plans";
+import { FEATURE_LABEL, lowestPlanFor, planLabel, type Feature } from "@/lib/plans";
 
 /** Shown in place of a feature the school's package doesn't include. */
-export function UpgradePrompt({ feature, points }: { feature: Feature; points: string[] }) {
-  const pkg = PLAN_LABEL[lowestPlanFor(feature)];
+export function UpgradePrompt({ feature, points, kind = "school" }: { feature: Feature; points: string[]; kind?: string | null }) {
+  const pkg = planLabel(lowestPlanFor(feature), kind);
   return (
     <section className="surface mx-auto max-w-2xl overflow-hidden rounded-2xl" aria-labelledby="upgrade-h">
       <div className="bg-gradient-to-br from-brand-dark via-brand to-[#0d9488] px-6 py-8 text-white sm:px-8">

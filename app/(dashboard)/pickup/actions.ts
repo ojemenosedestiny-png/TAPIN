@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSchoolAreaAny } from "@/lib/auth/session";
+import { requireFeature } from "@/lib/feature-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
 import { fieldErrors, idSchema } from "@/lib/validation";
@@ -15,7 +16,11 @@ import { PHOTO_BUCKET, pathInSchool } from "@/lib/photos";
 import type { ActionState } from "@/components/forms/field";
 
 // A school manages these on Safe pickup; a church on its Families pages (family cards and approved collectors).
-const requirePickup = () => requireSchoolAreaAny(["pickup", "families"]);
+const requirePickup = async () => {
+  const user = await requireSchoolAreaAny(["pickup", "families"]);
+  await requireFeature(user.schoolId, user.schoolKind === "church" ? "church_checkin" : "pickup");
+  return user;
+};
 const refresh = () => { revalidatePath("/pickup"); revalidatePath("/families", "layout"); };
 
 const personSchema = z.object({
