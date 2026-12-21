@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 
 // Same order as BACKUP_TABLES in lib/backup.ts (a unit test keeps them in step).
-const TABLES = ["schools", "users", "classes", "families", "students", "guardians", "student_guardians", "staff", "staff_pins", "cards", "vendors", "products", "devices",
+const TABLES = ["schools", "users", "classes", "families", "students", "guardians", "student_guardians", "staff", "school_members", "staff_pins", "cards", "vendors", "products", "devices",
   "alert_settings", "school_calendar", "attendance", "excusals", "tap_events", "sms_logs", "notifications", "audit_logs",
   "platform_settings", "demo_requests", "orders", "invoices", "school_orders", "invoice_payments", "parent_payments", "early_releases", "early_pickup_requests", "subjects", "lesson_settings",
   "teacher_assignments", "lessons", "pickup_people", "pickup_people_students", "pickup_codes", "pickup_code_students", "pickup_events", "handovers",
@@ -27,7 +27,7 @@ const TABLES = ["schools", "users", "classes", "families", "students", "guardian
   "fee_terms", "fee_items", "fee_discounts", "fee_bills", "fee_bill_lines", "fee_payments", "briefing_settings", "class_outings", "sick_bay_visits", "class_update_prefs", "lesson_notes", "safety_people", "safety_settings", "help_requests", "incidents", "incident_people", "wellbeing_flags", "moments_settings", "media_consents", "moments", "moment_tags", "moment_reports", "safety_audit", "church_settings", "family_signups", "rooms", "room_leaders", "services", "service_sessions", "church_desk_settings", "church_alert_settings", "church_hall_settings", "church_followups", "church_family_codes", "church_workers", "church_worker_sessions", "church_pickups", "church_checkins", "parent_calls", "staff_break_settings", "staff_breaks", "church_audit"];
 // Columns the database calculates itself, and tables whose row may already exist in the target.
 const SKIP_COLUMNS = { lessons: ["duration_minutes"] };
-const UPSERT = { alert_settings: "school_id", lesson_settings: "school_id", emergency_settings: "school_id", platform_settings: "id", packages: "key", modules: "key", features: "key" };
+const UPSERT = { alert_settings: "school_id", lesson_settings: "school_id", emergency_settings: "school_id", platform_settings: "id", packages: "key", modules: "key", features: "key", school_members: "user_id,school_id,role" };
 // Identity columns that must be inserted with their original values.
 const IDENTITY = new Set(["tap_events", "notifications", "audit_logs", "price_history"]);
 // Wallet ledger tables: the server can't write them directly; they go through restore_ledger_rows.

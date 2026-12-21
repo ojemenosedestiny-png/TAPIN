@@ -1,3 +1,4 @@
+import { isAdminRole } from "@/lib/auth/roles";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -29,7 +30,7 @@ function cleanQuery(q: string | undefined) {
 export default async function StudentsPage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
   const user = await requireSchoolArea("students");
-  const isAdmin = user.role === "school_admin";
+  const isAdmin = isAdminRole(user.role);
   const supabase = await createClient();
 
   const q = cleanQuery(sp.q);

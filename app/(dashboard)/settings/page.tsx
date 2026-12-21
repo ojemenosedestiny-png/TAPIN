@@ -1,3 +1,5 @@
+import { schoolTeam } from "@/lib/team";
+import { roleLabel, isAdminRole } from "@/lib/auth/roles";
 import type { Metadata } from "next";
 import { smsEnabled } from "@/lib/termii";
 import { CalendarOff, Trash2 } from "lucide-react";
@@ -40,11 +42,10 @@ export default async function SettingsPage() {
     .from("schools").select("name, timezone, resumption_time, absence_cutoff_time, closing_time, sms_sender_name, retention_months, logo_url, handover_enabled, late_pickup_minutes, staff_pin_required, staff_photo, staff_alerts, staff_from, staff_until").eq("id", user.schoolId).single();
   if (!school) throw new Error("School not found.");
   const today = localDate(new Date(), school.timezone);
-  const [{ data: team }, { data: holidays }, { data: invoices }, { data: links }, { data: staffList }, { data: mySub }, { data: pins }] = await Promise.all([
-    supabase.from("users").select("id, name, email, role").eq("school_id", user.schoolId).order("role").order("name"),
+  const [team, { data: holidays }, { data: invoices }, { data: staffList }, { data: mySub }, { data: pins }] = await Promise.all([
+    schoolTeam(createAdminClient(), user.schoolId),
     supabase.from("school_calendar").select("date, note").eq("is_holiday", true).gte("date", today).order("date").limit(60),
     supabase.from("invoices").select("id, number, period, total, status").order("period", { ascending: false }).limit(12),
-    supabase.from("users").select("id, staff_id").eq("school_id", user.schoolId),
     supabase.from("staff").select("id, name").eq("status", "active").order("name"),
     supabase.rpc("my_subscription"), // plan name, renewal date and status only: never a price
     supabase.rpc("staff_pin_status"), // who has a PIN: never the PIN
@@ -55,12 +56,12 @@ export default async function SettingsPage() {
   const spending = walletLimits ? await spendingDefaults(createAdminClient(), user.schoolId) : null;
   const briefing = (await schoolHas(createAdminClient(), user.schoolId, "briefing")) ? await briefingSettings(createAdminClient(), user.schoolId) : null;
   const { data: lessonSet } = briefing ? await createAdminClient().from("lesson_settings").select("director_phone").eq("school_id", user.schoolId).maybeSingle() : { data: null };
-  const safetyOn = user.role === "school_admin" && (await schoolHas(createAdminClient(), user.schoolId, "child_safety"));
+  const safetyOn = isAdminRole(user.role) && (await schoolHas(createAdminClient(), user.schoolId, "child_safety"));
   const safety = safetyOn ? await (async () => {
     const db = createAdminClient();
     const [people, { data: s }] = await Promise.all([safetyPeople(db, user.schoolId), db.from("safety_settings").select("open_within_minutes, incident_affected_template, incident_involved_template, wellbeing_enabled, wellbeing_min_signs, wellbeing_drop_percent, wellbeing_note").eq("school_id", user.schoolId).maybeSingle()]);
     return {
-      logins: (team ?? []).map((m) => ({ id: m.id as string, name: m.name as string, role: m.role as string })),
+      logins: [...new Map(team.map((m) => [m.id, { id: m.id, name: m.name, role: m.role as string }])).values()],
       principal: people.find((p) => p.role === "principal") ?? null,
       leads: people.filter((p) => p.role === "lead"),
       openWithin: (s?.open_within_minutes as number | undefined) ?? 30,
@@ -72,7 +73,7 @@ export default async function SettingsPage() {
       involvedTemplate: (s?.incident_involved_template as string | undefined) ?? "We'd like to talk with you about something that happened at school today involving {first_name}. Please contact the school office, or reply CALL and we'll ring you.",
     };
   })() : null;
-  const moments = user.role === "school_admin" && (await schoolHas(createAdminClient(), user.schoolId, "moments")) ? await momentsSettings(createAdminClient(), user.schoolId) : null;
+  const moments = isAdminRole(user.role) && (await schoolHas(createAdminClient(), user.schoolId, "moments")) ? await momentsSettings(createAdminClient(), user.schoolId) : null;
   const desk = user.schoolKind === "church" && (await schoolHas(createAdminClient(), user.schoolId, "wristband_print"))
     ? { parentTag: (await supabase.from("church_desk_settings").select("parent_tag").eq("school_id", user.schoolId).maybeSingle()).data?.parent_tag === true } : null;
   const afterService = user.schoolKind === "church" && (await schoolHas(createAdminClient(), user.schoolId, "church_checkin"))
@@ -84,7 +85,6 @@ export default async function SettingsPage() {
   const withPin = new Set(((pins ?? []) as { staff_id: string }[]).map((p) => p.staff_id));
   const staffWithoutPin = (staffList ?? []).filter((s) => !withPin.has(s.id)).length;
   const plan = ((mySub ?? []) as { plan_name: string; renews_on: string; status: string }[])[0] ?? null;
-  const staffOf = new Map(((links ?? []) as { id: string; staff_id: string | null }[]).map((l) => [l.id, l.staff_id]));
   const logo = school.logo_url ? (await signPhotos(supabase, [school.logo_url])).get(school.logo_url) ?? null : null;
   const fmt = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -275,23 +275,23 @@ export default async function SettingsPage() {
 
         <section className="surface rounded-xl p-6 shadow-sm xl:col-span-2" aria-labelledby="team">
           <h2 id="team" className="text-lg font-semibold text-ink">Team</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{user.schoolKind === "church" ? "Logins for your church. Admins see and manage everything. A room leader sees the children in their own rooms: choose their rooms on the Rooms page." : org ? "Dashboard logins for your organisation. Admins see and manage everything." : "Dashboard logins for your school. Teachers see attendance for their own classes only."}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{user.schoolKind === "church" ? "Logins for your church. Admins see and manage everything. A room leader sees the children in their own rooms: choose their rooms on the Rooms page." : org ? "Dashboard logins for your organisation. Admins see and manage everything." : "Dashboard logins for your school. The Director and school admins see and manage everything; only a Director can add or change a Director. Teachers see attendance for their own classes only. One person can have several roles, here or at another school."}</p>
           <ul className="mt-4 divide-y divide-border rounded-xl border border-border">
-            {(team ?? []).map((m) => (
-              <li key={m.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+            {team.map((m) => (
+              <li key={`${m.id}:${m.role}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                 <div className="min-w-0">
                   <p className="truncate font-medium text-ink">{m.name}{m.id === user.id && <span className="text-muted-foreground"> (you)</span>}</p>
                   <p className="truncate text-muted-foreground">{m.email}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <StatusPill tone={m.role === "school_admin" ? "teal" : "slate"} dot={false}>{m.role === "school_admin" ? (org ? "Admin" : "School admin") : m.role === "nurse" ? "Nurse" : user.schoolKind === "church" ? "Room leader" : "Teacher"}</StatusPill>
-                  <TeamMemberActions member={{ ...(m as { id: string; name: string; email: string; role: "school_admin" | "teacher" }), staff_id: staffOf.get(m.id) ?? null }} isSelf={m.id === user.id} staff={staffList ?? []} kind={user.schoolKind ?? "school"} />
+                  <StatusPill tone={isAdminRole(m.role) ? "teal" : "slate"} dot={false}>{roleLabel(m.role, user.schoolKind)}</StatusPill>
+                  <TeamMemberActions member={m} actor={user.role} isSelf={m.id === user.id} staff={staffList ?? []} kind={user.schoolKind ?? "school"} />
                 </div>
               </li>
             ))}
           </ul>
           <h3 className="mb-3 mt-6 font-semibold text-ink">Add a login</h3>
-          <TeamForm kind={user.schoolKind ?? "school"} />
+          <TeamForm kind={user.schoolKind ?? "school"} actor={user.role} />
         </section>
       </div>
     </>

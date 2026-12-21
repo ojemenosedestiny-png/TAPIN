@@ -1,5 +1,6 @@
 "use server";
 
+import { isAdminRole } from "@/lib/auth/roles";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSchoolArea } from "@/lib/auth/session";
@@ -70,7 +71,7 @@ export async function deleteMomentAction(id: string): Promise<{ ok: boolean; err
   if (!mid.success) return { ok: false, error: "Couldn't find that Moment." };
   const db = createAdminClient();
   const { data: m } = await db.from("moments").select("taken_by").eq("id", mid.data).eq("school_id", user.schoolId).maybeSingle();
-  if (!m || (m.taken_by !== user.id && user.role !== "school_admin")) return { ok: false, error: "Couldn't find that Moment." };
+  if (!m || (m.taken_by !== user.id && !isAdminRole(user.role))) return { ok: false, error: "Couldn't find that Moment." };
   if (!(await deleteMoment(db, user.schoolId, mid.data))) return { ok: false, error: "Couldn't delete it. Please try again." };
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "moment.delete", entity: "moments", entityId: mid.data });
   revalidatePath("/moments");
@@ -80,7 +81,7 @@ export async function deleteMomentAction(id: string): Promise<{ ok: boolean; err
 /** A school admin reviews a parent's report: show it again, or delete it. */
 export async function reviewReport(reportId: string, decision: "restore" | "delete"): Promise<{ ok: boolean; error?: string }> {
   const user = await guard();
-  if (user.role !== "school_admin") return { ok: false, error: "Only a school admin can review reports." };
+  if (!isAdminRole(user.role)) return { ok: false, error: "Only a school admin can review reports." };
   const rid = idSchema.safeParse(reportId);
   if (!rid.success || (decision !== "restore" && decision !== "delete")) return { ok: false, error: "Invalid choice." };
   const db = createAdminClient();

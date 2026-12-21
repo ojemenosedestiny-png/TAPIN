@@ -1,5 +1,7 @@
 "use server";
 
+import { isAdminRole } from "@/lib/auth/roles";
+import { addTeamMember } from "@/lib/team";
 import { revalidatePath } from "next/cache";
 import { requireArea } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -37,32 +39,21 @@ export async function createSchoolUser(_prev: FormState, formData: FormData): Pr
   const db = createAdminClient();
   const { data: school } = await db.from("schools").select("id, kind").eq("id", input.school_id).maybeSingle();
   if (!school) return { errors: { school_id: "School not found." } };
+  // An office or a church starts with its admin. A school starts with its Director, who adds everyone else.
+  if (!isAdminRole(input.role) && input.role !== "teacher") return { errors: { role: "Choose a role from the list." } };
   if (school.kind !== "school" && input.role !== "school_admin") return { errors: { role: "Organisations and churches have admin logins only." } };
 
-  const { data: created, error: authError } = await db.auth.admin.createUser({
-    email: input.email,
-    password: input.password,
-    email_confirm: true,
-  });
-  if (authError || !created.user) {
-    const taken = authError?.message.toLowerCase().includes("already");
-    return { errors: { [taken ? "email" : "_form"]: taken ? "An account with this email already exists." : "Could not create the account." } };
-  }
-
-  const { error: profileError } = await db.from("users").insert({
-    id: created.user.id, school_id: input.school_id, name: input.name, email: input.email, role: input.role,
-  });
-  if (profileError) {
-    await db.auth.admin.deleteUser(created.user.id); // don't leave a half-made login behind
-    return { errors: { _form: "Could not save the account profile." } };
-  }
+  const added = await addTeamMember(db, { schoolId: input.school_id, name: input.name, email: input.email, password: input.password, role: input.role });
+  if (!added.ok) return { errors: { [added.field]: added.error } };
 
   await writeAudit({
-    schoolId: input.school_id, actorId: actor.id, action: "user.create", entity: "users", entityId: created.user.id,
-    details: { email: input.email, role: input.role },
+    schoolId: input.school_id, actorId: actor.id, action: "user.create", entity: "users", entityId: added.id,
+    details: { email: input.email, role: input.role, existing_login: added.existing },
   });
   revalidatePath("/platform");
-  return { ok: `Account created for ${input.name}. Share the password with them securely.` };
+  return { ok: added.existing
+    ? `${input.email} already has a TapIn login, so they keep their own name and password. They can switch to this school from the menu.`
+    : `Account created for ${input.name}. Share the password with them securely.` };
 }
 
 /** "Book a demo" requests: mark one as called (or back to waiting). */
@@ -194,11 +185,15 @@ export async function deleteSchool(_prev: FormState, formData: FormData): Promis
   ]);
   if (invoices || payments) return { errors: { _form: "This school has invoices or payments on record, so it can't be deleted." } };
 
-  const { data: logins } = await db.from("users").select("id").eq("school_id", school.id);
+  // Only people whose every role is at this school lose their login.
+  const { data: here } = await db.from("school_members").select("user_id").eq("school_id", school.id);
+  const ids = [...new Set((here ?? []).map((m) => m.user_id as string))];
+  const { data: elsewhere } = ids.length ? await db.from("school_members").select("user_id").in("user_id", ids).neq("school_id", school.id) : { data: [] };
+  const shared = new Set((elsewhere ?? []).map((m) => m.user_id as string));
   const { data: files } = await db.storage.from("photos").list(school.id, { limit: 1000 });
   const { error } = await db.from("schools").delete().eq("id", school.id);
   if (error) return { errors: { _form: "Could not delete the school. Please try again." } };
-  for (const u of logins ?? []) await db.auth.admin.deleteUser(u.id).catch(() => {});
+  for (const id of ids) if (!shared.has(id)) await db.auth.admin.deleteUser(id).catch(() => {});
   if (files?.length) await db.storage.from("photos").remove(files.map((f) => `${school.id}/${f.name}`)).catch(() => {});
   await writeAudit({ schoolId: null, actorId: actor.id, action: "school.delete", entity: "schools", entityId: school.id, details: { name: school.name } });
   revalidatePath("/platform");

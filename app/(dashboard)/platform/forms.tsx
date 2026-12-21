@@ -267,7 +267,8 @@ export function CreateUserForm({ schools }: { schools: { id: string; name: strin
         <Field name="password" label="Temporary password" type="password" autoComplete="new-password" error={e.password} required />
         <div className="space-y-1.5">
           <Label htmlFor="role">Role</Label>
-          <select id="role" name="role" className={selectClass} defaultValue="school_admin">
+          <select id="role" name="role" key={org ? "org" : "school"} className={selectClass} defaultValue={org ? "school_admin" : "director"}>
+            {!org && <option value="director">Director</option>}
             <option value="school_admin">{org ? "Admin" : "School admin"}</option>
             {!org && <option value="teacher">Teacher</option>}
           </select>

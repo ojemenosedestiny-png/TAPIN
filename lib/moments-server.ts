@@ -1,3 +1,4 @@
+import { isAdminRole } from "@/lib/auth/roles";
 import sharp from "sharp";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -22,7 +23,7 @@ export async function momentsSettings(db: Db, schoolId: string): Promise<Moments
 export async function momentClasses(db: Db, user: { id: string; schoolId: string; role: string }): Promise<{ id: string; name: string }[]> {
   if (!(await schoolHas(db, user.schoolId, "moments"))) return [];
   const s = await momentsSettings(db, user.schoolId);
-  if (user.role === "school_admin") {
+  if (isAdminRole(user.role)) {
     if (s.who !== "teachers_and_admins") return [];
     const { data } = await db.from("classes").select("id, name").eq("school_id", user.schoolId).order("name");
     return (data ?? []) as { id: string; name: string }[];
@@ -117,7 +118,7 @@ export async function createMoment(db: Db, o: { user: { id: string; schoolId: st
 export async function editableMoment(db: Db, user: { id: string; schoolId: string; role: string }, id: string) {
   const { data: m } = await db.from("moments").select("id, school_id, class_id, taken_by, status, caption, place, width, height, original_path, shared_at, date")
     .eq("id", id).eq("school_id", user.schoolId).maybeSingle();
-  if (!m || (m.taken_by !== user.id && user.role !== "school_admin")) return null;
+  if (!m || (m.taken_by !== user.id && !isAdminRole(user.role))) return null;
   return m;
 }
 

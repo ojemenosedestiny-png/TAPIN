@@ -1,5 +1,6 @@
 "use server";
 
+import { isAdminRole } from "@/lib/auth/roles";
 import { revalidatePath } from "next/cache";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -51,7 +52,7 @@ export async function saveStaff(_prev: ActionState, formData: FormData): Promise
 /** Deletes a staff member entered by mistake, with their attendance and cards. Use Inactive for someone who left. */
 export async function deleteStaff(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireSchoolArea("staff");
-  if (user.role !== "school_admin") return { errors: { _form: "Only school admins can delete staff." } };
+  if (!isAdminRole(user.role)) return { errors: { _form: "Only school admins can delete staff." } };
   const id = idSchema.safeParse(formData.get("id"));
   if (!id.success) return { errors: { _form: "Invalid staff member." } };
   const supabase = await createClient(); // RLS: only this school's staff are visible

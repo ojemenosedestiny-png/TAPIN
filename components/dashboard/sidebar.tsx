@@ -8,24 +8,18 @@ import { Wordmark } from "@/components/brand/logo";
 import { ThemeToggle } from "@/components/theme/theme";
 import { cn } from "@/lib/utils";
 import { logout } from "@/app/(auth)/login/actions";
-import type { OrgKind, Role } from "@/lib/auth/roles";
+import { roleLabel, type OrgKind, type Role } from "@/lib/auth/roles";
+import type { Membership } from "@/lib/team";
+import { RoleSwitcher } from "./role-switcher";
 import { initials } from "./person-avatar";
 import { navFor } from "./nav";
 import type { Feature } from "@/lib/plans";
 
-const ROLE_LABEL: Record<Role, string> = {
-  super_admin: "Super admin",
-  school_admin: "School admin",
-  teacher: "Teacher",
-  nurse: "Nurse",
-};
-
-export function Sidebar({ role, name, schoolName, kind = "school", features, safety = false }: { role: Role; name: string; schoolName: string | null; kind?: OrgKind | null; features?: Record<Feature, boolean>; safety?: boolean }) {
+export function Sidebar({ role, name, schoolName, kind = "school", features, safety = false, memberships = [], current = "", parentHere = false }: { role: Role; name: string; schoolName: string | null; kind?: OrgKind | null; features?: Record<Feature, boolean>; safety?: boolean; memberships?: Membership[]; current?: string; parentHere?: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   // A feature that's switched off for the school is hidden from the menu (TapIn staff see everything).
   const items = navFor(role, kind).filter((i) => (!i.feature || role === "super_admin" || !features || features[i.feature]) && (!i.safetyOnly || safety));
-  const roleLabel = role === "school_admin" && (kind === "organisation" || kind === "church") ? "Admin" : role === "teacher" && kind === "church" ? "Room leader" : ROLE_LABEL[role];
 
   const nav = (
     <nav aria-label="Main" className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-2">
@@ -59,6 +53,7 @@ export function Sidebar({ role, name, schoolName, kind = "school", features, saf
 
   const footer = (
     <div className="space-y-3 border-t border-border p-4">
+      <RoleSwitcher memberships={memberships} current={current} parentHere={parentHere} />
       <ThemeToggle />
       <div className="flex items-center gap-3">
         <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand to-brand-dark text-xs font-semibold text-white ring-2 ring-card dark:from-brand-light dark:to-muted dark:text-brand">
@@ -66,7 +61,7 @@ export function Sidebar({ role, name, schoolName, kind = "school", features, saf
         </span>
         <div className="min-w-0 flex-1">
           <Link href="/account" onClick={() => setOpen(false)} className="block truncate text-sm font-semibold text-ink hover:text-brand">{name}</Link>
-          <p className="truncate text-xs text-muted-foreground">{roleLabel}</p>
+          <p className="truncate text-xs text-muted-foreground">{roleLabel(role, kind)}</p>
         </div>
         <form action={logout}>
           <button type="submit" aria-label="Sign out" title="Sign out"

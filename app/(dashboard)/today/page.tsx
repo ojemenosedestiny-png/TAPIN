@@ -1,3 +1,4 @@
+import { isAdminRole } from "@/lib/auth/roles";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, BellRing, CheckCircle2, FileBarChart, PhoneCall } from "lucide-react";
@@ -30,7 +31,7 @@ type ClassCounts = { class_id: string | null; total: number; present: number; la
 
 export default async function TodayPage() {
   const user = await requireSchoolArea("today");
-  const isAdmin = user.role === "school_admin";
+  const isAdmin = isAdminRole(user.role);
   const supabase = await createClient();
 
   const { data: school } = await supabase

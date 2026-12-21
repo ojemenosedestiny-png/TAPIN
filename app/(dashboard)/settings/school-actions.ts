@@ -1,5 +1,6 @@
 "use server";
 
+import { isAdminRole } from "@/lib/auth/roles";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSchoolArea } from "@/lib/auth/session";
@@ -160,7 +161,7 @@ const staffBreaksSchema = z.object({
 export async function saveStaffBreaks(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireSchoolArea("settings");
   const db = createAdminClient();
-  if (user.role !== "school_admin" || user.schoolKind !== "organisation" || !(await schoolHas(db, user.schoolId, "staff_breaks"))) return { errors: { _form: "Stepping out isn't switched on." } };
+  if (!isAdminRole(user.role) || user.schoolKind !== "organisation" || !(await schoolHas(db, user.schoolId, "staff_breaks"))) return { errors: { _form: "Stepping out isn't switched on." } };
   const parsed = staffBreaksSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const { error } = await db.from("staff_break_settings").upsert({ school_id: user.schoolId, ...parsed.data, updated_by: user.id, updated_at: new Date().toISOString() });

@@ -1,5 +1,6 @@
 "use server";
 
+import { isAdminRole } from "@/lib/auth/roles";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSchoolArea } from "@/lib/auth/session";
@@ -20,7 +21,7 @@ const minutes = z.coerce.number().int().min(5, "At least 5 minutes.").max(240, "
  */
 export async function saveSafetyPeople(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireSchoolArea("settings");
-  if (user.role !== "school_admin") return { errors: { _form: "Only a school admin can choose the safety leads." } };
+  if (!isAdminRole(user.role)) return { errors: { _form: "Only a school admin can choose the safety leads." } };
   const db = createAdminClient();
   if (!(await schoolHas(db, user.schoolId, "child_safety"))) return { errors: { _form: "Child safety isn't switched on for your school." } };
   const errors: Record<string, string> = {};
@@ -55,8 +56,8 @@ export async function saveSafetyPeople(_prev: ActionState, fd: FormData): Promis
   if (leads.length < 2 && !Object.keys(errors).some((k) => k.startsWith("lead_"))) errors.lead_user_2 = "Choose at least two safety leads.";
   if (Object.keys(errors).length) return { errors };
 
-  const { data: logins } = await db.from("users").select("id").eq("school_id", user.schoolId).in("id", ids as string[]).in("role", ["school_admin", "teacher", "nurse"]);
-  if ((logins ?? []).length !== ids.length) return { errors: { _form: "Choose people with a login at your school." } };
+  const { data: logins } = await db.from("school_members").select("user_id").eq("school_id", user.schoolId).in("user_id", ids as string[]);
+  if (new Set((logins ?? []).map((l) => l.user_id)).size !== ids.length) return { errors: { _form: "Choose people with a login at your school." } };
 
   const rows = [
     { school_id: user.schoolId, user_id: principal!.userId, role: "principal", position: 1, phone: principal!.phone },

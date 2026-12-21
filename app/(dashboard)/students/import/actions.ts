@@ -1,5 +1,6 @@
 "use server";
 
+import { isAdminRole } from "@/lib/auth/roles";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSchoolArea } from "@/lib/auth/session";
@@ -16,7 +17,7 @@ export type PreviewResult =
 
 async function adminOnly() {
   const user = await requireSchoolArea("students");
-  if (user.role !== "school_admin") throw new Error("Only school admins can import students.");
+  if (!isAdminRole(user.role)) throw new Error("Only school admins can import students.");
   return user;
 }
 

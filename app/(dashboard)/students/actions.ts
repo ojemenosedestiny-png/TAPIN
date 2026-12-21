@@ -1,5 +1,6 @@
 "use server";
 
+import { isAdminRole } from "@/lib/auth/roles";
 import { revalidatePath } from "next/cache";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -12,7 +13,7 @@ import { PHOTO_BUCKET } from "@/lib/photos";
 
 async function adminOnly() {
   const user = await requireSchoolArea("students");
-  if (user.role !== "school_admin") throw new Error("Only school admins can change student records.");
+  if (!isAdminRole(user.role)) throw new Error("Only school admins can change student records.");
   return user;
 }
 
@@ -144,7 +145,7 @@ export async function setGuardianChannel(_prev: ActionState, formData: FormData)
  */
 export async function deleteStudent(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireSchoolArea("students");
-  if (user.role !== "school_admin") return { errors: { _form: "Only school admins can delete students." } };
+  if (!isAdminRole(user.role)) return { errors: { _form: "Only school admins can delete students." } };
   const id = idSchema.safeParse(formData.get("id"));
   if (!id.success) return { errors: { _form: "Invalid student." } };
   const supabase = await createClient(); // RLS: only this school's students are visible

@@ -1,3 +1,4 @@
+import { isAdminRole } from "@/lib/auth/roles";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SchoolUser } from "@/lib/auth/session";
 import { ageInMonths, ageText, type Room } from "@/lib/church";
@@ -40,7 +41,7 @@ export async function roomsFor(db: Db, user: Pick<SchoolUser, "id" | "role" | "s
   ]);
   if (error || e2) throw new Error(`rooms (${(error ?? e2)!.code})`);
   const rooms = (data ?? []) as Room[];
-  if (user.role === "school_admin") return { rooms, only: null };
+  if (isAdminRole(user.role)) return { rooms, only: null };
   const only = (leads ?? []).map((l) => l.room_id as string);
   return { rooms: rooms.filter((r) => only.includes(r.id)), only };
 }

@@ -1,3 +1,4 @@
+import { isAdminRole } from "@/lib/auth/roles";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Baby, Siren, TriangleAlert } from "lucide-react";
@@ -30,7 +31,7 @@ export default async function RoomPage({ searchParams }: { searchParams: Promise
   ]);
   const room = rooms.find((r) => r.id === sp.room) ?? rooms[0];
   if (!room) {
-    const admin = user.role === "school_admin";
+    const admin = isAdminRole(user.role);
     return <EmptyState icon={<Baby className="size-7" aria-hidden />} title="No room yet"
       body={admin ? "Add your rooms first, then choose who leads each one." : "Ask your church admin to choose your room. It will show here by itself."}
       action={admin ? <Button asChild><Link href="/rooms">Add rooms</Link></Button> : undefined} />;

@@ -102,10 +102,10 @@ export const realAi: NoteAi = { transcribe, draft };
 /** Pupils in the classes this staff member teaches: as class teacher, or from their subject assignments. */
 export async function teacherRoster(db: Db, schoolId: string, staffId: string): Promise<RosterChild[]> {
   const [{ data: users }, { data: assigned }] = await Promise.all([
-    db.from("users").select("id").eq("school_id", schoolId).eq("staff_id", staffId),
+    db.from("school_members").select("user_id").eq("school_id", schoolId).eq("staff_id", staffId),
     db.from("teacher_assignments").select("class_id").eq("school_id", schoolId).eq("staff_id", staffId),
   ]);
-  const userIds = (users ?? []).map((u) => u.id as string);
+  const userIds = [...new Set((users ?? []).map((u) => u.user_id as string))];
   const { data: ownClasses } = userIds.length
     ? await db.from("classes").select("id").eq("school_id", schoolId).in("class_teacher_id", userIds)
     : { data: [] as { id: string }[] };

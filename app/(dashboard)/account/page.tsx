@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireArea } from "@/lib/auth/session";
+import { roleLabel } from "@/lib/auth/roles";
 import { createClient } from "@/lib/supabase/server";
 import { TwoFactor } from "./two-factor";
 
 export const metadata: Metadata = { title: "Account" };
-
-const ROLE = { super_admin: "Super admin", school_admin: "School admin", teacher: "Teacher", nurse: "Nurse" } as const;
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ setup?: string }> }) {
   const [user, sp] = await Promise.all([requireArea("account"), searchParams]);
@@ -18,7 +17,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     <>
       <div className="motion-rise mb-6">
         <h1 className="font-heading text-[28px] font-semibold leading-tight text-ink sm:text-[34px]">Account</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{user.name} · {user.email} · {ROLE[user.role]}{user.schoolName ? ` · ${user.schoolName}` : ""}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{user.name} · {user.email} · {roleLabel(user.role, user.schoolKind)}{user.schoolName ? ` · ${user.schoolName}` : ""}</p>
       </div>
       <div className="max-w-3xl space-y-6">
         {user.needsMfaSetup && (

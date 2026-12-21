@@ -1,3 +1,4 @@
+import { isAdminRole } from "@/lib/auth/roles";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Camera } from "lucide-react";
@@ -17,7 +18,7 @@ export default async function MomentsPage() {
   const user = await requireSchoolArea("moments");
   await requireFeature(user.schoolId, "moments");
   const db = createAdminClient();
-  const admin = user.role === "school_admin";
+  const admin = isAdminRole(user.role);
   const [classes, settings, { data: school }] = await Promise.all([
     momentClasses(db, { id: user.id, schoolId: user.schoolId, role: user.role }),
     momentsSettings(db, user.schoolId),

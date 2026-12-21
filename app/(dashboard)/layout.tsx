@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getSchoolAccess } from "@/lib/plans";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { safetyRoleOf } from "@/lib/safety-server";
+import { myMemberships, isParentAtSchool, membershipKey } from "@/lib/team";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PoweredBy } from "@/components/brand/powered-by";
 
@@ -15,9 +16,12 @@ async function Shell({ children }: { children: React.ReactNode }) {
   if (user.needsMfa) redirect("/auth/mfa");
   const access = await getSchoolAccess(createAdminClient(), user.schoolId);
   const safety = user.schoolId && access.features.child_safety ? (await safetyRoleOf(createAdminClient(), user.schoolId, user.id)) !== null : false;
+  const [memberships, parentHere] = user.schoolId
+    ? await Promise.all([myMemberships(createAdminClient(), user.id), access.features.parent_portal ? isParentAtSchool(createAdminClient(), user.id, user.schoolId) : Promise.resolve(false)])
+    : [[], false];
   return (
     <div className="canvas min-h-dvh lg:flex">
-      <Sidebar role={user.role} name={user.name} schoolName={user.schoolName} kind={user.schoolKind} features={access.features} safety={safety} />
+      <Sidebar role={user.role} name={user.name} schoolName={user.schoolName} kind={user.schoolKind} features={access.features} safety={safety} memberships={memberships} current={membershipKey(user.schoolId, user.role)} parentHere={parentHere} />
       <main id="main" className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-12 lg:py-12">
         {children}
         <footer className="mt-16 flex justify-center pb-2">

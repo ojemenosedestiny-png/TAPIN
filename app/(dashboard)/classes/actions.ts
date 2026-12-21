@@ -3,14 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { schoolTeam } from "@/lib/team";
 import { writeAudit } from "@/lib/audit";
 import { classSchema, fieldErrors, idSchema } from "@/lib/validation";
 import type { ActionState } from "@/components/forms/field";
 
-async function teacherBelongsToSchool(supabase: Awaited<ReturnType<typeof createClient>>, teacherId: string | null, schoolId: string) {
+async function teacherBelongsToSchool(teacherId: string | null, schoolId: string) {
   if (!teacherId) return true;
-  const { data } = await supabase.from("users").select("id").eq("id", teacherId).eq("school_id", schoolId).eq("role", "teacher").maybeSingle();
-  return !!data;
+  return (await schoolTeam(createAdminClient(), schoolId, "teacher")).some((t) => t.id === teacherId);
 }
 
 export async function saveClass(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -20,7 +21,7 @@ export async function saveClass(_prev: ActionState, formData: FormData): Promise
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
 
   const supabase = await createClient();
-  if (!(await teacherBelongsToSchool(supabase, parsed.data.class_teacher_id, user.schoolId))) {
+  if (!(await teacherBelongsToSchool(parsed.data.class_teacher_id, user.schoolId))) {
     return { errors: { class_teacher_id: "Choose a teacher from your school." } };
   }
 

@@ -1,3 +1,4 @@
+import { isAdminRole } from "@/lib/auth/roles";
 import { MessageSquare, Trash2 } from "lucide-react";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -57,7 +58,7 @@ export async function StudentDrawer({ studentId, closeHref, user, classes }: {
   studentId: string; closeHref: string; user: SchoolUser; classes: { id: string; name: string }[];
 }) {
   const supabase = await createClient();
-  const isAdmin = user.role === "school_admin";
+  const isAdmin = isAdminRole(user.role);
 
   const { data: s } = await supabase.from("students").select("id, admission_no, first_name, last_name, class_id, photo_url, status, transport, created_at, consent_at, consent_note").eq("id", studentId).maybeSingle();
   if (!s) notFound();

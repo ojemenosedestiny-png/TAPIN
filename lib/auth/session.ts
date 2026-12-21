@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { PROFILE_COLUMNS, canAccessAs, homePath, isOrgKind, isRole, type Area, type OrgKind, type Role } from "./roles";
+import { PROFILE_COLUMNS, canAccessAs, homePath, isAdminRole, isOrgKind, isRole, type Area, type OrgKind, type Role } from "./roles";
 
 export type CurrentUser = {
   id: string;
@@ -90,6 +90,6 @@ export async function requireSchoolAreaAny(areas: readonly [Area, ...Area[]]): P
 /** For route handlers: returns the school admin or null (caller responds 401/403). */
 export async function getSchoolAdmin(): Promise<SchoolUser | null> {
   const user = await getCurrentUser();
-  if (!user || user.needsMfa || user.role !== "school_admin" || !user.schoolId) return null;
+  if (!user || user.needsMfa || !isAdminRole(user.role) || !user.schoolId) return null;
   return user as SchoolUser;
 }

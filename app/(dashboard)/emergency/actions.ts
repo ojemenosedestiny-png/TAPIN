@@ -1,5 +1,6 @@
 "use server";
 
+import { isAdminRole } from "@/lib/auth/roles";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSchoolArea, type SchoolUser } from "@/lib/auth/session";
@@ -27,7 +28,7 @@ export async function startRollCall(_prev: ActionState, fd: FormData): Promise<A
   const { user, db } = ctx;
   const kind = fd.get("kind") === "drill" ? "drill" : "real";
   const reason = String(fd.get("reason") ?? "").trim().slice(0, 200) || null;
-  if (user.role !== "school_admin") {
+  if (!isAdminRole(user.role)) {
     if (!(await checkRateLimitShared(`emergency-pin-user:${user.id}`, { max: 5, windowMs: 10 * 60_000 })).ok) return { errors: { pin: "Too many tries. Ask the school admin." } };
     const { data: s } = await db.from("emergency_settings").select("pin_hash").eq("school_id", user.schoolId).maybeSingle();
     if (!checkPin(String(fd.get("pin") ?? ""), s?.pin_hash)) return { errors: { pin: "Wrong PIN." } };
@@ -65,7 +66,7 @@ export async function endRollCall(_prev: ActionState, fd: FormData): Promise<Act
   const ctx = await premiumUser();
   if ("error" in ctx) return { errors: { _form: ctx.error } };
   const { user, db } = ctx;
-  if (user.role !== "school_admin") return { errors: { _form: "Only a school admin can end the roll call." } };
+  if (!isAdminRole(user.role)) return { errors: { _form: "Only a school admin can end the roll call." } };
   const id = idSchema.safeParse(fd.get("id"));
   if (!id.success) return { errors: { _form: "Invalid roll call." } };
   const { data } = await db.from("emergencies").update({ ended_at: new Date().toISOString(), ended_by_user: user.id })
@@ -81,7 +82,7 @@ export async function broadcastParents(_prev: ActionState, fd: FormData): Promis
   const ctx = await premiumUser();
   if ("error" in ctx) return { errors: { _form: ctx.error } };
   const { user, db } = ctx;
-  if (user.role !== "school_admin") return { errors: { _form: "Only a school admin can message parents." } };
+  if (!isAdminRole(user.role)) return { errors: { _form: "Only a school admin can message parents." } };
   const id = idSchema.safeParse(fd.get("id"));
   const message = String(fd.get("message") ?? "").trim();
   if (!id.success) return { errors: { _form: "Invalid roll call." } };
@@ -113,7 +114,7 @@ export async function broadcastParents(_prev: ActionState, fd: FormData): Promis
 /** Set the PIN for the kiosk's Emergency button (school admins). */
 export async function setEmergencyPin(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireSchoolArea("emergency");
-  if (user.role !== "school_admin") return { errors: { _form: "Only a school admin can set the PIN." } };
+  if (!isAdminRole(user.role)) return { errors: { _form: "Only a school admin can set the PIN." } };
   const pin = String(fd.get("pin") ?? "");
   if (!validPin(pin)) return { errors: { pin: "Use 4 to 6 digits." } };
   if (pin !== String(fd.get("confirm") ?? "")) return { errors: { confirm: "The two PINs don't match." } };

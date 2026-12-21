@@ -3,6 +3,7 @@ import Link from "next/link";
 import { History } from "lucide-react";
 import { requireArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { AUDIT_GROUPS, actionsInGroup, auditDetail, auditLabel } from "@/lib/audit-labels";
 import { cn } from "@/lib/utils";
 import { EmptyState, PageHeader } from "@/components/dashboard/page-header";
@@ -32,7 +33,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
   const actorIds = [...new Set(rows.map((r) => r.actor_id).filter((x): x is string => !!x))];
   const schoolIds = [...new Set(rows.map((r) => r.school_id).filter((x): x is string => !!x))];
   const [{ data: actors }, { data: schools }] = await Promise.all([
-    actorIds.length ? supabase.from("users").select("id, name").in("id", actorIds) : Promise.resolve({ data: [] }),
+    actorIds.length ? createAdminClient().from("users").select("id, name").in("id", actorIds) : Promise.resolve({ data: [] }),
     user.role === "super_admin" && schoolIds.length ? supabase.from("schools").select("id, name").in("id", schoolIds) : Promise.resolve({ data: [] }),
   ]);
   const actorName = new Map(((actors ?? []) as { id: string; name: string }[]).map((a) => [a.id, a.name]));

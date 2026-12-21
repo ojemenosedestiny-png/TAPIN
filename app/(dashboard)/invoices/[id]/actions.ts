@@ -1,5 +1,6 @@
 "use server";
 
+import { isAdminRole } from "@/lib/auth/roles";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requireArea } from "@/lib/auth/session";
@@ -14,7 +15,7 @@ import type { ActionState } from "@/components/forms/field";
 /** Pays an unpaid invoice with OPay (card, bank transfer or USSD): opens OPay's payment page. School admins only. */
 export async function payInvoiceOnline(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireArea("invoices");
-  if (user.role !== "school_admin" || !user.schoolId) return { errors: { _form: "Only the school's admin can pay its invoices." } };
+  if (!isAdminRole(user.role) || !user.schoolId) return { errors: { _form: "Only the school's admin can pay its invoices." } };
   const id = idSchema.safeParse(formData.get("id"));
   if (!id.success) return { errors: { _form: "Invalid invoice." } };
   const cfg = opayConfig();

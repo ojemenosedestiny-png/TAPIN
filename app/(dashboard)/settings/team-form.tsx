@@ -4,16 +4,19 @@ import { useActionState, useRef } from "react";
 import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, FormError, SelectField, useActionFeedback } from "@/components/forms/field";
-import type { OrgKind } from "@/lib/auth/roles";
+import { mayManageRole, roleLabel, rolesFor, type OrgKind, type Role } from "@/lib/auth/roles";
 import { createTeamLogin } from "./actions";
 
-/** A church's room leader is saved as "teacher": one kind of login for whoever looks after a group of children. */
-export function TeamRoles({ kind }: { kind: OrgKind }) {
-  if (kind === "church") return <><option value="teacher">Room leader (their own rooms only)</option><option value="school_admin">Admin</option></>;
-  return <><option value="teacher">Teacher</option><option value="nurse">Nurse (sick bay only)</option><option value="school_admin">School admin</option></>;
+const NOTE: Partial<Record<Role, string>> = { nurse: " (sick bay only)" };
+
+/** The roles this person may give at this kind of place. Only a Director sees Director. */
+export function TeamRoles({ kind, actor }: { kind: OrgKind; actor: Role }) {
+  return rolesFor(kind).filter((r) => mayManageRole(actor, r)).map((r) => (
+    <option key={r} value={r}>{roleLabel(r, kind)}{kind === "church" && r === "teacher" ? " (their own rooms only)" : NOTE[r]}</option>
+  ));
 }
 
-export function TeamForm({ kind = "school" }: { kind?: OrgKind }) {
+export function TeamForm({ kind = "school", actor }: { kind?: OrgKind; actor: Role }) {
   const ref = useRef<HTMLFormElement>(null);
   const [state, action, pending] = useActionState(createTeamLogin, {});
   useActionFeedback(state, () => ref.current?.reset());
@@ -36,7 +39,7 @@ export function TeamForm({ kind = "school" }: { kind?: OrgKind }) {
           </div>
         ) : (
           <SelectField name="role" label="Role" defaultValue="teacher" error={e.role}>
-            <TeamRoles kind={kind} />
+            <TeamRoles kind={kind} actor={actor} />
           </SelectField>
         )}
       </div>

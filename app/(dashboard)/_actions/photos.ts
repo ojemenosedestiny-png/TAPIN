@@ -1,5 +1,6 @@
 "use server";
 
+import { isAdminRole } from "@/lib/auth/roles";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSchoolArea, requireSchoolAreaAny } from "@/lib/auth/session";
@@ -16,7 +17,7 @@ const setPhotoSchema = z.object({ holder_type: holderTypeSchema.or(z.literal("pi
  */
 export async function setPhoto(input: z.infer<typeof setPhotoSchema>): Promise<{ ok: true } | { ok: false; error: string }> {
   const user = await requireSchoolAreaAny(["students", "families"]);
-  if (user.role !== "school_admin") return { ok: false, error: "Only school admins can change photos." };
+  if (!isAdminRole(user.role)) return { ok: false, error: "Only school admins can change photos." };
   const parsed = setPhotoSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid photo." };
   const { holder_type, holder_id, path } = parsed.data;
@@ -48,7 +49,7 @@ const bulkSchema = z.array(z.object({ admission_no: z.string().min(1).max(40), p
 /** Bulk upload: match by admission number. Returns which ones were saved. */
 export async function setPhotosByAdmission(items: z.infer<typeof bulkSchema>): Promise<{ saved: string[]; notFound: string[]; noConsent?: string[]; error?: string }> {
   const user = await requireSchoolArea("students");
-  if (user.role !== "school_admin") return { saved: [], notFound: [], error: "Only school admins can change photos." };
+  if (!isAdminRole(user.role)) return { saved: [], notFound: [], error: "Only school admins can change photos." };
   const parsed = bulkSchema.safeParse(items);
   if (!parsed.success) return { saved: [], notFound: [], error: "Invalid upload." };
 

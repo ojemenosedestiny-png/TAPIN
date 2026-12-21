@@ -4,7 +4,7 @@ import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NOT_ON_PLAN } from "@/lib/feature-guard";
 import { getCurrentUser } from "@/lib/auth/session";
-import { homePath } from "@/lib/auth/roles";
+import { isAdminRole, homePath } from "@/lib/auth/roles";
 
 export const metadata: Metadata = { title: "Not available" };
 
@@ -16,7 +16,7 @@ export default async function NotAvailablePage() {
       <Lock className="mx-auto size-8 text-muted-foreground" aria-hidden />
       <h1 id="na-h" className="mt-4 text-xl font-semibold text-ink">{NOT_ON_PLAN}</h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        {user?.role === "school_admin" ? "Ask TapIn if you'd like it switched on. Anything you saved before is kept." : "Ask your school's admin if you think you should have it."}
+        {isAdminRole(user?.role) ? "Ask TapIn if you'd like it switched on. Anything you saved before is kept." : "Ask your school's admin if you think you should have it."}
       </p>
       <Button asChild className="mt-6"><Link href={user ? homePath(user.role, user.schoolKind) : "/"}>Go to your home page</Link></Button>
     </section>

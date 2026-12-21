@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import type { NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { canAccessAs } from "@/lib/auth/roles";
+import { isAdminRole, canAccessAs } from "@/lib/auth/roles";
 import { churchReport, churchWorkbook } from "@/lib/church-reports-server";
 import { schoolHas } from "@/lib/plans";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
   const classId = /^[0-9a-f-]{36}$/i.test(sp.get("class") ?? "") ? sp.get("class") : null;
 
   if (sp.get("who") === "staff") {
-    if (user.role !== "school_admin") return new Response("Only school admins can export staff attendance.", { status: 403 });
+    if (!isAdminRole(user.role)) return new Response("Only school admins can export staff attendance.", { status: 403 });
     const withBreaks = user.schoolKind === "organisation" && (await schoolHas(createAdminClient(), user.schoolId, "staff_breaks"));
     const [{ data: sum }, { data: staff }, { data: away }] = await Promise.all([
       db.rpc("staff_summary", { p_from: range.from, p_to: range.to }),

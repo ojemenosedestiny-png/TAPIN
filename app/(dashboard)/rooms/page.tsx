@@ -3,6 +3,8 @@ import { DoorOpen, Trash2 } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { requireFeature } from "@/lib/feature-guard";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { schoolTeam } from "@/lib/team";
 import { ageGaps, ageInMonths, roomAgesText, roomForAge, type Room } from "@/lib/church";
 import { fetchAllPages } from "@/lib/reports";
 import { localDate } from "@/lib/time";
@@ -18,14 +20,14 @@ export default async function RoomsPage() {
   const user = await requireSchoolArea("rooms");
   await requireFeature(user.schoolId, "church_checkin");
   const db = await createClient();
-  const [{ data: church }, { data }, kids, { data: logins }, { data: leads }] = await Promise.all([
+  const [{ data: church }, { data }, kids, logins, { data: leads }] = await Promise.all([
     db.from("schools").select("timezone").eq("id", user.schoolId).single(),
     db.from("rooms").select("id, name, min_age_months, max_age_months, capacity").order("min_age_months").order("name"),
     fetchAllPages<{ date_of_birth: string | null }>((from, to) => db.from("students").select("date_of_birth").eq("status", "active").order("id").range(from, to)),
-    db.from("users").select("id, name").eq("role", "teacher").order("name"),
+    schoolTeam(createAdminClient(), user.schoolId, "teacher"),
     db.from("room_leaders").select("room_id, user_id"),
   ]);
-  const people = (logins ?? []) as Leader[];
+  const people = logins as Leader[];
   const leading = (room: string) => (leads ?? []).filter((l) => l.room_id === room).map((l) => l.user_id as string);
   const names = (room: string) => people.filter((p) => leading(room).includes(p.id)).map((p) => p.name).join(", ");
   const rooms = (data ?? []) as Room[];

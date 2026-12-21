@@ -3,6 +3,8 @@ import Link from "next/link";
 import { BookOpen, CreditCard, Printer, Trash2 } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { schoolTeam } from "@/lib/team";
 import { EmptyState, PageHeader } from "@/components/dashboard/page-header";
 import { ConfirmAction } from "@/components/forms/confirm-action";
 import { Button } from "@/components/ui/button";
@@ -14,13 +16,13 @@ export const metadata: Metadata = { title: "Classes" };
 export default async function ClassesPage() {
   const user = await requireSchoolArea("classes");
   const supabase = await createClient();
-  const [{ data: classes }, { data: teachers }, { data: students }] = await Promise.all([
+  const [{ data: classes }, teachers, { data: students }] = await Promise.all([
     supabase.from("classes").select("id, name, class_teacher_id").order("name"),
-    supabase.from("users").select("id, name").eq("school_id", user.schoolId).eq("role", "teacher").order("name"),
+    schoolTeam(createAdminClient(), user.schoolId, "teacher"),
     supabase.from("students").select("class_id").eq("status", "active"),
   ]);
 
-  const teacherName = new Map((teachers ?? []).map((t) => [t.id, t.name]));
+  const teacherName = new Map(teachers.map((t) => [t.id, t.name]));
   const counts = new Map<string, number>();
   for (const s of students ?? []) if (s.class_id) counts.set(s.class_id, (counts.get(s.class_id) ?? 0) + 1);
   const list = classes ?? [];

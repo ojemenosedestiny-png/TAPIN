@@ -54,7 +54,7 @@ export default async function ClassTodayPage({ params }: { params: Promise<{ id:
   const [{ data: days, error }, { data: students }, { data: teacher }, { data: releases }, { data: chase }, { data: classTaps }, { data: missing }, { data: patterns }] = await Promise.all([
     supabase.rpc("attendance_days", { p_from: week[0], p_to: today, p_class: id }),
     supabase.from("student_overview").select("id, full_name, admission_no, photo_url").eq("class_id", id).eq("status", "active").order("last_name").order("first_name"),
-    cls.class_teacher_id ? supabase.from("users").select("name").eq("id", cls.class_teacher_id).maybeSingle() : Promise.resolve({ data: null }),
+    cls.class_teacher_id ? createAdminClient().from("users").select("name").eq("id", cls.class_teacher_id).maybeSingle() : Promise.resolve({ data: null }),
     supabase.from("early_releases").select("holder_id, reason, used_at").eq("holder_type", "student").eq("date", today),
     supabase.from("absence_replies").select("student_id, status, reason, note").eq("date", today),
     supabase.from("class_taps").select("student_id, tapped_at").eq("class_id", id).eq("date", today).eq("direction", "in").order("tapped_at"),

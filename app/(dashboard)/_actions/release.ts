@@ -1,5 +1,6 @@
 "use server";
 
+import { isAdminRole } from "@/lib/auth/roles";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSchoolArea, type SchoolUser } from "@/lib/auth/session";
@@ -21,7 +22,7 @@ const schema = z.object({
 
 /** May this user release this person? School admins: anyone. Teachers: students in their own classes. */
 async function canRelease(user: SchoolUser, holderType: "student" | "staff", holderId: string) {
-  if (user.role === "school_admin") return true;
+  if (isAdminRole(user.role)) return true;
   if (holderType !== "student") return false;
   const supabase = await createClient();
   const { data } = await supabase.from("students").select("id").eq("id", holderId).maybeSingle(); // RLS: own classes only

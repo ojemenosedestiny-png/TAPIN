@@ -1,5 +1,6 @@
 "use server";
 
+import { isAdminRole } from "@/lib/auth/roles";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSchoolArea } from "@/lib/auth/session";
@@ -76,7 +77,7 @@ const calledForm = z.object({ id: idSchema, note: z.string().trim().max(300, "Ke
 export async function markChaseCalled(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireSchoolArea("today");
   await requireFeature(user.schoolId, "absence_chase");
-  if (user.role !== "school_admin") return { errors: { _form: "Only the school office can do this." } };
+  if (!isAdminRole(user.role)) return { errors: { _form: "Only the school office can do this." } };
   const parsed = calledForm.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { errors: { _form: "Invalid request." } };
   const { id, note } = parsed.data;

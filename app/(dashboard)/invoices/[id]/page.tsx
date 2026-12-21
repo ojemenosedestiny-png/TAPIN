@@ -1,3 +1,4 @@
+import { isAdminRole } from "@/lib/auth/roles";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -49,7 +50,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             : "The payment didn't go through. You can try again, or pay by bank transfer."}
         </p>
       )}
-      {user.role === "school_admin" && inv.status === "issued" && online && (
+      {isAdminRole(user.role) && inv.status === "issued" && online && (
         <div className="mx-auto mb-4 max-w-3xl print:hidden"><PayOnlineButton id={inv.id} /></div>
       )}
 

@@ -1,3 +1,4 @@
+import { isAdminRole } from "@/lib/auth/roles";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { FileText, Siren } from "lucide-react";
@@ -46,7 +47,7 @@ export default async function EmergencyPage() {
     db.from("emergencies").select("id, kind, started_at, ended_at").eq("school_id", user.schoolId).not("ended_at", "is", null).order("started_at", { ascending: false }).limit(20),
   ]);
   const tz = school?.timezone ?? "Africa/Lagos";
-  const isAdmin = user.role === "school_admin";
+  const isAdmin = isAdminRole(user.role);
   const church = user.schoolKind === "church"; // the desk tablets keep releasing children: leaders tick on their phones
 
   if (running) {

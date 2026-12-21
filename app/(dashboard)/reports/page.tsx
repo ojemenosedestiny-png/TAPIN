@@ -1,3 +1,4 @@
+import { isAdminRole } from "@/lib/auth/roles";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Download, FileBarChart } from "lucide-react";
@@ -35,7 +36,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const classId = sp.class && /^[0-9a-f-]{36}$/i.test(sp.class) ? sp.class : null;
   const onlyAbsent = sp.status === "absent";
   const org = user.schoolKind === "organisation"; // staff only
-  const who = org || (sp.who === "staff" && user.role === "school_admin") ? "staff" : "students";
+  const who = org || (sp.who === "staff" && isAdminRole(user.role)) ? "staff" : "students";
 
   const breaks = org && (await schoolHas(createAdminClient(), user.schoolId, "staff_breaks"));
 
@@ -74,7 +75,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         </div>
       </div>
 
-      {user.role === "school_admin" && !org && (
+      {isAdminRole(user.role) && !org && (
         <nav aria-label="Report on" className="mb-4 flex gap-1 border-b border-border print:hidden">
           {(["students", "staff"] as const).map((w) => (
             <Link key={w} href={`/reports?${qs({ who: w === "staff" ? "staff" : undefined, class: undefined, status: undefined })}`} aria-current={who === w ? "page" : undefined}

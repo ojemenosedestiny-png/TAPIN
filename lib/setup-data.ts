@@ -9,7 +9,7 @@ export async function loadSetupCounts(db: SupabaseClient): Promise<SetupCounts> 
     db.from("audit_logs").select("id", head).eq("action", "school.update"),
     db.from("school_calendar").select("date", head),
     db.from("classes").select("id", head),
-    db.from("users").select("id", head).eq("role", "teacher"),
+    db.from("school_members").select("user_id", head).eq("role", "teacher"),
     db.from("students").select("id", head).eq("status", "active"),
     db.from("students").select("id", head).eq("status", "active").not("consent_at", "is", null),
     db.from("students").select("id", head).eq("status", "active").not("consent_at", "is", null).not("photo_url", "is", null),

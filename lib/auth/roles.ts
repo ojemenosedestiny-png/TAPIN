@@ -1,5 +1,30 @@
-export const ROLES = ["super_admin", "school_admin", "teacher", "nurse"] as const;
+export const ROLES = ["super_admin", "director", "school_admin", "teacher", "nurse"] as const;
 export type Role = (typeof ROLES)[number];
+
+/** Runs the school: the Director, or a school admin (an office's or a church's "Admin"). */
+export function isAdminRole(role: string | null | undefined): boolean {
+  return role === "director" || role === "school_admin";
+}
+
+/** What a role is called at this kind of place. */
+export function roleLabel(role: Role, kind?: OrgKind | null): string {
+  if (role === "school_admin") return kind === "organisation" || kind === "church" ? "Admin" : "School admin";
+  if (role === "teacher") return kind === "church" ? "Room leader" : "Teacher";
+  return role === "super_admin" ? "Super admin" : role === "director" ? "Director" : "Nurse";
+}
+
+/**
+ * May someone with this role give or take away `role`? Only a Director (or TapIn, from the platform page) makes or
+ * changes a Director; everything else is open to school admins too.
+ */
+export function mayManageRole(actor: Role, role: string): boolean {
+  return role === "director" ? actor === "director" || actor === "super_admin" : isAdminRole(actor) || actor === "super_admin";
+}
+
+/** The logins a school, an office or a church can have. A church's room leader is saved as "teacher". */
+export function rolesFor(kind: OrgKind | null | undefined): readonly Role[] {
+  return kind === "organisation" ? ["school_admin"] : kind === "church" ? ["teacher", "school_admin"] : ["teacher", "nurse", "school_admin", "director"];
+}
 
 export type Area =
   | "platform" // schools, school admins, platform health (super admin)
@@ -35,10 +60,13 @@ export type Area =
   | "services" // church: services and each time one is held
   | "safety"; // help requests and incidents: only the school's safety leads and principal (checked on each page)
 
+const SCHOOL_ADMIN: readonly Area[] = ["today", "setup", "students", "staff", "lessons", "pickup", "emergency", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "orders", "wallet", "notes", "fees", "sick-bay", "safety", "incident-report", "moments", "families", "rooms", "room", "services"];
+
 const ACCESS: Record<Role, readonly Area[]> = {
   // No routine access to student records.
   super_admin: ["platform", "help", "account", "invoices", "activity"],
-  school_admin: ["today", "setup", "students", "staff", "lessons", "pickup", "emergency", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "orders", "wallet", "notes", "fees", "sick-bay", "safety", "incident-report", "moments", "families", "rooms", "room", "services"],
+  director: SCHOOL_ADMIN,
+  school_admin: SCHOOL_ADMIN,
   teacher: ["today", "room", "students", "reports", "my-report", "emergency", "help", "account", "safety", "incident-report", "moments"],
   // The nurse sees the sick bay list and nothing else about the children.
   nurse: ["sick-bay", "help", "account", "safety"],

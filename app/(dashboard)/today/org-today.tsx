@@ -1,3 +1,4 @@
+import { isAdminRole } from "@/lib/auth/roles";
 import Link from "next/link";
 import { BellRing, FileBarChart, ShieldCheck } from "lucide-react";
 import type { SchoolUser } from "@/lib/auth/session";
@@ -19,7 +20,7 @@ type School = { name: string; timezone: string; resumption_time: string; closing
 export async function OrgToday({ user, supabase, school, now }: { user: SchoolUser; supabase: Db; school: School; now: Date }) {
   const tz = school.timezone;
   const today = localDate(now, tz);
-  const isAdmin = user.role === "school_admin";
+  const isAdmin = isAdminRole(user.role);
   const [{ data: staff }, { data: rows }, { count: unread }, { data: refused }, away] = await Promise.all([
     supabase.from("staff").select("id, name, photo_url").eq("status", "active").order("name"),
     supabase.from("attendance").select("holder_id, sign_in_at, sign_out_at, early_release").eq("holder_type", "staff").eq("date", today),

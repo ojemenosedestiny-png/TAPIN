@@ -1,3 +1,4 @@
+import { isAdminRole } from "@/lib/auth/roles";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Camera } from "lucide-react";
@@ -32,7 +33,7 @@ export default async function GatePhotosPage({ searchParams }: { searchParams: P
   const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date! : today;
   const q = (sp.q ?? "").trim().toLowerCase().slice(0, 60);
 
-  if (user.role !== "school_admin") {
+  if (!isAdminRole(user.role)) {
     return (
       <>
         <PageHeader title="Gate photos" description="The photo from every tap at the gate." />

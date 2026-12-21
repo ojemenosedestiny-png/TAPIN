@@ -20,7 +20,7 @@ export default async function PlatformPage() {
 
   const [{ data: schools }, { data: users }, { data: devices }, { data: demos }, { data: plans }, { data: subs }] = await Promise.all([
     supabase.from("schools").select("id, name, kind, timezone, resumption_time, absence_cutoff_time, closing_time, sms_sender_name, created_at").order("name"),
-    supabase.from("users").select("school_id, role"),
+    supabase.from("school_members").select("school_id, role"),
     supabase.from("devices").select("school_id, last_seen, revoked_at"),
     supabase.from("demo_requests").select("id, name, school, phone, pupils, kind, created_at, handled_at").order("created_at", { ascending: false }).limit(50),
     supabase.from("schools").select("id, plan"), // separate, so a database without plans still lists schools
@@ -101,7 +101,7 @@ export default async function PlatformPage() {
                     {subStatus.get(s.id) === "overdue" && <Link href="/platform/subscriptions" className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-red-800 hover:underline">Overdue</Link>}
                     {subStatus.get(s.id) === "due" && <Link href="/platform/subscriptions" className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-900 hover:underline">Renews soon</Link>}</td>
                   <td className="px-4 py-3 text-muted-foreground">{s.resumption_time.slice(0, 5)}–{s.closing_time.slice(0, 5)}</td>
-                  <td className="px-4 py-3">{count(s.id, "school_admin")}</td>
+                  <td className="px-4 py-3">{count(s.id, "school_admin") + count(s.id, "director")}</td>
                   <td className="px-4 py-3">{count(s.id, "teacher")}</td>
                   <td className="px-4 py-3">{deviceCount(s.id)}</td>
                   <td className="px-4 py-2 text-right"><div className="flex justify-end gap-1">{s.kind === "school" && moduleList?.length

@@ -1,5 +1,6 @@
 "use server";
 
+import { isAdminRole } from "@/lib/auth/roles";
 import { revalidatePath } from "next/cache";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -11,7 +12,7 @@ import type { ActionState } from "@/components/forms/field";
 /** Records that a parent gave written consent (build plan §6: before collecting a child's data and photo). */
 export async function recordConsent(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireSchoolArea("students");
-  if (user.role !== "school_admin") return { errors: { _form: "Only school admins can record consent." } };
+  if (!isAdminRole(user.role)) return { errors: { _form: "Only school admins can record consent." } };
   const parsed = consentSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const supabase = await createClient();
@@ -27,7 +28,7 @@ export async function recordConsent(_prev: ActionState, formData: FormData): Pro
 /** A parent withdraws consent: the photo is deleted at once and no new one can be added. */
 export async function withdrawConsent(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireSchoolArea("students");
-  if (user.role !== "school_admin") return { errors: { _form: "Only school admins can change consent." } };
+  if (!isAdminRole(user.role)) return { errors: { _form: "Only school admins can change consent." } };
   const id = idSchema.safeParse(formData.get("student_id"));
   if (!id.success) return { errors: { _form: "Invalid student." } };
   const supabase = await createClient();

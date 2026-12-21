@@ -16,6 +16,7 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "guardians", order: "id" },
   { name: "student_guardians", order: "student_id" },
   { name: "staff", order: "id" },
+  { name: "school_members", order: "user_id" }, // after staff, which they point at
   { name: "staff_pins", order: "staff_id" },
   { name: "cards", order: "id" },
   { name: "vendors", order: "id" },
@@ -137,7 +138,7 @@ export function recentSince(t: BackupTable, now = new Date()): string | null {
 /** Columns the database calculates itself: left out when restoring. */
 export const RESTORE_SKIP_COLUMNS: Record<string, string[]> = { lessons: ["duration_minutes"] };
 /** Single-row-per-key tables that may already exist in the target (made by triggers or migrations): upserted. */
-export const RESTORE_UPSERT: Record<string, string> = { alert_settings: "school_id", lesson_settings: "school_id", emergency_settings: "school_id", platform_settings: "id", packages: "key", modules: "key", features: "key" };
+export const RESTORE_UPSERT: Record<string, string> = { alert_settings: "school_id", lesson_settings: "school_id", emergency_settings: "school_id", platform_settings: "id", packages: "key", modules: "key", features: "key", school_members: "user_id,school_id,role" };
 
 export const BACKUP_BUCKET = "backups";
 export const KEEP_BACKUPS = 14;

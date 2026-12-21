@@ -1,5 +1,6 @@
 "use server";
 
+import { isAdminRole } from "@/lib/auth/roles";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSchoolArea } from "@/lib/auth/session";
@@ -18,7 +19,7 @@ const schema = z.object({
 /** Moments: how many per class per day, who can take them, and when photos are deleted. */
 export async function saveMomentsSettings(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireSchoolArea("settings");
-  if (user.role !== "school_admin") return { errors: { _form: "Only a school admin can change this." } };
+  if (!isAdminRole(user.role)) return { errors: { _form: "Only a school admin can change this." } };
   const db = createAdminClient();
   if (!(await schoolHas(db, user.schoolId, "moments"))) return { errors: { _form: "Moments aren't switched on for your school." } };
   const parsed = schema.safeParse(Object.fromEntries(fd));
