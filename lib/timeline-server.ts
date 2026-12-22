@@ -3,6 +3,7 @@ import { schoolHas } from "@/lib/plans";
 import { hhmm, localDate } from "@/lib/time";
 import { buildDay, type DayInput, type TimelineItem } from "@/lib/timeline";
 import { signView } from "@/lib/moments";
+import { quizOn, quizSettings } from "@/lib/quiz-server";
 
 type Db = SupabaseClient;
 
@@ -43,6 +44,19 @@ export async function loadTimelines(db: Db, studentId: string, from: string, to:
       momentsBy.set(m.date, [...(momentsBy.get(m.date) ?? []), { at: m.shared_at, caption: m.caption, image: signView(t.moment_id as string, studentId, viewer.guardianId, now.getTime()), momentId: t.moment_id as string }]);
     }
   }
+  // Quizzes the child finished: only for a parent viewer, and only when the school lets parents see scores.
+  const quizzesBy = new Map<string, NonNullable<DayInput["quizzes"]>>();
+  if (viewer && (await quizOn(db, schoolId)) && (await quizSettings(db, schoolId)).parents_see) {
+    const { data: tries } = await db.from("quiz_attempts").select("score, total, submitted_at, quizzes(subject_name, topic)").eq("school_id", schoolId).eq("student_id", studentId)
+      .gte("submitted_at", new Date(new Date(`${from}T00:00:00Z`).getTime() - 86_400_000).toISOString())
+      .lte("submitted_at", new Date(new Date(`${to}T23:59:59Z`).getTime() + 86_400_000).toISOString()).limit(200);
+    for (const q of tries ?? []) {
+      const z = q.quizzes as unknown as { subject_name: string; topic: string | null } | null;
+      const date = localDate(new Date(q.submitted_at as string), school.timezone);
+      if (date < from || date > to) continue;
+      quizzesBy.set(date, [...(quizzesBy.get(date) ?? []), { at: q.submitted_at as string, subject: z?.subject_name ?? "Quiz", topic: z?.topic ?? null, score: q.score as number, total: q.total as number }]);
+    }
+  }
   const lessonIds = (lessons ?? []).map((l) => l.id as string);
   const [{ data: notes }, { data: used }] = await Promise.all([
     lessonIds.length ? db.from("lesson_notes").select("lesson_id, body").in("lesson_id", lessonIds) : Promise.resolve({ data: [] }),
@@ -79,6 +93,7 @@ export async function loadTimelines(db: Db, studentId: string, from: string, to:
       purchases: (salesBy.get(date) ?? []).map((s) => ({ at: s.sold_at as string, totalKobo: Number(s.total_kobo), items: ((s.sale_items as unknown as { name: string; qty: number }[]) ?? []), vendor: (s.vendors as unknown as { name: string } | null)?.name ?? "" })),
       lunchEnd: walletOn && settings?.lunch_end_time ? hhmm(settings.lunch_end_time as string) : null,
       moments: momentsBy.get(date) ?? [],
+      quizzes: quizzesBy.get(date) ?? [],
     };
     return { date, items: buildDay(input) };
   });

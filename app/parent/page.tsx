@@ -20,20 +20,22 @@ import { loadTimelines, timelineRange } from "@/lib/timeline-server";
 import { classUpdateModes } from "@/lib/class-updates-server";
 import { AssistantCard } from "@/components/parent/assistant-card";
 import { loadAssistantNumber } from "@/lib/assistant-number";
-import { ParentPickup, type ParentPickupPerson } from "./pickup";
+import { ParentPickup } from "./pickup";
+import { pickupFor, walletData } from "@/lib/parent-family-server";
 import { parentSignOut } from "./login/actions";
 import { ParentPassword } from "./parent-password";
 import { BrandStyle } from "@/components/brand/school-brand";
 import { SchoolWordmark } from "@/components/brand/school-logo";
 import { siteSchool } from "@/lib/brand-server";
 import { PoweredBy } from "@/components/brand/powered-by";
-import { ParentBank, WalletCard, type ParentWallet } from "@/components/parent/wallet-card";
+import { ParentBank, WalletCard } from "@/components/parent/wallet-card";
 import { BANKS } from "@/lib/bank";
-import type { PayoutStatus } from "@/lib/payouts";
-import { schoolHas, type Feature } from "@/lib/plans";
-import { spendingDefaults, walletBalances } from "@/lib/topups-server";
-import { itemsText } from "@/lib/pos";
+import { schoolHas } from "@/lib/plans";
 import { parentQuizScores } from "@/lib/quiz-server";
+import Link from "next/link";
+import { ChevronRight, Megaphone, MessageSquare } from "lucide-react";
+import { unreadForParent } from "@/lib/parent-portal";
+import { announcementsFor, parentThreads } from "@/lib/parent-portal-server";
 
 export const metadata: Metadata = { title: "My children" };
 
@@ -76,18 +78,7 @@ async function Portal() {
   const photo = new Map((signed ?? []).filter((s) => s.path && s.signedUrl).map((s) => [s.path!, s.signedUrl]));
 
   // Pickup people for these children (the database already proved they are this parent's).
-  const kidName = new Map(unique.map((c) => [c.student_id, c.first_name]));
-  const pickupKids = await withFeature(unique.map((c) => c.student_id), "pickup");
-  const { data: pickupLinks } = pickupKids.size ? await createAdminClient().from("pickup_people_students")
-    .select("student_id, pickup_people(id, name, relationship, status, card_uid)").in("student_id", [...pickupKids]) : { data: [] };
-  const pickupPeople = new Map<string, ParentPickupPerson>();
-  for (const l of pickupLinks ?? []) {
-    const p = l.pickup_people as unknown as { id: string; name: string; relationship: string | null; status: string; card_uid: string | null } | null;
-    if (!p) continue;
-    const row = pickupPeople.get(p.id) ?? { id: p.id, name: p.name, relationship: p.relationship, status: p.status, card: !!p.card_uid, children: [] };
-    row.children.push(kidName.get(l.student_id as string) ?? "");
-    pickupPeople.set(p.id, row);
-  }
+  const { pickupKids, pickupPeople } = await pickupFor(unique.map((c) => ({ id: c.student_id, first: c.first_name })));
 
   const guardianIds = [...new Set(children.map((c) => c.guardian_id))];
   const wallets = await walletData(unique.map((c) => ({ id: c.student_id, first: c.first_name })), guardianIds);
@@ -102,11 +93,45 @@ async function Portal() {
     const viewer = unique.find((c) => c.student_id === id)?.guardian_id;
     return [id, await loadTimelines(db, id, range.from, range.today, new Date(), viewer ? { guardianId: viewer } : null)] as const;
   })));
+  // Announcements for these children's schools and classes, and the parent's conversations with the school.
+  const { data: classOf } = await createAdminClient().from("students").select("id, school_id, class_id").in("id", unique.map((c) => c.student_id));
+  const [notices, threads] = await Promise.all([
+    announcementsFor(createAdminClient(), (classOf ?? []).map((r) => ({ school_id: r.school_id as string, class_id: (r.class_id as string | null) ?? null }))),
+    parentThreads(createAdminClient(), guardianIds),
+  ]);
+  const unreadThreads = threads.filter(unreadForParent).length;
   const bank = wallets.size ? (await createAdminClient().from("bank_accounts").select("bank_name, account_last4, account_name")
     .in("guardian_id", guardianIds).eq("status", "active").limit(1).maybeSingle()).data : null;
 
   return (
     <div className="space-y-6">
+      {notices.length > 0 && (
+        <section className="motion-rise rounded-2xl border border-border bg-card p-5" aria-labelledby="notices-h">
+          <h2 id="notices-h" className="flex items-center gap-2 font-semibold text-ink"><Megaphone className="size-4 text-brand" aria-hidden /> From the school</h2>
+          <ul className="mt-3 divide-y divide-border">
+            {notices.slice(0, 5).map((a, n) => (
+              <li key={a.id} className="py-3">
+                <details open={n === 0}>
+                  <summary className="flex cursor-pointer items-baseline justify-between gap-3">
+                    <span className="min-w-0 truncate text-sm font-medium text-ink">{a.title}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{new Date(a.posted_at).toLocaleDateString("en-NG", { day: "numeric", month: "short", timeZone: "Africa/Lagos" })}</span>
+                  </summary>
+                  <p className="mt-2 whitespace-pre-line text-sm text-ink">{a.body}</p>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <Link href="/parent/messages" className="motion-rise flex items-center gap-3 rounded-2xl border border-border bg-card p-4 transition-colors hover:bg-muted/50">
+        <span aria-hidden className="flex size-9 items-center justify-center rounded-full bg-brand-light text-brand-dark"><MessageSquare className="size-4" /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium text-ink">Messages</span>
+          <span className="block text-xs text-muted-foreground">{unreadThreads ? `${unreadThreads} new ${unreadThreads === 1 ? "reply" : "replies"} from the school` : "Write to the class teacher or the school office"}</span>
+        </span>
+        {unreadThreads > 0 && <span className="rounded-full bg-brand px-2 text-xs font-semibold leading-5 text-primary-foreground tabular-nums">{unreadThreads}</span>}
+        <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+      </Link>
       {withDays.map(({ child, today, days }, i) => {
         const tz = child.timezone;
         const todayRow = days.find((d) => d.date === today);
@@ -124,6 +149,7 @@ async function Portal() {
                 <h2 id={`c-${child.student_id}`} className="truncate text-lg font-semibold text-ink">{name}</h2>
                 <p className="truncate text-sm text-muted-foreground">{child.class_name ?? "No class"} · {child.school_name}</p>
               </div>
+              <Link href={`/parent/child/${child.student_id}`} className="ml-auto inline-flex shrink-0 items-center gap-0.5 text-sm font-medium text-brand hover:underline">View all<span className="sr-only"> for {child.first_name}</span> <ChevronRight className="size-4" aria-hidden /></Link>
             </div>
 
             {timelines.has(child.student_id) && <DayTimeline days={timelines.get(child.student_id)!} first={child.first_name} />}
@@ -240,15 +266,6 @@ async function photoConsentsFor(studentIds: string[], guardianIds: string[]) {
   return new Map((rows ?? []).filter((r) => on.has(r.school_id as string)).map((r) => [r.id as string, mine.get(r.id as string) ?? null] as const));
 }
 
-/** The children (already proven to be this parent's) whose school has a feature. */
-async function withFeature(ids: string[], feature: Feature): Promise<Set<string>> {
-  const db = createAdminClient();
-  const { data: rows } = await db.from("students").select("id, school_id").in("id", ids);
-  const schools = [...new Set((rows ?? []).map((r) => r.school_id as string))];
-  const on = new Set((await Promise.all(schools.map(async (id) => [id, await schoolHas(db, id, feature)] as const))).filter(([, yes]) => yes).map(([id]) => id));
-  return new Set((rows ?? []).filter((r) => on.has(r.school_id as string)).map((r) => r.id as string));
-}
-
 /** Lesson-update choices for each child whose school sends class updates (children proven by parent_children). */
 async function classUpdatesFor(studentIds: string[], guardianIds: string[]) {
   const db = createAdminClient();
@@ -259,67 +276,6 @@ async function classUpdatesFor(studentIds: string[], guardianIds: string[]) {
   }
   const modes = await classUpdateModes(db, guardianIds);
   return new Map((rows ?? []).filter((r) => on.has(r.school_id as string)).map((r) => [r.id as string, modes.get(r.id as string) ?? "off"] as const));
-}
-
-/**
- * The tuck-shop wallet for each child whose school has the wallet switched on. The children come from parent_children
- * (the database proved they are this parent's), so the server reads their wallets, rules and purchases directly.
- */
-async function walletData(kids: { id: string; first: string }[], guardianIds: string[]): Promise<Map<string, ParentWallet>> {
-  const out = new Map<string, ParentWallet>();
-  if (!kids.length) return out;
-  const db = createAdminClient();
-  const { data: rows } = await db.from("students").select("id, school_id").in("id", kids.map((k) => k.id));
-  const schools = [...new Set((rows ?? []).map((r) => r.school_id as string))];
-  const on = new Set<string>();
-  for (const sc of schools) if (await schoolHas(db, sc, "wallet")) on.add(sc);
-  const schoolOf = new Map((rows ?? []).map((r) => [r.id as string, r.school_id as string]));
-  const ids = kids.filter((k) => on.has(schoolOf.get(k.id) ?? "")).map((k) => k.id);
-  if (!ids.length) return out;
-  const tz = "Africa/Lagos";
-  const [balances, { data: rules }, { data: sales }, { data: products }, defaults, { data: payouts }, { data: banks }] = await Promise.all([
-    walletBalances(db, ids),
-    db.from("spending_rules").select("student_id, daily_limit_kobo, low_balance_kobo, blocked_categories, blocked_products, purchase_alerts").in("student_id", ids),
-    // Each child's own last five purchases (one query per child, so a busy sibling can't crowd out the other).
-    Promise.all(ids.map((id) => db.from("sales").select("id, student_id, total_kobo, status, sold_at, vendors(name), sale_items(name, qty)")
-      .eq("student_id", id).in("status", ["approved", "unpaid", "refunded"]).order("sold_at", { ascending: false }).limit(5)))
-      .then((rs) => ({ data: rs.flatMap((r) => r.data ?? []) })),
-    db.from("products").select("id, school_id, name, price_kobo, vendors(name, status)").in("school_id", [...on]).eq("active", true).order("name").limit(300),
-    Promise.all([...on].map(async (sc) => [sc, await spendingDefaults(db, sc)] as const)).then((a) => new Map(a)),
-    db.from("payouts").select("id, student_id, net_kobo, status, note, created_at").eq("kind", "withdrawal").in("student_id", ids).order("created_at", { ascending: false }).limit(ids.length * 3),
-    guardianIds.length ? db.from("bank_accounts").select("guardian_id").in("guardian_id", guardianIds).eq("status", "active") : Promise.resolve({ data: [] as { guardian_id: string }[] }),
-  ]);
-  const ruleOf = new Map((rules ?? []).map((r) => [r.student_id as string, r]));
-  for (const k of kids) {
-    if (!ids.includes(k.id)) continue;
-    const sc = schoolOf.get(k.id)!;
-    const r = ruleOf.get(k.id);
-    const b = balances.get(k.id);
-    out.set(k.id, {
-      studentId: k.id, first: k.first, balanceKobo: b?.balanceKobo ?? 0, frozen: b?.frozen ?? false,
-      schoolDailyKobo: defaults.get(sc)?.dailyKobo ?? 200_000,
-      rules: {
-        dailyKobo: r?.daily_limit_kobo == null ? null : Number(r.daily_limit_kobo), lowKobo: r?.low_balance_kobo == null ? null : Number(r.low_balance_kobo),
-        categories: (r?.blocked_categories as string[] | null) ?? [], products: (r?.blocked_products as string[] | null) ?? [],
-        alerts: (r?.purchase_alerts as "each" | "daily" | "off" | undefined) ?? "each",
-      },
-      products: (products ?? []).filter((p) => p.school_id === sc).map((p) => ({
-        id: p.id as string, name: p.name as string, price_kobo: Number(p.price_kobo), vendor: (p.vendors as unknown as { name: string } | null)?.name ?? "",
-      })),
-      purchases: (sales ?? []).filter((s) => s.student_id === k.id).map((s) => ({
-        id: s.id as string, totalKobo: Number(s.total_kobo), status: s.status as "approved" | "unpaid" | "refunded",
-        vendor: (s.vendors as unknown as { name: string } | null)?.name ?? "Tuck shop",
-        items: itemsText((s.sale_items ?? []) as { name: string; qty: number }[]),
-        when: new Date(s.sold_at as string).toLocaleString("en-NG", { timeZone: tz, weekday: "short", hour: "numeric", minute: "2-digit" }),
-      })),
-      withdrawals: (payouts ?? []).filter((p) => p.student_id === k.id).slice(0, 3).map((p) => ({
-        id: p.id as string, netKobo: Number(p.net_kobo), status: p.status as PayoutStatus, note: (p.note as string | null) ?? null,
-        when: new Date(p.created_at as string).toLocaleDateString("en-NG", { timeZone: tz, day: "numeric", month: "short" }),
-      })),
-      hasBank: (banks ?? []).length > 0,
-    });
-  }
-  return out;
 }
 
 /** The school's name and colours on its own address, TapIn's otherwise (a parent may have children at two schools). */

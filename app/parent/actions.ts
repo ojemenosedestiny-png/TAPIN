@@ -9,7 +9,7 @@ export async function setMyChannel(channel: "sms" | "whatsapp"): Promise<{ ok: b
   const supabase = await createClient();
   const { error } = await supabase.rpc("parent_set_channel", { p_channel: channel });
   if (error) return { ok: false, error: "Couldn't save your choice. Sign in again and retry." };
-  revalidatePath("/parent");
+  revalidatePath("/parent", "layout");
   return { ok: true };
 }
 
@@ -25,6 +25,6 @@ export async function setMyPassword(_prev: { ok?: string; error?: string }, fd: 
   if (!auth.user?.phone) return { error: "Sign in again and retry." };
   const { error } = await supabase.auth.updateUser({ password, data: { password_set: true } });
   if (error) return { error: error.message.includes("different") ? "Choose a password you haven't used before." : "Couldn't save your password. Try again." };
-  revalidatePath("/parent");
+  revalidatePath("/parent", "layout");
   return { ok: "Saved. Next time, choose \u201cI have a password\u201d when you sign in." };
 }

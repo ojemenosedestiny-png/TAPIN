@@ -22,6 +22,8 @@ export type DayInput = {
   purchases: { at: string; totalKobo: number; items: { name: string; qty: number }[]; vendor: string }[];
   /** Moments with this child (their own copy, through a 5-minute link). */
   moments?: { at: string; caption: string | null; image: string; momentId: string }[];
+  /** Quizzes the child finished that day (the daily quiz). */
+  quizzes?: { at: string; subject: string; topic: string | null; score: number; total: number }[];
   /** Set when the school has the wallet on and a lunch end time: shows "No purchase at lunch". */
   lunchEnd: string | null;
   now: Date;
@@ -29,7 +31,7 @@ export type DayInput = {
 
 export type TimelineItem = {
   at: string;
-  kind: "arrived" | "lesson" | "purchase" | "no_lunch" | "sick_bay" | "left" | "absent" | "moment";
+  kind: "arrived" | "lesson" | "purchase" | "no_lunch" | "sick_bay" | "left" | "absent" | "moment" | "quiz";
   title: string;
   /** Extra lines (tap-outs, the teacher's note, the nurse's note). */
   lines: string[];
@@ -100,6 +102,7 @@ export function buildDay(d: DayInput): TimelineItem[] {
     items.push({ at: v.cameAt, kind: "sick_bay", title: `Sick bay ${t(v.cameAt)}${out}`, lines: v.note ? [`Nurse's note: ${v.note}`] : [], tone: "info" });
   }
   items.push(...moments);
+  for (const q of d.quizzes ?? []) items.push({ at: q.at, kind: "quiz", title: `Quiz: ${q.subject}${q.topic ? ` · ${q.topic}` : ""}, ${q.score}/${q.total}`, lines: [], tone: "ok" });
   if (a.sign_out_at) {
     const how = d.transport === "bus" ? "Left on the bus" : a.picked_up_by ? `Picked up by ${a.picked_up_by}` : "Left";
     items.push({ at: a.sign_out_at, kind: "left", title: `${how} ${t(a.sign_out_at)}`, lines: [], tone: "ok" });

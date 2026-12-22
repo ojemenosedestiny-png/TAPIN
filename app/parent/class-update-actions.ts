@@ -22,6 +22,6 @@ export async function chooseClassUpdates(studentId: string, mode: ClassUpdateMod
   if (!(await schoolHas(db, schoolId, "class_updates")) || !(await schoolHas(db, schoolId, "class_mode"))) return { ok: false, error: "Your school doesn't send lesson updates yet." };
   const ok = await setClassUpdates(db, links.map((l) => ({ guardianId: l.guardian_id, studentId: l.id, schoolId })), mode, "portal");
   if (!ok) return { ok: false, error: "Couldn't save your choice. Please try again." };
-  revalidatePath("/parent");
+  revalidatePath("/parent", "layout");
   return { ok: true };
 }

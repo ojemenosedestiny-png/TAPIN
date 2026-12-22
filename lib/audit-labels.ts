@@ -65,6 +65,13 @@ export const AUDIT_GROUPS: Record<string, { label: string; actions: Record<strin
       "quiz.settings": "Changed the quiz settings",
     },
   },
+  parent_portal: {
+    label: "Parent portal",
+    actions: {
+      "announcement.post": "Posted an announcement", "announcement.remove": "Removed an announcement",
+      "message.reply": "Replied to a parent", "message.close": "Closed a parent conversation", "message.reopen": "Reopened a parent conversation",
+    },
+  },
   timetable: {
     label: "Timetable and boards",
     actions: {

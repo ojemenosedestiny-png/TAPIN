@@ -66,6 +66,10 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "quiz_attempts", order: "id", recent: { column: "submitted_at", days: 28 } },
   { name: "quiz_answers", order: "attempt_id", recent: { column: "answered_at", days: 28 } },
   { name: "quiz_skips", order: "id", recent: { column: "recorded_at", days: 29 } },
+  // The parent portal: announcements and conversations with parents, in full.
+  { name: "announcements", order: "id" },
+  { name: "parent_threads", order: "id" },
+  { name: "parent_messages", order: "id" },
   { name: "pickup_people", order: "id" },
   { name: "pickup_people_students", order: "person_id" },
   { name: "pickup_codes", order: "id" },

@@ -11,6 +11,7 @@ import { BrandStyle } from "@/components/brand/school-brand";
 import { WrongSchool } from "@/components/dashboard/wrong-school";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PoweredBy } from "@/components/brand/powered-by";
+import { unreadCount } from "@/lib/messages-server";
 
 /** Reads the session at request time, so it lives inside the Suspense boundary below. */
 async function Shell({ children }: { children: React.ReactNode }) {
@@ -24,12 +25,14 @@ async function Shell({ children }: { children: React.ReactNode }) {
     : [[], false];
   // The look always belongs to the school whose records are on screen.
   const [brand, site] = user.schoolId ? await Promise.all([brandById(user.schoolId), siteSchool()]) : [null, null];
+  const unread = user.schoolId && access.features.parent_portal && ["school_admin", "director", "teacher"].includes(user.role)
+    ? await unreadCount(createAdminClient(), { id: user.id, role: user.role, schoolId: user.schoolId }).catch(() => 0) : 0;
   const here = site ? memberships.filter((m) => m.schoolId === site.id) : memberships;
   if (site && site.id !== user.schoolId) return <WrongSchool site={site} working={user.schoolName} here={here} />;
   return (
     <div className="canvas min-h-dvh lg:flex">
       <BrandStyle brand={brand} />
-      <Sidebar role={user.role} name={user.name} schoolName={user.schoolName} kind={user.schoolKind} features={access.features} safety={safety} brand={brand} memberships={here} current={membershipKey(user.schoolId, user.role)} parentHere={parentHere} suspended={user.suspended} />
+      <Sidebar role={user.role} name={user.name} schoolName={user.schoolName} kind={user.schoolKind} features={access.features} safety={safety} brand={brand} memberships={here} current={membershipKey(user.schoolId, user.role)} parentHere={parentHere} suspended={user.suspended} badges={unread ? { "/messages": unread } : {}} />
       <main id="main" className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-12 lg:py-12">
         {children}
         <footer className="mt-16 flex justify-center pb-2">

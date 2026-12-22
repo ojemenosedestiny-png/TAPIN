@@ -77,7 +77,7 @@ export async function saveSpendingRules(_prev: WalletControlsState, fd: FormData
     school_id: ctx.kid.school_id, actor_id: null, action: "spending_rules.update", entity: "students", entity_id: ctx.kid.id,
     details: { by: "parent", guardian_id: ctx.kid.guardian_id, daily_limit_kobo: daily.kobo, low_balance_kobo: low.kobo, blocked_categories: cats.data, blocked_products: blockedProducts.length, purchase_alerts: alerts.data },
   }).then(({ error: e }) => e && console.error("spending rules audit", e));
-  revalidatePath("/parent");
+  revalidatePath("/parent", "layout");
   return { ok: "Saved. The tuck shop uses these rules from the next sale." };
 }
 
@@ -91,7 +91,7 @@ export async function setCardFrozen(_prev: WalletControlsState, fd: FormData): P
   const kids = [{ id: ctx.kid.id, first: (st?.first_name as string) ?? "", schoolId: ctx.kid.school_id }];
   const [r] = freeze ? await freezeWallets(ctx.db, kids) : await unfreezeWallets(ctx.db, kids);
   if (!r?.ok) return { error: "Could not change the card. Please try again." };
-  revalidatePath("/parent");
+  revalidatePath("/parent", "layout");
   return { ok: freeze ? "Card frozen. The tuck shop will refuse it until you unfreeze it." : "Card unfrozen." };
 }
 
@@ -123,7 +123,7 @@ export async function saveParentBank(_prev: WalletControlsState, fd: FormData): 
     await db.from("audit_logs").insert({ school_id: schoolId, actor_id: null, action: "guardian.bank_account", entity: "guardians", entity_id: guardianId, details: { bank: bank.name, by: "parent" } })
       .then(({ error }) => error && console.error("bank audit", error));
   }
-  revalidatePath("/parent");
+  revalidatePath("/parent", "layout");
   return { ok: "Bank account saved." };
 }
 
@@ -134,7 +134,7 @@ export async function removeParentBank(_prev: WalletControlsState): Promise<Wall
   for (const g of me.guardianIds) {
     if (!(await removeBankAccount(db, "guardian", g))) return { error: "A withdrawal to this account is still waiting. Remove it after it's paid or cancelled." };
   }
-  revalidatePath("/parent");
+  revalidatePath("/parent", "layout");
   return { ok: "Bank account removed." };
 }
 
@@ -150,6 +150,6 @@ export async function parentWithdraw(_prev: WalletControlsState, fd: FormData): 
   const { data: g } = await ctx.db.from("guardians").select("name").eq("id", ctx.kid.guardian_id).single();
   const r = await requestWithdrawal(ctx.db, { studentId: ctx.kid.id, guardianId: ctx.kid.guardian_id, amountKobo: amount.kobo, parentName: (g?.name as string) ?? null });
   if (!r.ok) return { error: payoutProblem(r.reason) };
-  revalidatePath("/parent");
+  revalidatePath("/parent", "layout");
   return { ok: `Requested. ${formatKobo(Number(r.net_kobo))} will be paid to your bank account once the school approves it.` };
 }

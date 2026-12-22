@@ -57,7 +57,7 @@ export async function parentAddPickupPerson(_prev: ParentPickupState, fd: FormDa
     await db.from("pickup_people_students").insert(here.map((k) => ({ person_id: person.id, student_id: k.id, school_id: schoolId })));
     await writeAudit({ schoolId, actorId: null, action: "pickup.parent_add", entity: "pickup_people", entityId: person.id, details: { name: v.name, guardian: here[0]!.guardian_id } });
   }
-  revalidatePath("/parent");
+  revalidatePath("/parent", "layout");
   return { ok: `${v.name} can now collect. Ask the school to give them a pickup card, or send them a one-day code.` };
 }
 
@@ -73,7 +73,7 @@ export async function parentApprovePickup(personId: string): Promise<ParentPicku
     .eq("id", personId).eq("status", "pending").select("name, school_id").maybeSingle();
   if (!data) return { error: "Already approved, or no longer waiting." };
   await writeAudit({ schoolId: data.school_id, actorId: null, action: "pickup.parent_approve", entity: "pickup_people", entityId: personId, details: { guardian: mine.guardian_id } });
-  revalidatePath("/parent");
+  revalidatePath("/parent", "layout");
   return { ok: `${data.name} approved.` };
 }
 
@@ -90,7 +90,7 @@ export async function parentIssueQr(personId: string): Promise<ParentPickupState
     .eq("id", personId).eq("status", "active").select("name, school_id").maybeSingle();
   if (!data) return { error: "Only people who are allowed can get a pass." };
   await writeAudit({ schoolId: data.school_id, actorId: null, action: "pickup.qr", entity: "pickup_people", entityId: personId, details: { by: "parent" } });
-  revalidatePath("/parent");
+  revalidatePath("/parent", "layout");
   return { ok: "Pass ready.", pass: { qr: `${QR_PASS_PREFIX}${token}`, name: data.name } };
 }
 
@@ -105,7 +105,7 @@ export async function parentRemovePickup(personId: string): Promise<ParentPickup
   const { count } = await db.from("pickup_people_students").select("person_id", { count: "exact", head: true }).eq("person_id", personId);
   if (!count) await db.from("pickup_people").update({ status: "revoked", updated_at: new Date().toISOString() }).eq("id", personId);
   await writeAudit({ schoolId: removed[0]!.school_id, actorId: null, action: "pickup.revoke", entity: "pickup_people", entityId: personId, details: { by: "parent" } });
-  revalidatePath("/parent");
+  revalidatePath("/parent", "layout");
   return { ok: "Removed. They can no longer collect your children." };
 }
 
@@ -152,7 +152,7 @@ export async function parentCreatePickupCode(_prev: ParentPickupState, fd: FormD
       await processOutbox(db, { limit: 5, schoolId });
     }
     await writeAudit({ schoolId, actorId: null, action: "pickup.parent_code", entity: "pickup_codes", entityId: data.id, details: { person: v.person_name, date: validDate } });
-    revalidatePath("/parent");
+    revalidatePath("/parent", "layout");
     return { ok: phone ? "Code created and texted to them." : "Code created.", code: { code, qr: `${QR_CODE_PREFIX}${code}`, person: v.person_name, date: validDate } };
   }
   return { error: "Could not create a code. Please try again." };

@@ -17,7 +17,7 @@ import { initials } from "./person-avatar";
 import { navFor } from "./nav";
 import type { Feature } from "@/lib/plans";
 
-export function Sidebar({ role, name, schoolName, kind = "school", features, safety = false, memberships = [], current = "", parentHere = false, brand: look = null, suspended = false }: { role: Role; name: string; schoolName: string | null; kind?: OrgKind | null; features?: Record<Feature, boolean>; safety?: boolean; memberships?: Membership[]; current?: string; parentHere?: boolean; brand?: SchoolBrand | null; suspended?: boolean }) {
+export function Sidebar({ role, name, schoolName, kind = "school", features, safety = false, memberships = [], current = "", parentHere = false, brand: look = null, suspended = false, badges = {} }: { role: Role; name: string; schoolName: string | null; kind?: OrgKind | null; features?: Record<Feature, boolean>; safety?: boolean; memberships?: Membership[]; current?: string; parentHere?: boolean; brand?: SchoolBrand | null; suspended?: boolean; /** Unread counts by menu link. */ badges?: Record<string, number> }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   // A feature that's switched off for the school is hidden from the menu (TapIn staff see everything).
@@ -47,6 +47,7 @@ export function Sidebar({ role, name, schoolName, kind = "school", features, saf
               <Icon className="size-4" />
             </span>
             {label}
+            {badges[href] ? <span className="ml-auto min-w-5 rounded-full bg-brand px-1.5 text-center text-[11px] font-semibold leading-5 text-primary-foreground tabular-nums" aria-label={`${badges[href]} unread`}>{badges[href]! > 99 ? "99+" : badges[href]}</span> : null}
           </Link>
         );
       })}

@@ -1,5 +1,5 @@
 import {
-  Banknote, Bell, BookOpen, History, ListChecks, LifeBuoy, Nfc, Wallet, CalendarCheck, CreditCard, FileBarChart, GraduationCap, Settings, Smartphone, Users, Building2, Presentation, UserRound, ShieldCheck, Siren, Tag, FileText, Repeat, ShoppingCart, Activity, Store, MessageSquareQuote, Receipt, HeartPulse, ShieldAlert as SafetyIcon, FileWarning, Camera, NotebookPen, MonitorPlay, CalendarDays, ClipboardCheck, ChartNoAxesColumn, HousePlus, DoorOpen, Church, Baby,
+  Banknote, Bell, BookOpen, History, ListChecks, LifeBuoy, Nfc, Wallet, CalendarCheck, CreditCard, FileBarChart, GraduationCap, Settings, Smartphone, Users, Building2, Presentation, UserRound, ShieldCheck, Siren, Tag, FileText, Repeat, ShoppingCart, Activity, Store, MessageSquareQuote, Receipt, HeartPulse, ShieldAlert as SafetyIcon, FileWarning, Camera, NotebookPen, MonitorPlay, CalendarDays, ClipboardCheck, ChartNoAxesColumn, Inbox, Megaphone, HousePlus, DoorOpen, Church, Baby,
   type LucideIcon,
 } from "lucide-react";
 import { canAccessAs, type Area, type OrgKind, type Role } from "@/lib/auth/roles";
@@ -28,6 +28,8 @@ const ITEMS: NavItem[] = [
   { area: "lesson", label: "Lesson mode", href: "/lesson", icon: MonitorPlay, feature: "lesson_loop" },
   { area: "quiz", label: "Quizzes", href: "/quiz", icon: ClipboardCheck, feature: "daily_quiz" },
   { area: "director-report", label: "Director's report", href: "/director-report", icon: ChartNoAxesColumn, feature: "briefing" },
+  { area: "messages", label: "Messages", href: "/messages", icon: Inbox, feature: "parent_portal" },
+  { area: "announcements", label: "Announcements", href: "/announcements", icon: Megaphone, feature: "parent_portal" },
   { area: "timetable", label: "Timetable", href: "/timetable", icon: CalendarDays, feature: "lesson_loop" },
   { area: "pickup", label: "Safe pickup", href: "/pickup", icon: ShieldCheck, feature: "pickup" },
   { area: "emergency", label: "Emergency", href: "/emergency", icon: Siren, feature: "emergency" },

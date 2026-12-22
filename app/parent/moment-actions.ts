@@ -18,7 +18,7 @@ export async function reportMomentAction(momentId: string, reason: string): Prom
   if (!(await checkRateLimitShared(`moment-report:${me.userId}`, { max: 10, windowMs: 60 * 60_000 })).ok) return { ok: false, error: "Too many reports. Please try later." };
   const ok = await reportMoment(createAdminClient(), { guardianIds: me.guardianIds, momentId: id.data, reason: text });
   if (!ok) return { ok: false, error: "Couldn't find that photo." };
-  revalidatePath("/parent");
+  revalidatePath("/parent", "layout");
   return { ok: true };
 }
 
@@ -34,6 +34,6 @@ export async function setPhotoConsent(studentId: string, answer: "yes" | "no"): 
   if (!(await checkRateLimitShared(`parent-consent:${me.userId}`, { max: 20, windowMs: 60 * 60_000 })).ok) return { ok: false, error: "Too many changes. Please try later." };
   const ok = await setMediaConsent(db, { guardianIds: me.guardianIds, studentId: id.data, schoolId: kid.school_id, answer });
   if (!ok) return { ok: false, error: "Couldn't save your answer. Please try again." };
-  revalidatePath("/parent");
+  revalidatePath("/parent", "layout");
   return { ok: true };
 }

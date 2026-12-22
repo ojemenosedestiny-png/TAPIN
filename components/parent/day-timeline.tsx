@@ -1,9 +1,9 @@
-import { BookOpen, Bus, Camera, DoorOpen, HeartPulse, LogIn, ShoppingBag, UtensilsCrossed, CircleSlash } from "lucide-react";
+import { BookOpen, Bus, Camera, ClipboardCheck, DoorOpen, HeartPulse, LogIn, ShoppingBag, UtensilsCrossed, CircleSlash } from "lucide-react";
 import { MomentImage } from "./moment-image";
 import { cn } from "@/lib/utils";
 import type { TimelineItem } from "@/lib/timeline";
 
-const ICON = { arrived: LogIn, lesson: BookOpen, purchase: ShoppingBag, no_lunch: UtensilsCrossed, sick_bay: HeartPulse, left: DoorOpen, absent: CircleSlash, moment: Camera } as const;
+const ICON = { arrived: LogIn, lesson: BookOpen, purchase: ShoppingBag, no_lunch: UtensilsCrossed, sick_bay: HeartPulse, left: DoorOpen, absent: CircleSlash, moment: Camera, quiz: ClipboardCheck } as const;
 
 function Items({ items }: { items: TimelineItem[] }) {
   return (
