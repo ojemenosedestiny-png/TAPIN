@@ -15,10 +15,10 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 
 // Same order as BACKUP_TABLES in lib/backup.ts (a unit test keeps them in step).
-const TABLES = ["schools", "users", "classes", "families", "students", "guardians", "student_guardians", "staff", "school_members", "staff_pins", "cards", "vendors", "products", "devices",
+const TABLES = ["schools", "users", "classes", "families", "students", "guardians", "student_guardians", "staff", "school_members", "staff_pins", "cards", "vendors", "products", "classrooms", "devices",
   "alert_settings", "school_calendar", "attendance", "excusals", "tap_events", "sms_logs", "notifications", "audit_logs",
   "platform_settings", "demo_requests", "orders", "invoices", "school_orders", "invoice_payments", "parent_payments", "early_releases", "early_pickup_requests", "subjects", "lesson_settings",
-  "teacher_assignments", "academic_terms", "schemes", "scheme_weeks", "scheme_resources", "lessons", "pickup_people", "pickup_people_students", "pickup_codes", "pickup_code_students", "pickup_events", "handovers",
+  "teacher_assignments", "academic_terms", "schemes", "scheme_weeks", "scheme_resources", "periods", "timetable_slots", "lessons", "board_state", "missed_lessons", "pickup_people", "pickup_people_students", "pickup_codes", "pickup_code_students", "pickup_events", "handovers",
   "emergency_settings", "emergencies", "emergency_people", "whatsapp_messages",
   "price_items", "subscription_plans", "subscriptions", "quotes", "price_history",
   "packages", "modules", "features", "school_features", "school_modules", "photo_snap_settings",

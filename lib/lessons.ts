@@ -15,7 +15,7 @@ export const MENU_CHOICE_MS = 2 * 60_000;
 /** An offline tap that reaches the server this late can't show a menu; it is treated as a plain tap. */
 export const LIVE_TAP_MS = 60_000;
 
-export type LessonFlag = "too_short" | "too_long" | "auto_closed";
+export type LessonFlag = "too_short" | "too_long" | "auto_closed" | "short";
 export type DirectorMode = "off" | "every" | "flagged" | "daily";
 export type LessonRules = { minMinutes: number; maxMinutes: number };
 
@@ -25,6 +25,7 @@ export const FLAG_LABEL: Record<LessonFlag, string> = {
   too_short: "Too short",
   too_long: "Too long",
   auto_closed: "Not ended",
+  short: "Under 60% of the period",
 };
 
 export function minutesBetween(start: Date, end: Date): number {

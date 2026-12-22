@@ -13,6 +13,8 @@ import {
   type ClassState, type OutReason, type ReaderLesson, type ReaderStudent, type TeacherMark,
 } from "@/lib/class-reader";
 import type { ReaderBoot, ReaderTapResult } from "@/lib/class-reader-server";
+import { COVERAGE } from "@/lib/lesson-loop";
+import type { Coverage } from "@/lib/scheme";
 import { cn } from "@/lib/utils";
 import { HelpButton } from "@/components/safety/help-button";
 import { HELP_BUTTON_MS, INCIDENT_LABEL, INCIDENT_TYPES, ROLE_LABEL, type HelpWord, type IncidentRole, type IncidentType } from "@/lib/safety";
@@ -21,6 +23,8 @@ const TOKEN_KEY = "tapin.reader.token";
 const DATA_KEY = "tapin.reader.data.v1";
 const QUEUE_KEY = "tapin.reader.queue.v1";
 const HELP_KEY = "tapin.reader.help.v1";
+/** Cards the offline reader didn't know (maybe a teacher starting or ending a lesson), sent when it's back online. */
+const STAFF_KEY = "tapin.reader.staff.v1";
 const REQUEST_TIMEOUT_MS = 6000;
 const REFRESH_MS = 20_000;
 const FLUSH_MS = 30_000;
@@ -128,6 +132,9 @@ function Reader({ token }: { token: string }) {
   const [staff, setStaff] = useState<Staff | null>(null);
   const [staffClass, setStaffClass] = useState<string | null>(null);
   const [lessonNote, setLessonNote] = useState("");
+  const [coverage, setCoverage] = useState<Coverage | null>(null);
+  const [coverNote, setCoverNote] = useState("");
+  const [changing, setChanging] = useState(false);
   // Reporting an incident from the reader (after the teacher's card tap).
   const [reporting, setReporting] = useState(false);
   const [inc, setInc] = useState<{ roles: Record<string, IncidentRole>; type: IncidentType | null; place: string; note: string }>({ roles: {}, type: null, place: "", note: "" });
@@ -164,6 +171,19 @@ function Reader({ token }: { token: string }) {
     back.current = setTimeout(() => setFlash(null), HELP_BUTTON_MS);
     const h = { student_id: studentId, word, client_id: clientId };
     if (!(await sendHelp(h))) save(HELP_KEY, [...load<QueuedHelp[]>(HELP_KEY, []).filter((x) => x.client_id !== clientId || !word), h]);
+  };
+  type QueuedStaff = { uid: string; client_id: string; tapped_at: string };
+  const flushStaff = async () => {
+    const waiting = load<QueuedStaff[]>(STAFF_KEY, []);
+    if (!waiting.length) return;
+    const left: QueuedStaff[] = [];
+    for (const t of waiting) {
+      try {
+        const res = await api("/api/reader/staff-sync", token, { method: "POST", body: JSON.stringify(t) });
+        if (res.status >= 500) left.push(t);
+      } catch { left.push(t); }
+    }
+    save(STAFF_KEY, left);
   };
   const flushHelp = async () => {
     const waiting = load<QueuedHelp[]>(HELP_KEY, []);
@@ -205,6 +225,7 @@ function Reader({ token }: { token: string }) {
     } finally {
       flushing.current = false;
       void flushHelp();
+      void flushStaff();
     }
   };
 
@@ -251,6 +272,13 @@ function Reader({ token }: { token: string }) {
   const tapOffline = (uid: string, tappedAt: string, clientId: string) => {
     const d = dataRef.current;
     const s = d ? findByUid(d.students, uid) : undefined;
+    if (!s && d?.loop) {
+      // Maybe a teacher starting or ending their lesson: kept and sent when the reader is back online.
+      const waiting = load<{ uid: string; client_id: string; tapped_at: string }[]>(STAFF_KEY, []);
+      if (waiting.length < MAX_QUEUE) save(STAFF_KEY, [...waiting, { uid, client_id: clientId, tapped_at: tappedAt }]);
+      play("signIn");
+      return show({ kind: "no", text: "Saved. This card will be sent when the reader is back online." }, 4000);
+    }
     if (!s) { play("error"); return show({ kind: "no", text: "This card isn't in this class (or the reader is offline and doesn't know it)." }); }
     const action = tapAction(s.state, new Date(tappedAt), d?.lesson?.startedAt ?? null);
     if (action === "same") { play("signIn"); return show({ kind: "same", name: shortName(s) }); }
@@ -317,8 +345,12 @@ function Reader({ token }: { token: string }) {
         setStaffError(null);
         setStaffClass(null);
         setLessonNote("");
+        setCoverage(null);
+        setCoverNote("");
+        setChanging(false);
         setReporting(false);
         setStaff(r);
+        if (r.started) void refresh(true);
         return;
       case "other_class":
         play("error");
@@ -362,7 +394,7 @@ function Reader({ token }: { token: string }) {
     if (nfcSupported()) setScanning(true);
   };
 
-  const lessonAction = async (body: { action: "start"; subject_id: string; class_id?: string | null } | { action: "end"; note?: string | null }) => {
+  const lessonAction = async (body: { action: "start"; subject_id: string; class_id?: string | null } | { action: "end"; note?: string | null; coverage?: Coverage | null; coverage_note?: string | null }) => {
     if (!staff) return;
     try {
       const res = await api("/api/reader/lesson", token, { method: "POST", body: JSON.stringify({ ...body, token: staff.token }) });
@@ -428,7 +460,7 @@ function Reader({ token }: { token: string }) {
   const title = data.room ? (data.class ? `${data.room} · ${data.class.name}` : data.room) : data.class?.name ?? "Class reader";
 
   if (staff) {
-    const needClass = data.room !== null && !(staff.lesson && staff.mine);
+    const needClass = data.room !== null && !(staff.lesson && staff.mine && !changing);
     return (
       <main className="theme-light flex min-h-dvh items-center justify-center bg-[#03201e] p-6">
         <div className="w-full max-w-2xl rounded-2xl bg-card p-8 shadow-2xl">
@@ -468,9 +500,38 @@ function Reader({ token }: { token: string }) {
                 <button type="button" onClick={() => setReporting(false)} className="h-12 rounded-lg border border-border px-6 font-medium text-ink">Back</button>
               </div>
             </div>
-          ) : staff.lesson && staff.mine ? (
+          ) : staff.lesson && staff.mine && staff.started && !changing ? (
+            <>
+              <p className="mt-4 text-xl font-semibold text-ink">{staff.lesson.subject} has started.</p>
+              <p className="mt-2 text-ink">It&apos;s on the class board now. Students can tap in.</p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <button type="button" onClick={() => setStaff(null)} className="h-12 rounded-lg bg-brand px-6 font-semibold text-white">Done</button>
+                <button type="button" onClick={() => setChanging(true)} className="h-12 rounded-lg border border-border px-6 font-medium text-ink">Wrong lesson? Choose the subject</button>
+              </div>
+            </>
+          ) : staff.lesson && staff.mine && !changing ? (
             <>
               <p className="mt-4 text-ink">{staff.lesson.subject} has been running for {lessonRunning(staff.lesson.startedAt, clock)}.</p>
+              {staff.coverage && (
+                <fieldset className="mt-5">
+                  <legend className="font-medium text-ink">How much of today&apos;s topic did you cover?</legend>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                    {COVERAGE.map((c) => (
+                      <button key={c.value} type="button" aria-pressed={coverage === c.value} onClick={() => setCoverage(c.value)}
+                        className={cn("min-h-12 rounded-xl border px-3 font-medium", coverage === c.value ? "border-brand bg-brand-light text-brand-dark" : "border-border text-ink")}>
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                  {coverage && coverage !== "full" && (
+                    <>
+                      <input value={coverNote} onChange={(e) => setCoverNote(e.target.value)} maxLength={300} placeholder="What's left? (optional)" aria-label="What's left (optional)"
+                        className="mt-3 h-11 w-full rounded-lg border border-input px-3 text-base" />
+                      <p className="mt-1 text-sm text-muted-foreground">The topic comes back next lesson until it&apos;s covered.</p>
+                    </>
+                  )}
+                </fieldset>
+              )}
               {(data.lessonNotes ?? "off") !== "off" && (
                 <div className="mt-5">
                   <label htmlFor="lesson-note" className="block font-medium text-ink">Add a note for parents?{data.lessonNotes === "optional" && <span className="font-normal text-muted-foreground"> (optional)</span>}</label>
@@ -481,19 +542,19 @@ function Reader({ token }: { token: string }) {
                 </div>
               )}
               <div className="mt-6 flex flex-wrap gap-3">
-                <button type="button" disabled={data.lessonNotes === "required" && lessonNote.trim().length < 2}
-                  onClick={() => void lessonAction({ action: "end", note: lessonNote.trim() || null })} className="h-12 rounded-lg bg-brand px-6 font-semibold text-white disabled:opacity-50">
+                <button type="button" disabled={(data.lessonNotes === "required" && lessonNote.trim().length < 2) || (staff.coverage === true && !coverage)}
+                  onClick={() => void lessonAction({ action: "end", note: lessonNote.trim() || null, coverage, coverage_note: coverNote.trim() || null })} className="h-12 rounded-lg bg-brand px-6 font-semibold text-white disabled:opacity-50">
                   {lessonNote.trim() ? "Save note and end lesson" : "End lesson"}
                 </button>
                 {data.lessonNotes === "optional" && lessonNote.trim() && (
-                  <button type="button" onClick={() => void lessonAction({ action: "end" })} className="h-12 rounded-lg border border-border px-6 font-medium text-ink">Skip the note</button>
+                  <button type="button" disabled={staff.coverage === true && !coverage} onClick={() => void lessonAction({ action: "end", coverage, coverage_note: coverNote.trim() || null })} className="h-12 rounded-lg border border-border px-6 font-medium text-ink disabled:opacity-50">Skip the note</button>
                 )}
                 <button type="button" onClick={() => setStaff(null)} className="h-12 rounded-lg border border-border px-6 font-medium text-ink">Cancel</button>
               </div>
             </>
           ) : needClass && !staffClass ? (
             <>
-              <p className="mt-4 text-ink">{staff.lesson ? `${staff.lesson.teacher}'s ${staff.lesson.subject} is still running here. Starting yours ends it. ` : ""}Which class is in this room?</p>
+              <p className="mt-4 text-ink">{staff.lesson && !changing ? `${staff.lesson.teacher}'s ${staff.lesson.subject} is still running here. Starting yours ends it. ` : ""}Which class is in this room?</p>
               <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {staff.classes.map((c) => (
                   <button key={c.id} type="button" onClick={() => setStaffClass(c.id)}
@@ -508,7 +569,7 @@ function Reader({ token }: { token: string }) {
             <>
               <p className="mt-4 text-ink">
                 {needClass ? `${staff.classes.find((c) => c.id === staffClass)?.name ?? "This class"}: which lesson are you starting?`
-                  : staff.lesson ? `${staff.lesson.teacher}'s ${staff.lesson.subject} is still running here. Starting yours ends it.` : "Which lesson are you starting?"}
+                  : changing ? "Which subject is this lesson?" : staff.lesson ? `${staff.lesson.teacher}'s ${staff.lesson.subject} is still running here. Starting yours ends it.` : "Which lesson are you starting?"}
               </p>
               {staff.subjects.length === 0 && <p className="mt-4 text-sm text-muted-foreground">No subjects yet. Ask the school admin to add them on the Lessons page.</p>}
               <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">

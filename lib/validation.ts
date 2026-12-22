@@ -116,7 +116,13 @@ export const deviceSchema = z.object({
   shared_room: z.boolean().optional().default(false),
   /** Set to make the device a school laptop where students in "card sign-in" classes sign in by tapping their card. */
   student_login: z.boolean().optional().default(false),
-}).refine((v) => [v.vendor_id, v.class_id, v.shared_room || null, v.student_login || null].filter(Boolean).length <= 1, { message: "A device does one job: a till, a class reader, a shared-room reader or a student sign-in laptop." });
+  /** Set to make the device a classroom's smart board (lesson loop). Needs classroom_id. */
+  board: z.boolean().optional().default(false),
+  /** The classroom a smart board or a class reader is in (lesson loop). */
+  classroom_id: z.string().uuid().nullish(),
+}).refine((v) => [v.vendor_id, v.class_id, v.shared_room || null, v.student_login || null, v.board || null].filter(Boolean).length <= 1, { message: "A device does one job: a till, a class reader, a shared-room reader, a student sign-in laptop or a classroom board." })
+  .refine((v) => !v.board || !!v.classroom_id, { message: "Choose the classroom this board is in." })
+  .refine((v) => !v.classroom_id || v.board || !!v.class_id || v.shared_room, { message: "Only boards and class readers go in a classroom." });
 
 export const holderTypeSchema = z.enum(["student", "staff"]);
 

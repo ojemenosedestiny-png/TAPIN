@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { schoolAdminPost, jsonError } from "@/lib/api";
 import { deviceSchema } from "@/lib/validation";
@@ -24,10 +25,18 @@ export const POST = schoolAdminPost(deviceSchema, async ({ user, input }) => {
   const sharedRoom = input.shared_room === true;
   if (sharedRoom && !(await schoolHas(db, user.schoolId, "class_mode"))) return jsonError(403, "Class readers aren't part of your package.");
   const studentLogin = input.student_login === true;
+  const board = input.board === true;
+  const classroomId = input.classroom_id ?? null;
+  if (classroomId) {
+    if (!(await schoolHas(db, user.schoolId, "lesson_loop"))) return jsonError(403, "Classroom boards aren't part of your package.");
+    const { data: r } = await db.from("classrooms").select("id").eq("id", classroomId).eq("school_id", user.schoolId).maybeSingle();
+    if (!r) return jsonError(400, "Choose one of your classrooms.");
+  }
+  const loop = classroomId ? { classroom_id: classroomId, ...(board ? { board: true, board_channel: randomBytes(24).toString("base64url") } : {}) } : {};
   const token = generateDeviceToken();
   const { data, error } = await db
     .from("devices")
-    .insert({ school_id: user.schoolId, name: input.name, token_hash: hashDeviceToken(token), vendor_id: vendorId, class_id: classId, shared_room: sharedRoom, ...(studentLogin ? { student_login: true } : {}) })
+    .insert({ school_id: user.schoolId, name: input.name, token_hash: hashDeviceToken(token), vendor_id: vendorId, class_id: classId, shared_room: sharedRoom, ...(studentLogin ? { student_login: true } : {}), ...loop })
     .select("id, name, created_at")
     .single();
   if (error) {
@@ -36,7 +45,7 @@ export const POST = schoolAdminPost(deviceSchema, async ({ user, input }) => {
   }
   await writeAudit({
     schoolId: user.schoolId, actorId: user.id, action: "device.create", entity: "devices", entityId: data.id,
-    details: { name: data.name, till: !!vendorId, reader: !!classId || sharedRoom, shared_room: sharedRoom, student_login: studentLogin },
+    details: { name: data.name, till: !!vendorId, reader: !!classId || sharedRoom, shared_room: sharedRoom, student_login: studentLogin, board, classroom_id: classroomId },
   });
-  return NextResponse.json({ id: data.id, name: data.name, token, till: !!vendorId, reader: !!classId || sharedRoom, studentLogin }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ id: data.id, name: data.name, token, till: !!vendorId, reader: !!classId || sharedRoom, studentLogin, board, classroomId }, { headers: { "Cache-Control": "no-store" } });
 });

@@ -96,7 +96,7 @@ describe.skipIf(!enabled)("the day timeline and lesson notes", () => {
   it("the teacher's note is saved when the lesson ends on the reader, and follows the school's setting", async () => {
     const srv = await import("@/lib/class-reader-server");
     ids.reader = await ins("devices", { school_id: ids.school, name: "JSS1 reader", token_hash: hashDeviceToken(generateDeviceToken()), class_id: ids.jss1 });
-    const device = { id: ids.reader, classId: ids.jss1!, sharedRoom: false, school: { id: ids.school!, name, logo_url: null, timezone: "Africa/Lagos", resumption_time: "07:45", closing_time: "15:00" } };
+    const device = { id: ids.reader, classId: ids.jss1!, sharedRoom: false, classroomId: null, boardChannel: null, school: { id: ids.school!, name, logo_url: null, timezone: "Africa/Lagos", resumption_time: "07:45", closing_time: "15:00" } };
     ids.english = await ins("subjects", { school_id: ids.school, name: "English" });
     expect(await srv.lessonNotesMode(db, ids.school!)).toBe("optional");
     const started = await srv.startReaderLesson(db, device, ids.teacher!, ids.english!);

@@ -21,6 +21,7 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "cards", order: "id" },
   { name: "vendors", order: "id" },
   { name: "products", order: "id" },
+  { name: "classrooms", order: "id" }, // before devices: a board or reader may be in one
   { name: "devices", order: "id" },
   { name: "alert_settings", order: "school_id" },
   { name: "school_calendar", order: "date" },
@@ -51,7 +52,12 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "schemes", order: "created_at" },
   { name: "scheme_weeks", order: "updated_at" },
   { name: "scheme_resources", order: "created_at" },
+  // The timetable (lessons point at its slots).
+  { name: "periods", order: "id" },
+  { name: "timetable_slots", order: "id" },
   { name: "lessons", order: "id", recent: { column: "date", days: 30 } },
+  { name: "board_state", order: "classroom_id" },
+  { name: "missed_lessons", order: "id", recent: { column: "date", days: 30 } },
   { name: "pickup_people", order: "id" },
   { name: "pickup_people_students", order: "person_id" },
   { name: "pickup_codes", order: "id" },

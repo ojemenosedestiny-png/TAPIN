@@ -7,7 +7,10 @@ import { endReaderLesson, lessonNotesMode, startReaderLesson, verifyStaffTap } f
 
 const body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("start"), token: z.string().max(200), subject_id: z.uuid(), class_id: z.uuid().nullish() }),
-  z.object({ action: z.literal("end"), token: z.string().max(200), note: z.string().max(400).nullish() }),
+  z.object({
+    action: z.literal("end"), token: z.string().max(200), note: z.string().max(400).nullish(),
+    coverage: z.enum(["full", "partial", "none"]).nullish(), coverage_note: z.string().max(400).nullish(),
+  }),
 ]);
 
 /** POST /api/reader/lesson — after a teacher's tap on this reader (proved by the signed token, valid two minutes). */
@@ -24,7 +27,7 @@ export async function POST(req: NextRequest) {
     const note = parsed.data.note?.replace(/\s+/g, " ").trim() ?? "";
     if (mode === "required" && note.length < 2) return NextResponse.json({ error: "Please add a short note for parents before ending the lesson." }, { status: 400 });
     if (note.length > 200) return NextResponse.json({ error: "Keep the note under 200 characters." }, { status: 400 });
-    const ended = await endReaderLesson(db, auth.device, staffId, note || null);
+    const ended = await endReaderLesson(db, auth.device, staffId, note || null, { coverage: parsed.data.coverage ?? null, coverageNote: parsed.data.coverage_note ?? null });
     return NextResponse.json({ ok: ended }, { headers: { "Cache-Control": "no-store" } });
   }
   // Ending a lesson that is already running always works; starting one needs the feature.

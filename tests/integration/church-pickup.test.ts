@@ -97,7 +97,7 @@ describe.skipIf(!enabled)("TapIn for Churches: pickup", () => {
     const h = (n: number) => new Date(Date.now() + n * 3600_000).toISOString();
     await ins("service_sessions", { school_id: schools[0], service_id: svc, name: "First service", date, opens_at: h(-1), starts_at: h(-0.5), ends_at: h(2) });
     const dev = async (name: string): Promise<KioskDevice> => ({
-      id: await ins("devices", { school_id: schools[0], name, token_hash: randomUUID() }), name, vendorId: null, classId: null, sharedRoom: false,
+      id: await ins("devices", { school_id: schools[0], name, token_hash: randomUUID() }), name, vendorId: null, classId: null, sharedRoom: false, classroomId: null, boardChannel: null,
       school: { id: schools[0]!, name: tag, logo_url: null, timezone: "Africa/Lagos", resumption_time: "08:00", closing_time: "14:00", kind: "church" },
     });
     [device, device2] = [await dev("Desk 1"), await dev("Desk 2")];
