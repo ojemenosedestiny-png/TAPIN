@@ -504,6 +504,11 @@ function Reader({ token }: { token: string }) {
             <>
               <p className="mt-4 text-xl font-semibold text-ink">{staff.lesson.subject} has started.</p>
               <p className="mt-2 text-ink">It&apos;s on the class board now. Students can tap in.</p>
+              {staff.revise && (
+                <p role="status" className="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-amber-950">
+                  <span className="font-semibold">Needs revision: {staff.revise.topic}.</span> The class averaged {staff.revise.average}% on its last quiz.
+                </p>
+              )}
               <div className="mt-6 flex flex-wrap gap-3">
                 <button type="button" onClick={() => setStaff(null)} className="h-12 rounded-lg bg-brand px-6 font-semibold text-white">Done</button>
                 <button type="button" onClick={() => setChanging(true)} className="h-12 rounded-lg border border-border px-6 font-medium text-ink">Wrong lesson? Choose the subject</button>

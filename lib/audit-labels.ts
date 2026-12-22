@@ -57,6 +57,14 @@ export const AUDIT_GROUPS: Record<string, { label: string; actions: Record<strin
       "scheme.copy": "Copied a scheme of work", "scheme.resource_add": "Added a lesson resource", "scheme.resource_remove": "Removed a lesson resource",
     },
   },
+  quiz: {
+    label: "Daily quiz",
+    actions: {
+      "quiz.generate": "Asked Claude for quiz questions", "quiz.question_add": "Added a quiz question", "quiz.question_edit": "Changed a quiz question",
+      "quiz.question_delete": "Deleted a quiz question", "quiz.approve": "Approved quiz questions", "quiz.send_more": "Sent a quiz to more students",
+      "quiz.settings": "Changed the quiz settings",
+    },
+  },
   timetable: {
     label: "Timetable and boards",
     actions: {

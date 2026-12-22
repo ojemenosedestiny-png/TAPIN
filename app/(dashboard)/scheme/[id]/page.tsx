@@ -8,12 +8,15 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { localDate } from "@/lib/time";
 import { STATUS_LABEL, termWeek, weekStarts, weeksInTerm, type Term } from "@/lib/scheme";
 import { canEditScheme, resourceLinks, schemeById, schemeRights, todaysLesson } from "@/lib/scheme-server";
+import { quizAiReady, quizOn } from "@/lib/quiz-server";
+import type { Question } from "@/lib/quiz";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDelete } from "@/components/forms/confirm-delete";
 import { AddLinkForm, CopySchemeForm, ImportWeeksForm, ResourceRemove, StatusButtons, UploadResource, WeekForm } from "../forms";
 import { clearWeek, deleteScheme } from "../actions";
+import { QuestionBank } from "../question-bank";
 
 export const metadata: Metadata = { title: "Scheme of work" };
 
@@ -50,7 +53,18 @@ export default async function SchemeDetailPage({ params, searchParams }: { param
   const today = localDate(new Date(), school?.timezone ?? "Africa/Lagos");
   const weekNow = termWeek(t, today);
 
-  const links = await resourceLinks(db, user.schoolId, weeks.flatMap((w) => w.scheme_resources.filter((r) => r.kind === "file" && r.path).map((r) => r.path!)));
+  const quiz = await quizOn(db, user.schoolId);
+  const { data: qRows } = quiz && weeks.length
+    ? await db.from("quiz_questions").select("id, week_id, kind, body, options, answer, explanation, image_path, status, source")
+      .eq("school_id", user.schoolId).in("week_id", weeks.map((w) => w.id)).order("created_at")
+    : { data: [] };
+  const questions = (qRows ?? []) as (Question & { week_id: string })[];
+  const links = await resourceLinks(db, user.schoolId, [
+    ...weeks.flatMap((w) => w.scheme_resources.filter((r) => r.kind === "file" && r.path).map((r) => r.path!)),
+    ...questions.flatMap((q) => (q.image_path ? [q.image_path] : [])),
+  ]);
+  const qImages = new Map(questions.flatMap((q) => (q.image_path && links.get(q.image_path) ? [[q.id, links.get(q.image_path)!] as const] : [])));
+  const aiReady = quizAiReady();
   const { date: asked } = await searchParams;
   const previewDate = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;
   const preview = await todaysLesson(db, scheme.class_id, scheme.subject_id, previewDate);
@@ -128,6 +142,9 @@ export default async function SchemeDetailPage({ params, searchParams }: { param
                           <UploadResource weekId={w.id} />
                           <AddLinkForm weekId={w.id} />
                         </div>
+                      )}
+                      {quiz && (
+                        <QuestionBank weekId={w.id} questions={questions.filter((q) => q.week_id === w.id)} images={qImages} canEdit={canEdit} aiReady={aiReady} />
                       )}
                       {canEdit && (
                         <ConfirmDelete action={clearWeek} id={w.id} label={`Clear week ${n}`} title={`Clear week ${n}?`}

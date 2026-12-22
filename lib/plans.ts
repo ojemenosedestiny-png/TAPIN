@@ -20,7 +20,7 @@ export const FEATURES = [
   "lessons", "emergency", "photo_snap", "class_mode", "missing_child", "wrapup", "absence_chase", "pattern_alerts", "teacher_notes",
   "wallet", "fees", "briefing", "class_updates", "child_safety", "moments", "parent_portal",
   "church_checkin", "wristband_print", "call_parent", "church_reports", "hall_screen", "first_timer_followup", "staff_breaks",
-  "scheme_of_work", "lesson_loop",
+  "scheme_of_work", "lesson_loop", "daily_quiz",
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 
@@ -31,13 +31,13 @@ export const FEATURE_PLAN: Record<Feature, Plan> = {
   wrapup: "standard", absence_chase: "standard", pattern_alerts: "standard", teacher_notes: "standard",
   wallet: "standard", fees: "standard", parent_portal: "standard", briefing: "premium", class_updates: "standard", child_safety: "standard", moments: "premium",
   church_checkin: "basic", wristband_print: "basic", call_parent: "standard", church_reports: "standard", hall_screen: "standard", first_timer_followup: "standard", staff_breaks: "standard",
-  scheme_of_work: "premium", lesson_loop: "premium",
+  scheme_of_work: "premium", lesson_loop: "premium", daily_quiz: "premium",
 };
 
 /** Features only churches have, and the school ones a church may use too. Matches features.kinds in the database. */
 export const CHURCH_FEATURES: readonly Feature[] = ["church_checkin", "wristband_print", "call_parent", "church_reports", "hall_screen", "first_timer_followup"];
 /** Features only schools have (an office never had pages for them). */
-export const SCHOOL_FEATURES: readonly Feature[] = ["wallet", "fees", "parent_portal", "scheme_of_work", "lesson_loop"];
+export const SCHOOL_FEATURES: readonly Feature[] = ["wallet", "fees", "parent_portal", "scheme_of_work", "lesson_loop", "daily_quiz"];
 /** Features only offices have. */
 export const OFFICE_FEATURES: readonly Feature[] = ["staff_breaks"];
 const CHURCH_SHARED: readonly Feature[] = ["attendance", "photo_snap", "emergency"];
@@ -77,6 +77,7 @@ export const FEATURE_LABEL: Record<Feature, string> = {
   staff_breaks: "Stepping out",
   scheme_of_work: "Scheme of work",
   lesson_loop: "Timetable and lesson boards",
+  daily_quiz: "Daily quiz",
 };
 
 export const PLAN_LABEL: Record<Plan, string> = { basic: "Basic", standard: "Standard", premium: "Premium" };

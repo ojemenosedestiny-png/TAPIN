@@ -9,6 +9,7 @@ import { writeAudit } from "@/lib/audit";
 import { schoolHas } from "@/lib/plans";
 import { isShort } from "@/lib/lesson-loop";
 import { afterLessonEnd, afterLessonStart, loopColumns, loopOn, slotForTeacher } from "@/lib/lesson-loop-server";
+import { releaseQuiz, revisionNote } from "@/lib/quiz-server";
 import type { Slot } from "@/lib/lesson-loop";
 import type { Coverage } from "@/lib/scheme";
 import {
@@ -157,6 +158,8 @@ export type ReaderTapResult =
       started?: boolean;
       /** The loop is on: ask how much of the topic was covered when the lesson ends. */
       coverage?: boolean;
+      /** The class's last quiz on this subject averaged under 50%: the topic to go over again. */
+      revise?: { topic: string; average: number } | null;
     }
   | { kind: "other_class"; first: string; className: string | null }
   | { kind: "no_lesson" }
@@ -186,11 +189,16 @@ export async function readerTap(
     // The lesson loop: the teacher's timetabled lesson here starts on the tap (unless they're already teaching here).
     const loop = await loopOn(db, school.id);
     let started = false;
+    let revise: { topic: string; average: number } | null = null;
     if (loop && lesson?.staff_id !== staff.id) {
       const slot = await slotForTeacher(db, { schoolId: school.id, timezone: school.timezone, staffId: staff.id as string, at: now, classId: device.sharedRoom ? null : device.classId, classroomId: device.classroomId ?? null });
       if (slot?.subject_id) {
         const r = await startReaderLesson(db, device, staff.id as string, slot.subject_id, slot.class_id, { slot });
-        if (r.ok) { lesson = await openLesson(db, device, localDate(now, school.timezone)); started = true; }
+        if (r.ok) {
+          lesson = await openLesson(db, device, localDate(now, school.timezone));
+          started = true;
+          revise = await revisionNote(db, school.id, slot.class_id, slot.subject_id, lesson?.id);
+        }
       }
     }
     let aq = db.from("teacher_assignments").select("class_id, subjects(id, name), classes(id, name)").eq("staff_id", staff.id);
@@ -207,7 +215,7 @@ export async function readerTap(
     const classes = device.sharedRoom ? [...myClasses, ...((allClasses ?? []) as { id: string; name: string }[]).filter((c) => !myClasses.some((m) => m.id === c.id))] : [];
     return {
       kind: "staff", name: staff.name as string, token: signStaffTap(staff.id as string, device.id),
-      lesson: lesson ? asLesson(lesson) : null, mine: lesson?.staff_id === staff.id, subjects, classes, started, coverage: loop,
+      lesson: lesson ? asLesson(lesson) : null, mine: lesson?.staff_id === staff.id, subjects, classes, started, coverage: loop, revise,
     };
   }
 
@@ -344,6 +352,8 @@ async function closeLesson(db: Db, schoolId: string, lessonId: string, startedAt
   const cover = loop && extra.coverage ? { coverage: extra.coverage, coverage_note: extra.coverageNote?.replace(/\s+/g, " ").trim().slice(0, 300) || null } : {};
   const { data: closed } = await db.from("lessons").update({ ended_at: now.toISOString(), status: "closed", flags, end_device_id: deviceId, ...cover }).eq("id", lessonId).eq("status", "open").select("id");
   if (loop && closed?.length) await afterLessonEnd(db, { lessonId, staffId: (l?.staff_id as string) ?? "" });
+  // Covered fully or partly: the lesson's daily quiz goes to the students who were in class (when the school has it).
+  if (loop && closed?.length && (extra.coverage === "full" || extra.coverage === "partial")) await releaseQuiz(db, lessonId, now);
 }
 
 /** Lesson notes for parents: off unless the school has class updates; then its setting (optional by default). */

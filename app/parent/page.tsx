@@ -33,6 +33,7 @@ import type { PayoutStatus } from "@/lib/payouts";
 import { schoolHas, type Feature } from "@/lib/plans";
 import { spendingDefaults, walletBalances } from "@/lib/topups-server";
 import { itemsText } from "@/lib/pos";
+import { parentQuizScores } from "@/lib/quiz-server";
 
 export const metadata: Metadata = { title: "My children" };
 
@@ -92,6 +93,7 @@ async function Portal() {
   const wallets = await walletData(unique.map((c) => ({ id: c.student_id, first: c.first_name })), guardianIds);
   const updates = await classUpdatesFor(unique.map((c) => c.student_id), guardianIds);
   const consents = await photoConsentsFor(unique.map((c) => c.student_id), guardianIds);
+  const quizScores = await quizScoresFor(unique.map((c) => c.student_id));
   // The day timeline for children whose school has class updates (the same switch).
   const timelines = new Map(await Promise.all([...new Set([...updates.keys(), ...consents.keys()])].map(async (id) => {
     const db = createAdminClient();
@@ -164,6 +166,23 @@ async function Portal() {
             </ul>
             {consents.has(child.student_id) && <PhotoConsent studentId={child.student_id} first={child.first_name} current={consents.get(child.student_id)!} />}
             {updates.has(child.student_id) && <ClassUpdateChoice studentId={child.student_id} first={child.first_name} current={updates.get(child.student_id)!} />}
+            {quizScores.has(child.student_id) && (
+              <div className="mt-5">
+                <p className="text-sm text-muted-foreground">Quiz scores, last 2 weeks</p>
+                {quizScores.get(child.student_id)!.length === 0 ? <p className="mt-1 text-sm text-muted-foreground">No quizzes taken yet.</p> : (
+                  <ul className="mt-1 divide-y divide-border text-sm">
+                    {quizScores.get(child.student_id)!.map((q, n) => (
+                      <li key={n} className="flex items-center justify-between gap-3 py-2">
+                        <span className="min-w-0 truncate text-ink">{q.subject}{q.topic ? ` · ${q.topic}` : ""}</span>
+                        <span className="shrink-0 tabular-nums text-muted-foreground">
+                          {new Date(q.at).toLocaleDateString("en-NG", { day: "numeric", month: "short", timeZone: tz })} · <strong className="text-ink">{q.score}/{q.total}</strong>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
             {wallets.get(child.student_id) && <WalletCard w={wallets.get(child.student_id)!} />}
           </section>
         );
@@ -200,6 +219,17 @@ async function Portal() {
 }
 
 /** Photo consent for each child whose school has Moments: this parent's own answer (null: not answered). */
+/** Quiz scores for children whose school shows them to parents (the database already proved these are the parent's). */
+async function quizScoresFor(studentIds: string[]) {
+  const db = createAdminClient();
+  const { data } = await db.from("students").select("id, school_id").in("id", studentIds);
+  const bySchool = new Map<string, string[]>();
+  for (const s of data ?? []) bySchool.set(s.school_id as string, [...(bySchool.get(s.school_id as string) ?? []), s.id as string]);
+  const out = new Map<string, { subject: string; topic: string | null; score: number; total: number; at: string }[]>();
+  for (const [school, ids] of bySchool) for (const [k, v] of await parentQuizScores(db, school, ids)) out.set(k, v);
+  return out;
+}
+
 async function photoConsentsFor(studentIds: string[], guardianIds: string[]) {
   const db = createAdminClient();
   const { data: rows } = await db.from("students").select("id, school_id").in("id", studentIds);

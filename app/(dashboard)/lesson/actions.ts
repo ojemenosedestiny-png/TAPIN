@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSchoolArea, type SchoolUser } from "@/lib/auth/session";
 import { requireFeature } from "@/lib/feature-guard";
+import { releaseQuiz } from "@/lib/quiz-server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ActionState } from "@/components/forms/field";
 import { endLessonById } from "@/lib/class-reader-server";
@@ -75,6 +76,7 @@ export async function rateLesson(lessonId: string, input: { coverage: string; no
   const { data, error } = await db.from("lessons").update({ coverage: c.data, coverage_note: note })
     .eq("id", lessonId).eq("school_id", user.schoolId).eq("staff_id", staffId).neq("status", "open").gte("date", since).select("id");
   if (error || !data?.length) return FAIL;
+  if (c.data !== "none") await releaseQuiz(db, lessonId);
   revalidatePath("/lesson");
   return { ok: "Saved." };
 }

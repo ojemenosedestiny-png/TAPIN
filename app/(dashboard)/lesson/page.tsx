@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { friendlyTime, localDate, localTime } from "@/lib/time";
 import { clampSlide, minutesOf } from "@/lib/lesson-loop";
 import { LESSON_COLS, lessonContent, myStaffId, slotsOn, teacherChannel } from "@/lib/lesson-loop-server";
+import { revisionNote } from "@/lib/quiz-server";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { BoardControls, EndLesson, LessonPing, RateLesson } from "./controls";
 
@@ -54,6 +55,14 @@ export default async function LessonModePage() {
   ]);
   const nameOf = (xs: { id: string; name: string }[] | null, id: string | null) => (id ? xs?.find((x) => x.id === id)?.name ?? "" : "");
   const t = localTime(now, tz);
+  // A topic the class's last quiz showed needs revising (class average under 50%): on the running lesson and today's list.
+  const openRow = open as { id: string; class_id: string | null; subject_id: string | null } | null;
+  const pairs = [...new Map(mine.map((s) => [`${s.class_id}:${s.subject_id}`, s])).values()];
+  const [nowRevise, ...slotRevise] = await Promise.all([
+    openRow ? revisionNote(db, user.schoolId, openRow.class_id, openRow.subject_id, openRow.id) : Promise.resolve(null),
+    ...pairs.map((s) => revisionNote(db, user.schoolId, s.class_id, s.subject_id, openRow?.id)),
+  ]);
+  const reviseFor = new Map(pairs.map((s, i) => [`${s.class_id}:${s.subject_id}`, slotRevise[i]]));
 
   return (
     <>
@@ -70,6 +79,11 @@ export default async function LessonModePage() {
                   Started {friendlyTime(lesson.startedAt, tz)}{lesson.plannedEnd ? ` · ends ${friendlyTime(lesson.plannedEnd, tz)}` : ""}{lesson.unscheduled ? " · not on the timetable" : ""}
                 </p>
               </div>
+              {nowRevise && (
+                <p role="status" className="mt-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                  <span className="font-semibold">Needs revision: {nowRevise.topic}.</span> The class averaged {nowRevise.average}% on its last quiz. Go over it again before moving on.
+                </p>
+              )}
               <div className="mt-3 rounded-lg bg-muted/60 px-4 py-3">
                 <p className="text-sm text-muted-foreground">
                   {lesson.weekNo ? `Week ${lesson.weekNo}${lesson.carried ? " · continued from last lesson" : ""}${lesson.draft ? " · scheme not approved yet" : ""}` : "No scheme of work for this week."}
@@ -109,6 +123,9 @@ export default async function LessonModePage() {
                   <li key={s.slot_id} className={`text-sm ${s.ends_at.slice(0, 5) <= t ? "text-muted-foreground" : "text-ink"}`}>
                     <span className="tabular-nums">{s.starts_at.slice(0, 5)}</span> · {nameOf(subjects, s.subject_id)} · {nameOf(classes, s.class_id)}
                     {s.classroom_id ? ` · ${nameOf(rooms, s.classroom_id)}` : ""}
+                    {reviseFor.get(`${s.class_id}:${s.subject_id}`) && (
+                      <span className="mt-0.5 block text-xs text-amber-800">Needs revision: {reviseFor.get(`${s.class_id}:${s.subject_id}`)!.topic} ({reviseFor.get(`${s.class_id}:${s.subject_id}`)!.average}% on the quiz)</span>
+                    )}
                   </li>
                 ))}
               </ol>

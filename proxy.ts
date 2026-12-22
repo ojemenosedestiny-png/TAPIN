@@ -106,7 +106,7 @@ export async function proxy(request: NextRequest) {
   const groupPage = GROUP_PAGES.includes(pathname);
 
   const isParentPage = pathname === "/parent" || (pathname.startsWith("/parent/") && pathname !== "/parent/login");
-  const isStudentPage = pathname === "/my-day";
+  const isStudentPage = pathname === "/my-day" || pathname.startsWith("/my-day/");
   if (!user) {
     // Students sign in on their school's address only.
     if (pathname === "/student") return slug ? rewriteTo(`/s/${slug}/student`) : redirectTo("/login");

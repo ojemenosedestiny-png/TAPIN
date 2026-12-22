@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { LogOut } from "lucide-react";
+import Link from "next/link";
+import { ChevronRight, LogOut } from "lucide-react";
 import { PoweredBy } from "@/components/brand/powered-by";
 import { BrandStyle } from "@/components/brand/school-brand";
 import { SchoolLogo } from "@/components/brand/school-logo";
@@ -9,7 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { brandById } from "@/lib/brand-server";
 import { isStudentEmail } from "@/lib/family-invites";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { quizStudent, studentQuizzes, type StudentQuizCard } from "@/lib/quiz-server";
 import { friendlyTime, localDate } from "@/lib/time";
 import { studentSignOut } from "@/app/s/[slug]/student/actions";
 import { LaptopTimeout } from "./laptop-timeout";
@@ -39,6 +42,9 @@ async function MyDay() {
     );
   }
   const brand = await brandById(me.school_id);
+  const admin = createAdminClient();
+  const quizMe = await quizStudent(admin, auth.user.id);
+  const quizzes = quizMe ? await studentQuizzes(admin, quizMe) : [];
   const today = localDate(new Date(), me.timezone);
   const t = me.days.find((d) => d.date === today);
   const late = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: me.timezone }).format(new Date(iso)) > me.resumption_time.slice(0, 5);
@@ -70,6 +76,8 @@ async function MyDay() {
         </dl>
       </section>
 
+      {quizMe && <Quizzes quizzes={quizzes} timezone={me.timezone} />}
+
       <section className="surface mt-4 rounded-2xl p-5" aria-labelledby="days-h">
         <h2 id="days-h" className="font-semibold text-ink">My attendance</h2>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -92,6 +100,36 @@ async function MyDay() {
       <SignOut />
       <LaptopTimeout />
     </>
+  );
+}
+
+function Quizzes({ quizzes, timezone }: { quizzes: StudentQuizCard[]; timezone: string }) {
+  return (
+    <section className="surface mt-4 rounded-2xl p-5" aria-labelledby="quiz-h">
+      <h2 id="quiz-h" className="font-semibold text-ink">Today&apos;s quizzes</h2>
+      {quizzes.length === 0 ? (
+        <p className="mt-1 text-sm text-muted-foreground">No quizzes yet today. They arrive after your lessons.</p>
+      ) : (
+        <ul className="mt-3 space-y-2">
+          {quizzes.map((q) => (
+            <li key={q.id}>
+              <Link href={`/my-day/quiz/${q.id}`} className={`flex min-h-16 items-center gap-3 rounded-xl border-2 px-4 py-3 ${q.state === "open" ? "border-brand bg-brand/5" : "border-border"}`}>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-base font-semibold text-ink">{q.subject}</span>
+                  <span className="block truncate text-sm text-muted-foreground">
+                    {q.topic ?? "Today's lesson"} · {q.state === "open" ? `open until ${friendlyTime(q.closesAt, timezone)}` : q.state === "done" ? "done" : "closed"}
+                  </span>
+                </span>
+                {q.state === "open" ? <span className="rounded-full bg-brand px-3 py-1 text-sm font-semibold text-white">Start</span>
+                  : q.state === "done" ? <span className="text-base font-semibold tabular-nums text-ink">{q.score}/{q.total}</span>
+                  : <span className="text-sm text-muted-foreground">Missed</span>}
+                <ChevronRight className="size-5 text-muted-foreground" aria-hidden />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
