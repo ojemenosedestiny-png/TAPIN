@@ -8,8 +8,10 @@ import { schoolHas } from "@/lib/plans";
 import { normaliseNgPhone } from "@/lib/phone";
 import { hhmm, localDate, localTime } from "@/lib/time";
 import {
-  DEFAULT_BRIEFING, briefingDue, briefingText, briefingVars, type BriefingNumbers, type BriefingParts, type BriefingSettings,
+  DEFAULT_BRIEFING, briefingDue, briefingText, briefingVars, sinceLabel, type BriefingNumbers, type BriefingParts, type BriefingSettings,
 } from "@/lib/briefing";
+import { teachingLine } from "@/lib/director-report";
+import { teachingDay } from "@/lib/director-report-server";
 
 type Db = SupabaseClient;
 
@@ -45,7 +47,15 @@ export async function buildBriefing(db: Db, schoolId: string, now = new Date()):
   if (!n) return null;
   const numbers = n as BriefingNumbers;
   const name = (school?.name as string) ?? "Your school";
-  return { text: briefingText(name, numbers, parts), vars: briefingVars(name, numbers, parts), today: numbers.today };
+  // The teaching line (timetable and quizzes), when the school has them. Never stops the briefing.
+  let teaching: string | null = null;
+  try {
+    const t = await teachingDay(db, schoolId, numbers.since);
+    if (t) teaching = teachingLine(t.day, sinceLabel(numbers.since, numbers.today), t.parts);
+  } catch (e) {
+    console.error("[briefing] teaching line failed", (e as Error).message.slice(0, 80));
+  }
+  return { text: briefingText(name, numbers, parts, teaching), vars: briefingVars(name, numbers, parts, teaching), today: numbers.today };
 }
 
 /** Queues one school's briefing to every recipient. Returns how many messages were queued (0 if nobody to send to). */

@@ -55,7 +55,7 @@ const ISSUE_LABEL: Record<string, [string, string]> = {
 };
 
 /** The briefing's lines, by section. Sections with nothing to say are left out (except attendance). */
-export function briefingSections(n: BriefingNumbers, parts: BriefingParts): { attendance: string; rest: string[] } {
+export function briefingSections(n: BriefingNumbers, parts: BriefingParts, teaching: string | null = null): { attendance: string; rest: string[] } {
   const a = n.attendance;
   const notIn = Math.max(a.students - a.in - a.excused, 0);
   const att = [
@@ -77,6 +77,7 @@ export function briefingSections(n: BriefingNumbers, parts: BriefingParts): { at
     if (c) issues.push(`${c} ${c === 1 ? one : many}`);
   }
   rest.push(issues.length ? `Since ${since}: ${issues.join(", ")}.` : `Since ${since}: no alerts.`);
+  if (teaching) rest.push(teaching);
 
   const money: string[] = [];
   if (parts.fees) {
@@ -98,13 +99,13 @@ export function briefingSections(n: BriefingNumbers, parts: BriefingParts): { at
 }
 
 /** The WhatsApp template: {{1}} school, {{2}} day, {{3}} attendance, {{4}} the rest. No line breaks (Meta refuses them). */
-export function briefingVars(school: string, n: BriefingNumbers, parts: BriefingParts): Record<string, string> {
-  const s = briefingSections(n, parts);
+export function briefingVars(school: string, n: BriefingNumbers, parts: BriefingParts, teaching: string | null = null): Record<string, string> {
+  const s = briefingSections(n, parts, teaching);
   return { "1": school, "2": dayLabel(n.today), "3": s.attendance, "4": s.rest.join(" ") };
 }
 
 /** The same briefing as text (the SMS fallback and the message log). */
-export function briefingText(school: string, n: BriefingNumbers, parts: BriefingParts): string {
-  const s = briefingSections(n, parts);
+export function briefingText(school: string, n: BriefingNumbers, parts: BriefingParts, teaching: string | null = null): string {
+  const s = briefingSections(n, parts, teaching);
   return [`Good morning. ${school}, ${dayLabel(n.today)}:`, s.attendance, ...s.rest].join("\n");
 }
