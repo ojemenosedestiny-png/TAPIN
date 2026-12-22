@@ -12,6 +12,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { SITE_URL } from "@/lib/site";
 import { membershipKey, myMemberships } from "@/lib/team";
 import { LANDING_COOKIE, LANDING_OPTIONS } from "@/lib/auth/landing";
+import { lockKey, lockedFor, lockedText, rightPassword, wrongPassword } from "@/lib/auth/lockout";
+import { PENDING_COOKIE, PENDING_OPTIONS, codesReady, sendCode, staffPhone } from "@/lib/auth/whatsapp-code";
+import { writeAudit } from "@/lib/audit";
 import { GROUP_TEXT, LAST_SIGN_IN_COOKIE, LAST_SIGN_IN_OPTIONS, PAGE_PATH, groupOf, isSignInGroup, pickRole, wrongPage } from "@/lib/auth/sign-in-pages";
 
 /** `link`: where to go instead, when this was the wrong sign-in page for them. */
@@ -35,12 +38,23 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     };
   }
 
+  // Five wrong passwords lock the account for 15 minutes, from wherever they come.
+  const key = lockKey("staff", parsed.data.email);
+  const locked = await lockedFor(key);
+  if (locked) return { errors: { _form: lockedText(locked) }, email: parsed.data.email };
+
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
   if (error) {
+    const now = await wrongPassword(key);
+    if (now) {
+      await auditLock(parsed.data.email);
+      return { errors: { _form: lockedText(now) }, email: parsed.data.email };
+    }
     // Same message for wrong email or password: don't reveal which accounts exist.
     return { errors: { _form: "Email or password is incorrect." }, email: parsed.data.email };
   }
+  await rightPassword(key);
 
   // Must have a staff profile, otherwise the account is not usable.
   const { data: userData } = await supabase.auth.getUser();
@@ -84,11 +98,30 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     if (move) (await cookies()).set(LANDING_COOKIE, membershipKey(move.schoolId, move.role), LANDING_OPTIONS);
     redirect("/auth/mfa");
   }
+  // Two-step by WhatsApp code: the password made no lasting session; the code makes it (app/auth/code).
+  const db = createAdminClient();
+  const two = await db.from("users").select("whatsapp_two_step").eq("id", profile.id).maybeSingle(); // fails harmlessly before the update
+  if (two.data?.whatsapp_two_step) {
+    await supabase.auth.signOut({ scope: "local" });
+    const phone = await staffPhone(db, profile.id);
+    if (!phone || !codesReady()) return { errors: { _form: "Your sign-in needs a WhatsApp code, but it can't be sent right now. Ask your school's TapIn contact for help." }, email: parsed.data.email };
+    const started = await sendCode(db, { userId: profile.id, phone, purpose: "sign_in", landing: move ? membershipKey(move.schoolId, move.role) : null });
+    if (!started.ok) return { errors: { _form: started.error }, email: parsed.data.email };
+    (await cookies()).set(PENDING_COOKIE, started.pendingKey!, PENDING_OPTIONS);
+    redirect("/auth/code");
+  }
+  await writeAudit({ schoolId: (move ?? landing)?.schoolId ?? profile.school_id, actorId: profile.id, action: "auth.sign_in", entity: "users", entityId: profile.id, details: { by: "password" } });
   if (move) {
-    const { data: switched } = await createAdminClient().rpc("member_switch", { p_user: profile.id, p_school: move.schoolId, p_role: move.role });
+    const { data: switched } = await db.rpc("member_switch", { p_user: profile.id, p_school: move.schoolId, p_role: move.role });
     if (switched) redirect(homePath(move.role, move.kind));
   }
   redirect(homePath(profile.role));
+}
+
+/** A staff login was locked: in its school's History (the email itself is not recorded). */
+async function auditLock(email: string) {
+  const { data: u } = await createAdminClient().from("users").select("id, school_id").ilike("email", email.replace(/[%_\\]/g, "\\$&")).maybeSingle();
+  if (u) await writeAudit({ schoolId: u.school_id, actorId: null, action: "auth.locked", entity: "users", entityId: u.id, details: { minutes: 15 } });
 }
 
 export async function logout() {

@@ -86,7 +86,7 @@ export async function verifyInviteCode(_prev: FamilyState, fd: FormData): Promis
   const { error } = await supabase.auth.verifyOtp({ phone: invite.phone, token: code, type: "sms" });
   if (error) return { step: "code", errors: { code: "That code didn't work or has expired. Check it, or ask for a new one." } };
   await spendInvite(db, invite.id);
-  await writeAudit({ schoolId: invite.schoolId, actorId: null, action: "guardian.invite_used", entity: "guardians", entityId: invite.guardianId });
+  await writeAudit({ schoolId: invite.schoolId, actorId: null, action: "guardian.invite_used", entity: "guardians", entityId: invite.guardianId, details: { by: "link and WhatsApp code" } });
   const jar = await cookies();
   jar.set(LAST_ACTIVE_COOKIE, String(Date.now()), LAST_ACTIVE_OPTIONS);
   jar.set(LAST_SIGN_IN_COOKIE, "parent", LAST_SIGN_IN_OPTIONS);

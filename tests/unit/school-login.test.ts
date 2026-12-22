@@ -6,7 +6,10 @@ vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(
 vi.mock("@/lib/rate-limit-shared", () => ({ checkRateLimitShared: async () => ({ ok: true }) }));
 vi.mock("@/lib/brand-server", () => ({ siteSchool: async () => s.site }));
 vi.mock("@/lib/team", () => ({ myMemberships: async () => s.members, membershipKey: (a: string, b: string) => `${a}:${b}` }));
-vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ rpc: s.rpc }) }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ rpc: s.rpc, from: () => { const q = { select: () => q, eq: () => q, ilike: () => q, maybeSingle: async () => ({ data: null, error: null }) }; return q; } }) }));
+// The lock after wrong passwords and the History have their own tests (sign-in-security.test.ts).
+vi.mock("@/lib/auth/lockout", () => ({ lockKey: () => "k", lockedFor: async () => null, wrongPassword: async () => null, rightPassword: async () => {}, lockedText: () => "" }));
+vi.mock("@/lib/audit", () => ({ writeAudit: async () => {} }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({
   auth: { signInWithPassword: async () => ({ error: null }), getUser: async () => ({ data: { user: { id: "u" } } }), signOut: s.out, mfa: { getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: "aal1", nextLevel: s.mfa } }) } },
   from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: "u", role: s.role, school_id: s.active } }) }) }) }),

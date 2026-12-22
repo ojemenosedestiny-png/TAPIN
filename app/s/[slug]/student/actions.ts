@@ -1,6 +1,7 @@
 "use server";
 
 import { cookies, headers } from "next/headers";
+import { isSuspended } from "@/lib/suspension";
 import { redirect } from "next/navigation";
 import { LAST_ACTIVE_COOKIE, LAST_ACTIVE_OPTIONS } from "@/lib/auth/idle";
 import { LAST_SIGN_IN_COOKIE, LAST_SIGN_IN_OPTIONS } from "@/lib/auth/sign-in-pages";
@@ -10,6 +11,7 @@ import { checkRateLimitShared } from "@/lib/rate-limit-shared";
 import { studentByAdmission, cleanAdmissionNo } from "@/lib/student-signin";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { lockKey, lockedFor, lockedText, rightPassword, wrongPassword } from "@/lib/auth/lockout";
 
 export type StudentSignInState = { error?: string };
 const WRONG = "That admission number and password don't match. Check them, or ask your teacher to reset your password.";
@@ -21,6 +23,7 @@ export async function studentSignIn(_prev: StudentSignInState, fd: FormData): Pr
   const admission = cleanAdmissionNo(String(fd.get("admission_no") ?? ""));
   const password = String(fd.get("password") ?? "");
   if (!admission || !password) return { error: "Enter your admission number and password." };
+  if (await isSuspended(createAdminClient(), school.id)) return { error: "TapIn is paused for your school at the moment." };
 
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   const who = `${school.id}:${admission.toLowerCase()}`;
@@ -29,11 +32,22 @@ export async function studentSignIn(_prev: StudentSignInState, fd: FormData): Pr
     return { error: "Too many tries. Wait 15 minutes, or ask your teacher." };
   }
 
+  const key = lockKey("student", who);
+  const locked = await lockedFor(key);
+  if (locked) return { error: `${lockedText(locked)} Or ask your teacher.` };
   const found = await studentByAdmission(createAdminClient(), school.id, admission);
-  if (!found) return { error: WRONG };
+  if (!found) { await wrongPassword(key); return { error: WRONG }; }
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email: found.email, password });
-  if (error) return { error: WRONG };
+  if (error) {
+    const now = await wrongPassword(key);
+    if (now) {
+      await writeAudit({ schoolId: school.id, actorId: null, action: "student.locked", entity: "students", entityId: found.studentId, details: { minutes: now } });
+      return { error: `${lockedText(now)} Or ask your teacher.` };
+    }
+    return { error: WRONG };
+  }
+  await rightPassword(key);
   await writeAudit({ schoolId: school.id, actorId: null, action: "student.sign_in", entity: "students", entityId: found.studentId, details: { by: "password" } });
   const jar = await cookies();
   jar.set(LAST_ACTIVE_COOKIE, String(Date.now()), LAST_ACTIVE_OPTIONS);

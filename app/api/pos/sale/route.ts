@@ -26,6 +26,10 @@ export async function POST(req: NextRequest) {
   const items = parseBasket(body?.items);
   const soldAt = typeof body?.sold_at === "string" && !Number.isNaN(Date.parse(body.sold_at)) ? new Date(body.sold_at).toISOString() : null;
   if (!uid || !items || !isClientId(body?.client_id) || !soldAt) return NextResponse.json({ error: "Bad sale." }, { status: 400 });
+  // A suspended school takes no new sales; a sale the till saved while offline already happened, so it is recorded.
+  if (auth.device.school.status === "suspended" && body?.offline !== true) {
+    return NextResponse.json({ error: "TapIn is paused for this school, so the tuck shop can't take payments." }, { status: 423 });
+  }
 
   try {
     const r = await sell(db, auth.device.id, { uid, items, clientId: body.client_id, soldAt, offline: body?.offline === true }, auth.device.school.id);

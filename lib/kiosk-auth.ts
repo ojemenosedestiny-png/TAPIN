@@ -13,7 +13,7 @@ export type KioskDevice = {
   classId: string | null;
   /** A class reader for a shared room (lab, library, hall): it takes the class with a lesson running there. */
   sharedRoom: boolean;
-  school: { id: string; name: string; logo_url: string | null; timezone: string; resumption_time: string; closing_time: string; handover_enabled?: boolean; staff_pin_required?: boolean; staff_photo?: boolean; staff_alerts?: boolean; staff_from?: string | null; staff_until?: string | null; kind?: string };
+  school: { id: string; name: string; logo_url: string | null; timezone: string; resumption_time: string; closing_time: string; handover_enabled?: boolean; staff_pin_required?: boolean; staff_photo?: boolean; staff_alerts?: boolean; staff_from?: string | null; staff_until?: string | null; kind?: string; status?: string };
 };
 
 type DeviceRow = { id: string; name: string; revoked_at: string | null; vendor_id: string | null; class_id: string | null; shared_room: boolean | null; student_login?: boolean | null; schools: unknown };
@@ -41,7 +41,7 @@ export async function authenticateKiosk(req: NextRequest, opts: { till?: boolean
   }
 
   const db = createAdminClient();
-  const cols = "id, name, revoked_at, vendor_id, class_id, shared_room, schools(id, name, logo_url, timezone, resumption_time, closing_time, handover_enabled, staff_pin_required, staff_photo, staff_alerts, staff_from, staff_until, kind)";
+  const cols = "id, name, revoked_at, vendor_id, class_id, shared_room, schools(id, name, logo_url, timezone, resumption_time, closing_time, handover_enabled, staff_pin_required, staff_photo, staff_alerts, staff_from, staff_until, kind, status)";
   const find = (c: string) => db.from("devices").select(c).eq("token_hash", hashDeviceToken(token)).maybeSingle<DeviceRow>();
   let { data, error } = await find(`${cols}, student_login`);
   // Before the student sign-in update is on the database there is no such column (and so no laptops yet).
@@ -61,6 +61,11 @@ export async function authenticateKiosk(req: NextRequest, opts: { till?: boolean
     }[role];
     return { ok: false, status: 403, error: `This device is ${what}` };
   }
+
+  // A suspended school: student sign-in waits; the gate and class readers keep children safe. (The till decides per
+  // sale: sales it saved while offline already happened and still sync, new ones wait. See app/api/pos/sale.)
+  const status = (data.schools as { status?: string } | null)?.status;
+  if (status === "suspended" && role === "login") return { ok: false, status: 423, error: "TapIn is paused for this school at the moment." };
 
   const perDevice = checkRateLimit(`kiosk:${data.id}`, { max: 240, windowMs: 60_000 });
   if (!perDevice.ok) return { ok: false, status: 429, error: "Too many taps. Wait a moment." };

@@ -10,6 +10,7 @@
  * sendBills / sendFeeReminders: the bill message, and reminders 7 days before the due date, on the day, then weekly.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { PAUSED_MONEY, isSuspended } from "@/lib/suspension";
 import { SITE_URL } from "@/lib/site";
 import { createCashier, opayConfig, opayPaid, queryCashier, type OpayConfig } from "@/lib/opay";
 import { ensureWallet, post, transfer } from "@/lib/wallet";
@@ -74,6 +75,7 @@ export async function startFeePayment(db: Db, o: { code: string; amountKobo: num
   const bill = await billByCode(db, o.code);
   if (!bill) return { ok: false, error: "This bill wasn't found. Please check the link with the school." };
   if (bill.status === "cancelled") return { ok: false, error: "This bill was cancelled. Please contact the school office." };
+  if (await isSuspended(db, bill.schoolId)) return { ok: false, error: PAUSED_MONEY };
   const problem = feeAmountProblem(o.amountKobo, bill.owingKobo);
   if (problem) return { ok: false, error: problem };
 

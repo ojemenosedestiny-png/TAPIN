@@ -20,6 +20,7 @@ export const AUDIT_GROUPS: Record<string, { label: string; actions: Record<strin
       "guardian.invite": "Sent a parent their sign-in link", "guardian.invite_used": "A parent set up their account",
       "student.invite": "Sent a student's login link to a parent", "student.invite_used": "A parent set a student's password",
       "student.password": "Set a student's password", "student.sign_in": "A student signed in",
+      "student.locked": "A student login was locked after 5 wrong passwords", "parent.sign_in": "A parent signed in", "parent.locked": "A parent login was locked after 5 wrong passwords",
       "school.parent_links_auto": "Changed automatic parent links", "class.card_sign_in": "Changed card sign-in for a class",
     },
   },
@@ -51,7 +52,8 @@ export const AUDIT_GROUPS: Record<string, { label: string; actions: Record<strin
     label: "Logins and security",
     actions: {
       "user.create": "Created a login", "user.invite": "Sent a personal sign-in link", "user.invite_used": "Chose their password", "user.password_reset": "Reset a password", "user.email_change": "Changed a login email",
-      "auth.mfa_enabled": "Turned on two-factor login", "auth.mfa_disabled": "Turned off two-factor login", "auth.mfa_verified": "Signed in with two-factor",
+      "auth.mfa_enabled": "Turned on two-factor login", "auth.mfa_disabled": "Turned off two-factor login", "auth.mfa_verified": "Signed in with two-factor", "auth.sign_in": "Signed in", "auth.locked": "A login was locked after 5 wrong passwords",
+      "auth.two_step_on": "Turned on two-step sign-in by WhatsApp", "auth.two_step_off": "Turned off two-step sign-in by WhatsApp",
     },
   },
   billing: {

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { PAUSED_MONEY, isSuspended } from "@/lib/suspension";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { myChildren } from "@/lib/parent-children";
@@ -141,6 +142,7 @@ export async function removeParentBank(_prev: WalletControlsState): Promise<Wall
 export async function parentWithdraw(_prev: WalletControlsState, fd: FormData): Promise<WalletControlsState> {
   const ctx = await myWalletChild(fd.get("student_id"));
   if (!ctx) return { error: "We couldn't find that child." };
+  if (await isSuspended(ctx.db, ctx.kid.school_id)) return { error: PAUSED_MONEY };
   if (!(await checkRateLimitShared(`parent-withdraw:${ctx.me.userId}`, { max: 5, windowMs: 24 * 60 * 60_000 })).ok) return { error: "Too many withdrawals today. Please try again tomorrow." };
   const all = fd.get("all") === "on";
   const amount = all ? { ok: true as const, kobo: null } : optionalNaira(fd.get("amount"));

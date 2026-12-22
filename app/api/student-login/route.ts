@@ -8,7 +8,7 @@ import { authenticateKiosk } from "@/lib/kiosk-auth";
 import { checkRateLimitShared } from "@/lib/rate-limit-shared";
 import { studentByCard } from "@/lib/student-signin";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { startSessionFor } from "@/lib/auth/session-link";
 
 const json = (status: number, body: Record<string, unknown>) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -32,20 +32,7 @@ export async function POST(req: NextRequest) {
 
   const loginId = await ensureStudentLogin(db, { id: found.studentId, login_id: found.loginId });
   if (!loginId) return json(500, { error: "Couldn't sign you in. Ask your teacher." });
-  // A one-time sign-in made and used here on the server: nothing secret goes to the laptop except the session cookie.
-  const { data: link, error } = await db.auth.admin.generateLink({ type: "magiclink", email: studentEmail(found.studentId) });
-  const hash = link?.properties?.hashed_token;
-  if (error || !hash) {
-    console.error("student card link", error?.code ?? "no hash");
-    return json(500, { error: "Couldn't sign you in. Ask your teacher." });
-  }
-  const supabase = await createClient();
-  await supabase.auth.signOut({ scope: "local" }); // whoever used this laptop before
-  const { error: vErr } = await supabase.auth.verifyOtp({ token_hash: hash, type: "magiclink" });
-  if (vErr) {
-    console.error("student card verify", vErr.code ?? vErr.status);
-    return json(500, { error: "Couldn't sign you in. Ask your teacher." });
-  }
+  if (!(await startSessionFor(studentEmail(found.studentId)))) return json(500, { error: "Couldn't sign you in. Ask your teacher." });
   await writeAudit({ schoolId: device.school.id, actorId: null, action: "student.sign_in", entity: "students", entityId: found.studentId, details: { by: "card", device: device.id } });
   const jar = await cookies();
   jar.set(LAST_ACTIVE_COOKIE, String(Date.now()), LAST_ACTIVE_OPTIONS);

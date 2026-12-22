@@ -8,6 +8,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { normaliseNgPhone } from "@/lib/phone";
 import { checkRateLimitShared } from "@/lib/rate-limit-shared";
 import { LAST_ACTIVE_COOKIE, LAST_ACTIVE_OPTIONS } from "@/lib/auth/idle";
+import { lockKey, lockedFor, lockedText, rightPassword, wrongPassword } from "@/lib/auth/lockout";
+import { auditParent } from "@/lib/auth/family-audit";
 
 export type ParentLoginState = { step: "phone" | "code"; phone?: string; error?: string; info?: string };
 
@@ -48,6 +50,7 @@ export async function verifyCode(_prev: ParentLoginState, formData: FormData): P
   const supabase = await createClient();
   const { error } = await supabase.auth.verifyOtp({ phone, token, type: "sms" });
   if (error) return { step: "code", phone, error: "That code didn't work or has expired. Check it, or ask for a new one." };
+  await auditParent(phone, "parent.sign_in", { by: "WhatsApp code" });
   const jar = await cookies();
   jar.set(LAST_ACTIVE_COOKIE, String(Date.now()), LAST_ACTIVE_OPTIONS);
   jar.set(LAST_SIGN_IN_COOKIE, "parent", LAST_SIGN_IN_OPTIONS); // a school's address opens on the parent sign-in next time
@@ -70,9 +73,21 @@ export async function signInWithPassword(_prev: ParentLoginState, formData: Form
   if (!(await checkRateLimitShared(`parent-pw-ip:${ip}`, { max: 20, windowMs: 15 * 60_000 })).ok || !(await checkRateLimitShared(`parent-pw:${phone}`, { max: 5, windowMs: 15 * 60_000 })).ok) {
     return { step: "phone", error: "Too many tries. Wait 15 minutes, or sign in with a code instead." };
   }
+  const key = lockKey("parent", phone);
+  const locked = await lockedFor(key);
+  if (locked) return { step: "phone", error: `${lockedText(locked)} Or sign in with a code instead.` };
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ phone, password });
-  if (error) return { step: "phone", error: "That number and password don't match. Check them, or sign in with a code instead." };
+  if (error) {
+    const now = await wrongPassword(key);
+    if (now) {
+      await auditParent(phone, "parent.locked", { minutes: now });
+      return { step: "phone", error: `${lockedText(now)} Or sign in with a code instead.` };
+    }
+    return { step: "phone", error: "That number and password don't match. Check them, or sign in with a code instead." };
+  }
+  await rightPassword(key);
+  await auditParent(phone, "parent.sign_in", { by: "password" });
   const jar = await cookies();
   jar.set(LAST_ACTIVE_COOKIE, String(Date.now()), LAST_ACTIVE_OPTIONS);
   jar.set(LAST_SIGN_IN_COOKIE, "parent", LAST_SIGN_IN_OPTIONS);
