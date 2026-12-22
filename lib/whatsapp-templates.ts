@@ -23,6 +23,7 @@ export const MESSAGE_KINDS: MessageKind[] = [
   { type: "director", label: "Lessons report for the director", group: "Schools" },
   { type: "briefing", label: "Morning briefing / pastor's summary", group: "Schools" },
   { type: "teacher_note", label: "Note from a teacher", group: "Schools" },
+  { type: "results_ready", label: "Report card ready", group: "Schools" },
   { type: "class_update", label: "Class update", group: "Schools" },
   { type: "out_of_class", label: "Out of class too long (director)", group: "Schools" },
   { type: "sick_bay", label: "Child went to the sick bay", group: "Schools" },

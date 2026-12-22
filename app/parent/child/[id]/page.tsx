@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { MessageSquare, Receipt as ReceiptIcon } from "lucide-react";
+import { Award, MessageSquare, Receipt as ReceiptIcon } from "lucide-react";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PHOTO_BUCKET } from "@/lib/photos";
@@ -15,6 +16,12 @@ import { childAssignments, type StudentAssignment } from "@/lib/assignments-serv
 import { CHILD_TABS, METHOD_LABEL, groupAttendance, isChildTab, receiptNo, type ChildTab } from "@/lib/parent-portal";
 import { attendanceHistory, childFees, childPhotos, myFamily, type Kid } from "@/lib/parent-portal-server";
 import { pickupFor, walletData } from "@/lib/parent-family-server";
+import { childCards } from "@/lib/results-server";
+import { brandById } from "@/lib/brand-server";
+import { localDate } from "@/lib/time";
+import { ReportCard } from "@/components/results/report-card";
+import { TermPicker } from "@/components/results/term-picker";
+import { PrintButton } from "@/app/(dashboard)/reports/print-button";
 import { PortalFrame } from "@/components/parent/portal-frame";
 import { DayTimeline } from "@/components/parent/day-timeline";
 import { WalletCard } from "@/components/parent/wallet-card";
@@ -27,7 +34,7 @@ import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "My child" };
 
-const LABEL: Record<ChildTab, string> = { today: "Today", attendance: "Attendance", learning: "Learning", fees: "Fees", wallet: "Wallet", pickup: "Pickup", photos: "Photos" };
+const LABEL: Record<ChildTab, string> = { today: "Today", attendance: "Attendance", learning: "Learning", results: "Results", fees: "Fees", wallet: "Wallet", pickup: "Pickup", photos: "Photos" };
 const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
 function Card({ title, children, note }: { title: string; note?: string; children: React.ReactNode }) {
@@ -43,8 +50,8 @@ function Card({ title, children, note }: { title: string; note?: string; childre
 /** Which tabs this child's school has switched on. */
 async function tabsFor(kid: Kid): Promise<ChildTab[]> {
   const db = createAdminClient();
-  const [fees, wallet, pickup, moments, quiz, teach] = await Promise.all(["fees", "wallet", "pickup", "moments", "daily_quiz", "teacher_portal"].map((f) => schoolHas(db, kid.school_id, f as "fees")));
-  const on: Record<ChildTab, boolean> = { today: true, attendance: true, learning: !!quiz || !!teach, fees: !!fees, wallet: !!wallet, pickup: !!pickup, photos: !!moments };
+  const [fees, wallet, pickup, moments, quiz, teach, results] = await Promise.all(["fees", "wallet", "pickup", "moments", "daily_quiz", "teacher_portal", "results"].map((f) => schoolHas(db, kid.school_id, f as "fees")));
+  const on: Record<ChildTab, boolean> = { today: true, attendance: true, learning: !!quiz || !!teach, results: !!results, fees: !!fees, wallet: !!wallet, pickup: !!pickup, photos: !!moments };
   return CHILD_TABS.filter((t) => on[t]);
 }
 
@@ -218,7 +225,33 @@ async function PhotosTab({ kid }: { kid: Kid }) {
   );
 }
 
-async function Child({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
+async function ResultsTab({ kid, term }: { kid: Kid; term?: string }) {
+  const db = createAdminClient();
+  const r = await childCards(db, { id: kid.student_id, schoolId: kid.school_id }, { termId: term, today: localDate(new Date(), kid.timezone) });
+  if (!r) return null;
+  if (r.held) return <Card title="Report card"><p className="text-sm text-ink">{kid.first_name}&apos;s report card is ready. Please see the school office to collect it.</p></Card>;
+  if (!r.view) {
+    return (
+      <div className="flex flex-col items-center gap-2 rounded-2xl border border-border bg-card px-6 py-10 text-center">
+        <span className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground"><Award className="size-5" aria-hidden /></span>
+        <p className="font-medium text-ink">No report card yet</p>
+        <p className="max-w-sm text-sm text-muted-foreground">{kid.first_name}&apos;s report card shows here as soon as the school publishes it.</p>
+      </div>
+    );
+  }
+  const [brand, { data: school }] = await Promise.all([brandById(kid.school_id), db.from("schools").select("address").eq("id", kid.school_id).single()]);
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-end gap-3 print:hidden">
+        <Suspense><TermPicker terms={r.terms} value={r.terms.some((t) => t.id === term) ? term! : r.terms[0]?.id ?? ""} /></Suspense>
+        <PrintButton />
+      </div>
+      <ReportCard v={r.view} brand={brand} address={(school?.address as string) ?? null} />
+    </div>
+  );
+}
+
+async function Child({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; term?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   if (!z.uuid().safeParse(id).success) notFound();
@@ -233,7 +266,7 @@ async function Child({ params, searchParams }: { params: Promise<{ id: string }>
   const name = `${kid.first_name} ${kid.last_name}`;
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-4 print:hidden">
         <PersonAvatar name={name} src={signed?.signedUrl ?? null} size="md" />
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-heading text-2xl font-semibold leading-tight text-ink sm:text-[28px]">{name}</h1>
@@ -254,6 +287,7 @@ async function Child({ params, searchParams }: { params: Promise<{ id: string }>
       {tab === "today" && <TodayTab kid={kid} />}
       {tab === "attendance" && <AttendanceTab kid={kid} />}
       {tab === "learning" && <LearningTab kid={kid} />}
+      {tab === "results" && <ResultsTab kid={kid} term={sp.term} />}
       {tab === "fees" && <FeesTab kid={kid} />}
       {tab === "wallet" && <WalletTab kid={kid} guardianIds={fam.guardianIds} />}
       {tab === "pickup" && <PickupTab kid={kid} />}
@@ -262,6 +296,6 @@ async function Child({ params, searchParams }: { params: Promise<{ id: string }>
   );
 }
 
-export default function ChildPage(props: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
+export default function ChildPage(props: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; term?: string }> }) {
   return <PortalFrame><Child {...props} /></PortalFrame>;
 }

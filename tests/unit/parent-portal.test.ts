@@ -60,7 +60,7 @@ describe("the child's pages", () => {
   });
   it("only known tabs", () => {
     expect(isChildTab("fees")).toBe(true);
-    expect(isChildTab("results")).toBe(false);
+    expect(isChildTab("exams")).toBe(false);
   });
   it("the timeline shows a finished quiz", () => {
     const d: DayInput = {

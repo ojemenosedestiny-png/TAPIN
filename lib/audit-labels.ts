@@ -72,6 +72,21 @@ export const AUDIT_GROUPS: Record<string, { label: string; actions: Record<strin
       "message.reply": "Replied to a parent", "message.close": "Closed a parent conversation", "message.reopen": "Reopened a parent conversation",
     },
   },
+  results: {
+    label: "Results",
+    actions: {
+      "results.settings": "Changed the results settings", "results.sheet_submit": "Submitted a score sheet", "results.sheet_reopen": "Sent a score sheet back",
+      "results.ready": "Marked a class's results ready", "results.publish": "Published a class's results", "results.unpublish": "Unpublished a class's results",
+      "results.notify": "Told parents results are ready", "results.import": "Uploaded scores from Excel",
+    },
+  },
+  cbt: {
+    label: "Computer-based tests",
+    actions: {
+      "cbt.create": "Created a test", "cbt.update": "Changed a test", "cbt.publish": "Published a test", "cbt.remove": "Removed a test",
+      "cbt.resit": "Allowed a re-sit", "cbt.to_scores": "Put test scores into a score sheet", "cbt.import": "Added test questions",
+    },
+  },
   teacher_portal: {
     label: "Teacher portal",
     actions: {

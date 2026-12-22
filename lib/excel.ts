@@ -66,3 +66,37 @@ export async function buildImportTemplate(): Promise<ArrayBuffer> {
   ws.views = [{ state: "frozen", ySplit: 1 }];
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
 }
+
+/** Server only. The first worksheet as rows of header → cell text (headers from row 1), for score and question uploads. */
+export async function readSheetRows(data: ArrayBuffer, maxRows: number): Promise<{ ok: true; rows: { row: number; values: Record<string, string> }[] } | { ok: false; error: string }> {
+  const wb = new ExcelJS.Workbook();
+  try {
+    await wb.xlsx.load(data);
+  } catch {
+    return { ok: false, error: "That file isn't a readable Excel (.xlsx) workbook." };
+  }
+  const ws = wb.worksheets[0];
+  if (!ws || ws.rowCount < 2) return { ok: false, error: "The first sheet is empty. Put headers in row 1 and data from row 2." };
+  if (ws.rowCount - 1 > maxRows) return { ok: false, error: `Too many rows. At most ${maxRows} at a time.` };
+  const headers = new Map<number, string>();
+  ws.getRow(1).eachCell((cell, col) => { const h = cellText(cell.value); if (h) headers.set(col, h); });
+  const rows: { row: number; values: Record<string, string> }[] = [];
+  ws.eachRow({ includeEmpty: false }, (r, rowNumber) => {
+    if (rowNumber === 1) return;
+    const values: Record<string, string> = {};
+    for (const [col, h] of headers) values[h] = cellText(r.getCell(col).value);
+    rows.push({ row: rowNumber, values });
+  });
+  return { ok: true, rows };
+}
+
+/** A one-sheet workbook with a bold header row. */
+export async function buildSheet(name: string, headers: string[], rows: (string | number | null)[][]): Promise<ArrayBuffer> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "TapIn";
+  const ws = wb.addWorksheet(name.slice(0, 31));
+  ws.columns = headers.map((h) => ({ header: h, width: Math.max(12, h.length + 4) }));
+  ws.getRow(1).font = { bold: true };
+  for (const r of rows) ws.addRow(r);
+  return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+}

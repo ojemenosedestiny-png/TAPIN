@@ -66,6 +66,6 @@ export function receiptNo(reference: string): string {
 
 export const METHOD_LABEL: Record<string, string> = { opay: "Paid online (OPay)", cash: "Cash at the office", bank: "Bank transfer", pos: "Card at the office (POS)" };
 
-export const CHILD_TABS = ["today", "attendance", "learning", "fees", "wallet", "pickup", "photos"] as const;
+export const CHILD_TABS = ["today", "attendance", "learning", "results", "fees", "wallet", "pickup", "photos"] as const;
 export type ChildTab = (typeof CHILD_TABS)[number];
 export const isChildTab = (t: unknown): t is ChildTab => typeof t === "string" && (CHILD_TABS as readonly string[]).includes(t);

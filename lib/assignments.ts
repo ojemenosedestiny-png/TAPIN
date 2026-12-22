@@ -174,6 +174,6 @@ export function classReport(i: ReportInput): { rows: ReportRow[]; average: Omit<
 }
 
 /** The tabs of the student's page, in order. */
-export const STUDENT_TABS = ["today", "timetable", "lessons", "assignments", "results"] as const;
+export const STUDENT_TABS = ["today", "timetable", "lessons", "assignments", "tests", "results"] as const;
 export type StudentTab = (typeof STUDENT_TABS)[number];
 export const isStudentTab = (v: unknown): v is StudentTab => typeof v === "string" && (STUDENT_TABS as readonly string[]).includes(v);
