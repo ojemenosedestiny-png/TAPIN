@@ -10,6 +10,8 @@ import { formatKobo } from "@/lib/money";
 import { attendanceRate, formatRate } from "@/lib/reports";
 import { loadTimelines, timelineRange } from "@/lib/timeline-server";
 import { parentQuizScores } from "@/lib/quiz-server";
+import { STATE_LABEL, STATE_TONE, markText } from "@/lib/assignments";
+import { childAssignments, type StudentAssignment } from "@/lib/assignments-server";
 import { CHILD_TABS, METHOD_LABEL, groupAttendance, isChildTab, receiptNo, type ChildTab } from "@/lib/parent-portal";
 import { attendanceHistory, childFees, childPhotos, myFamily, type Kid } from "@/lib/parent-portal-server";
 import { pickupFor, walletData } from "@/lib/parent-family-server";
@@ -41,8 +43,8 @@ function Card({ title, children, note }: { title: string; note?: string; childre
 /** Which tabs this child's school has switched on. */
 async function tabsFor(kid: Kid): Promise<ChildTab[]> {
   const db = createAdminClient();
-  const [fees, wallet, pickup, moments, quiz] = await Promise.all(["fees", "wallet", "pickup", "moments", "daily_quiz"].map((f) => schoolHas(db, kid.school_id, f as "fees")));
-  const on: Record<ChildTab, boolean> = { today: true, attendance: true, learning: !!quiz, fees: !!fees, wallet: !!wallet, pickup: !!pickup, photos: !!moments };
+  const [fees, wallet, pickup, moments, quiz, teach] = await Promise.all(["fees", "wallet", "pickup", "moments", "daily_quiz", "teacher_portal"].map((f) => schoolHas(db, kid.school_id, f as "fees")));
+  const on: Record<ChildTab, boolean> = { today: true, attendance: true, learning: !!quiz || !!teach, fees: !!fees, wallet: !!wallet, pickup: !!pickup, photos: !!moments };
   return CHILD_TABS.filter((t) => on[t]);
 }
 
@@ -84,6 +86,44 @@ async function AttendanceTab({ kid }: { kid: Kid }) {
 }
 
 async function LearningTab({ kid }: { kid: Kid }) {
+  const db = createAdminClient();
+  const [quizOn, work] = await Promise.all([
+    schoolHas(db, kid.school_id, "daily_quiz"),
+    childAssignments(db, { id: kid.student_id, schoolId: kid.school_id, classId: kid.class_id }, { limit: 20 }),
+  ]);
+  const teachOn = await schoolHas(db, kid.school_id, "teacher_portal");
+  return (
+    <div className="space-y-4">
+      {teachOn && <ChildAssignments work={work} kid={kid} />}
+      {quizOn && <QuizScores kid={kid} />}
+    </div>
+  );
+}
+
+function ChildAssignments({ work, kid }: { work: StudentAssignment[]; kid: Kid }) {
+  return (
+    <Card title="Assignments" note="Work set for the class, newest first.">
+      {work.length === 0 ? <p className="text-sm text-muted-foreground">No assignments set yet.</p> : (
+        <ul className="divide-y divide-border text-sm">
+          {work.map((a) => (
+            <li key={a.id} className="flex items-center justify-between gap-3 py-2.5">
+              <span className="min-w-0">
+                <span className="block truncate text-ink">{a.title}</span>
+                <span className="block truncate text-xs text-muted-foreground">{a.subject} · due {new Date(a.due_at).toLocaleString("en-NG", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: kid.timezone })}</span>
+              </span>
+              <span className="flex shrink-0 items-center gap-2">
+                {a.submission?.mark != null && <strong className="tabular-nums text-ink">{markText(a.submission.mark, a.max_mark)}</strong>}
+                <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", STATE_TONE[a.state])}>{STATE_LABEL[a.state]}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+async function QuizScores({ kid }: { kid: Kid }) {
   const scores = (await parentQuizScores(createAdminClient(), kid.school_id, [kid.student_id])).get(kid.student_id);
   if (!scores) return <Card title="Quiz scores"><p className="text-sm text-muted-foreground">The school doesn&apos;t share quiz scores with parents.</p></Card>;
   return (

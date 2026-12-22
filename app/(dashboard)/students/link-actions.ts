@@ -4,12 +4,13 @@ import { revalidatePath } from "next/cache";
 import { isAdminRole } from "@/lib/auth/roles";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { writeAudit } from "@/lib/audit";
+import { checkRateLimitShared } from "@/lib/rate-limit-shared";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { idSchema } from "@/lib/validation";
 import type { ActionState } from "@/components/forms/field";
 import {
-  deliverParentInvite, deliverStudentInvite, ensureStudentLogin, familyTemplateReady, parentLinkStates, setStudentPassword, studentPasswordProblem,
+  deliverParentInvite, deliverStudentInvite, ensureStudentLogin, familyTemplateReady, parentLinkStates, setStudentPassword, studentLinkState, studentPasswordProblem,
   type FamilyDelivery, type FamilyLink,
 } from "@/lib/family-invites";
 
@@ -126,4 +127,51 @@ export async function sendClassParentLinks(_prev: ActionState, fd: FormData): Pr
   if (!pairs.size) return { errors: { _form: "No parents on file for this class yet." } };
   const parts = [`${sent} sent`, skipped ? `${skipped} already signed in or waiting` : "", failed ? `${failed} could not be sent` : ""].filter(Boolean);
   return failed && !sent ? { errors: { _form: `Nothing was sent (${parts.join(", ")}). Check the WhatsApp settings.` } } : { ok: `Parent links: ${parts.join(", ")}.` };
+}
+
+export type ClassStudentLinksState = ActionState & { invites?: (FamilyLink & { child: string })[] };
+
+/**
+ * "Student logins" for a class (admins, or the class teacher of that class): a set-password link for every student who
+ * has no working login and no link waiting, sent to their first parent on WhatsApp. Without the approved template the
+ * links are shown to send one by one instead. Never more than 60 at once.
+ */
+export async function sendClassStudentLinks(_prev: ClassStudentLinksState, fd: FormData): Promise<ClassStudentLinksState> {
+  const user = await requireSchoolArea("students");
+  const classId = idSchema.safeParse(fd.get("class_id"));
+  if (!classId.success) return { errors: { _form: "Choose a class." } };
+  const supabase = await createClient();
+  if (!isAdminRole(user.role)) {
+    const { data: teaches } = user.role === "teacher" ? await supabase.rpc("teaches_class", { target_class: classId.data }) : { data: false };
+    if (teaches !== true) return { errors: { _form: "Only school admins and this class's teacher can do this." } };
+  }
+  if (!(await checkRateLimitShared(`class-student-links:${user.id}`, { max: 6, windowMs: 60 * 60_000 })).ok) return { errors: { _form: "You've done this several times in the last hour. Please wait a little." } };
+  const db = createAdminClient();
+  const { data: rows } = await db.from("students").select("id, first_name, login_id, school_id, student_guardians(guardians(id, name, phone, created_at))")
+    .eq("school_id", user.schoolId).eq("class_id", classId.data).eq("status", "active").order("first_name").limit(200);
+  if (!rows?.length) return { errors: { _form: "No students in this class yet." } };
+  const school = await schoolName(user.schoolId);
+  let sent = 0, failed = 0, skipped = 0, noParent = 0;
+  const invites: (FamilyLink & { child: string })[] = [];
+  for (const s of rows) {
+    if (sent + invites.length >= 60) break;
+    const st = await studentLinkState(db, { id: s.id, login_id: s.login_id, school_id: s.school_id });
+    if (st.state === "active" || st.state === "ready" || st.state === "invited") { skipped++; continue; }
+    const g = ((s.student_guardians ?? []) as unknown as { guardians: { id: string; name: string; phone: string; created_at: string } | null }[])
+      .map((l) => l.guardians).filter((x): x is { id: string; name: string; phone: string; created_at: string } => !!x?.phone)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+    if (!g) { noParent++; continue; }
+    const d = await deliverStudentInvite(db, { studentId: s.id, parentName: g.name, childFirst: s.first_name, schoolId: user.schoolId, school, phone: g.phone, actorId: user.id });
+    if (d.status === "sent") sent++;
+    else if (d.status === "share") invites.push({ ...d.invite, child: s.first_name });
+    else failed++;
+  }
+  revalidatePath("/students");
+  revalidatePath(`/teach/class/${classId.data}`);
+  const parts = [
+    sent ? `${sent} sent on WhatsApp` : "", invites.length ? `${invites.length} ready to send from your WhatsApp` : "",
+    skipped ? `${skipped} already have a login or a link waiting` : "", noParent ? `${noParent} have no parent's number` : "", failed ? `${failed} could not be made` : "",
+  ].filter(Boolean);
+  if (!sent && !invites.length) return failed ? { errors: { _form: `Nothing was sent (${parts.join(", ")}).` } } : { ok: `Nothing to send: ${parts.join(", ")}.` };
+  return { ok: `Student logins: ${parts.join(", ")}.`, invites };
 }

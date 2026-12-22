@@ -16,6 +16,9 @@ import { quizStudent, studentQuizzes, type StudentQuizCard } from "@/lib/quiz-se
 import { friendlyTime, localDate } from "@/lib/time";
 import { studentSignOut } from "@/app/s/[slug]/student/actions";
 import { LaptopTimeout } from "./laptop-timeout";
+import { isStudentTab, type StudentTab } from "@/lib/assignments";
+import { portalStudent } from "@/lib/teach-server";
+import { PortalTab, StudentTabs } from "./portal";
 
 export const metadata: Metadata = { title: "My day", robots: { index: false, follow: false } };
 
@@ -26,7 +29,14 @@ type Me = {
 
 const dayName = (date: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
 
-async function MyDay() {
+/** Today stays phone-width; the portal's other tabs use the laptop's width. */
+async function MyDayFor({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams;
+  const wide = isStudentTab(tab) && tab !== "today";
+  return <div className={wide ? "" : "mx-auto max-w-md"}><MyDay tab={tab} /></div>;
+}
+
+async function MyDay({ tab: asked }: { tab: string | undefined }) {
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user || !isStudentEmail(auth.user.email)) redirect("/student");
@@ -45,6 +55,8 @@ async function MyDay() {
   const admin = createAdminClient();
   const quizMe = await quizStudent(admin, auth.user.id);
   const quizzes = quizMe ? await studentQuizzes(admin, quizMe) : [];
+  const portal = await portalStudent(admin, auth.user.id);
+  const tab: StudentTab = portal && isStudentTab(asked) ? asked : "today";
   const today = localDate(new Date(), me.timezone);
   const t = me.days.find((d) => d.date === today);
   const late = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: me.timezone }).format(new Date(iso)) > me.resumption_time.slice(0, 5);
@@ -61,9 +73,12 @@ async function MyDay() {
           <h1 className="truncate text-2xl font-semibold text-ink">Hello, {me.first_name}</h1>
         </div>
       </header>
+      {portal && <StudentTabs tab={tab} />}
       {me.school_status === "suspended" && (
         <p role="status" className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950">TapIn is paused for your school at the moment.</p>
       )}
+      {tab !== "today" && portal && <PortalTab tab={tab} student={portal} />}
+      {tab === "today" && <>
       <section className="surface rounded-2xl p-5" aria-labelledby="today-h">
         <h2 id="today-h" className="text-sm font-medium text-muted-foreground">Today</h2>
         <p className="mt-1 text-xl font-semibold text-ink">
@@ -97,6 +112,7 @@ async function MyDay() {
           </ul>
         )}
       </section>
+      </>}
       <SignOut />
       <LaptopTimeout />
     </>
@@ -142,11 +158,11 @@ function SignOut() {
 }
 
 /** A signed-in student's own page: their class, today's arrival and their attendance. Nothing about anyone else. */
-export default function MyDayPage() {
+export default function MyDayPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   return (
     <main id="main" className="canvas min-h-dvh px-4 py-8">
-      <div className="mx-auto w-full max-w-md">
-        <Suspense fallback={<div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-40" /><Skeleton className="h-60" /></div>}><MyDay /></Suspense>
+      <div className="mx-auto w-full max-w-4xl">
+        <Suspense fallback={<div className="mx-auto max-w-md space-y-4"><Skeleton className="h-16" /><Skeleton className="h-40" /><Skeleton className="h-60" /></div>}><MyDayFor searchParams={searchParams} /></Suspense>
         <div className="mt-10 flex justify-center"><PoweredBy /></div>
       </div>
     </main>

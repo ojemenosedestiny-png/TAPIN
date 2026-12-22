@@ -1,5 +1,6 @@
 import { isAdminRole } from "@/lib/auth/roles";
 import { ClassParentLinks } from "./family-links";
+import { ClassStudentLogins } from "./class-student-logins";
 import { familyTemplateReady } from "@/lib/family-invites";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -86,8 +87,11 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
 
       <StudentFilters classes={classes ?? []} q={sp.q ?? ""} classId={classId ?? ""} card={card ?? ""} consent={consentPending ? "pending" : ""} isAdmin={isAdmin} />
 
-      {isAdmin && classId && familyTemplateReady("parent_invite") && (
-        <div className="mb-4"><ClassParentLinks classId={classId} className={(classes ?? []).find((c) => c.id === classId)?.name ?? "this class"} /></div>
+      {classId && (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          {isAdmin && familyTemplateReady("parent_invite") && <ClassParentLinks classId={classId} className={(classes ?? []).find((c) => c.id === classId)?.name ?? "this class"} />}
+          <ClassStudentLogins classId={classId} />
+        </div>
       )}
 
       {(rows ?? []).length === 0 ? (

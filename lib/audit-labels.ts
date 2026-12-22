@@ -72,6 +72,12 @@ export const AUDIT_GROUPS: Record<string, { label: string; actions: Record<strin
       "message.reply": "Replied to a parent", "message.close": "Closed a parent conversation", "message.reopen": "Reopened a parent conversation",
     },
   },
+  teacher_portal: {
+    label: "Teacher portal",
+    actions: {
+      "assignment.set": "Set an assignment", "assignment.mark": "Marked an assignment", "assignment.remove": "Removed an assignment",
+    },
+  },
   timetable: {
     label: "Timetable and boards",
     actions: {

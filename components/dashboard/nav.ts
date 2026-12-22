@@ -1,5 +1,5 @@
 import {
-  Banknote, Bell, BookOpen, History, ListChecks, LifeBuoy, Nfc, Wallet, CalendarCheck, CreditCard, FileBarChart, GraduationCap, Settings, Smartphone, Users, Building2, Presentation, UserRound, ShieldCheck, Siren, Tag, FileText, Repeat, ShoppingCart, Activity, Store, MessageSquareQuote, Receipt, HeartPulse, ShieldAlert as SafetyIcon, FileWarning, Camera, NotebookPen, MonitorPlay, CalendarDays, ClipboardCheck, ChartNoAxesColumn, Inbox, Megaphone, HousePlus, DoorOpen, Church, Baby,
+  Banknote, Bell, BookOpen, History, ListChecks, LifeBuoy, Nfc, Wallet, CalendarCheck, CreditCard, FileBarChart, GraduationCap, Settings, Smartphone, Users, Building2, Presentation, UserRound, ShieldCheck, Siren, Tag, FileText, Repeat, ShoppingCart, Activity, Store, MessageSquareQuote, Receipt, HeartPulse, ShieldAlert as SafetyIcon, FileWarning, Camera, NotebookPen, MonitorPlay, CalendarDays, ClipboardCheck, ChartNoAxesColumn, Inbox, Megaphone, School, HousePlus, DoorOpen, Church, Baby,
   type LucideIcon,
 } from "lucide-react";
 import { canAccessAs, type Area, type OrgKind, type Role } from "@/lib/auth/roles";
@@ -24,6 +24,7 @@ const ITEMS: NavItem[] = [
   { area: "services", label: "Services", href: "/services", icon: Church, feature: "church_checkin" },
   { area: "staff", label: "Staff", href: "/staff", icon: Users },
   { area: "lessons", label: "Lessons", href: "/lessons", icon: Presentation, feature: "lessons" },
+  { area: "teach", label: "My teaching", href: "/teach", icon: School, feature: "teacher_portal" },
   { area: "scheme", label: "Scheme of work", href: "/scheme", icon: NotebookPen, feature: "scheme_of_work" },
   { area: "lesson", label: "Lesson mode", href: "/lesson", icon: MonitorPlay, feature: "lesson_loop" },
   { area: "quiz", label: "Quizzes", href: "/quiz", icon: ClipboardCheck, feature: "daily_quiz" },
