@@ -45,6 +45,12 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "subjects", order: "id" },
   { name: "lesson_settings", order: "school_id" },
   { name: "teacher_assignments", order: "id" },
+  // The scheme of work (files in the lesson-resources bucket are not in the backup). Before lessons,
+  // which point at the week they taught.
+  { name: "academic_terms", order: "starts_on" },
+  { name: "schemes", order: "created_at" },
+  { name: "scheme_weeks", order: "updated_at" },
+  { name: "scheme_resources", order: "created_at" },
   { name: "lessons", order: "id", recent: { column: "date", days: 30 } },
   { name: "pickup_people", order: "id" },
   { name: "pickup_people_students", order: "person_id" },
