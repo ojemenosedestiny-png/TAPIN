@@ -14,7 +14,9 @@ export function lockKey(kind: "staff" | "parent" | "student", who: string): stri
   return createHash("sha256").update(`tapin-lock:${kind}:${who.trim().toLowerCase()}`).digest("hex");
 }
 
-const minutesLeft = (until: string | null | undefined) => (until ? Math.max(1, Math.ceil((Date.parse(until) - Date.now()) / 60_000)) : null);
+// Capped at 15: this server's clock and the database's can differ by a few seconds.
+const minutesLeft = (until: string | null | undefined) =>
+  until ? Math.min(LOCK_MINUTES, Math.max(1, Math.ceil((Date.parse(until) - Date.now()) / 60_000))) : null;
 
 /** Minutes until the lock ends, or null if not locked. */
 export async function lockedFor(key: string): Promise<number | null> {
