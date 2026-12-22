@@ -11,14 +11,14 @@ export function isSignInGroup(v: unknown): v is SignInGroup {
   return typeof v === "string" && (SIGN_IN_GROUPS as readonly string[]).includes(v);
 }
 
-/** The sign-in page this device used last at this address ("parent" too), so the address opens on it. */
+/** The sign-in page this device used last at this address ("parent" and "student" too), so the address opens on it. */
 export const LAST_SIGN_IN_COOKIE = "tapin_sign_in";
 export const LAST_SIGN_IN_OPTIONS = { path: "/", httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", maxAge: 400 * 24 * 60 * 60 };
-export type RememberedPage = SignInGroup | "parent";
+export type RememberedPage = SignInGroup | "parent" | "student";
 export function isRememberedPage(v: unknown): v is RememberedPage {
-  return v === "parent" || isSignInGroup(v);
+  return v === "parent" || v === "student" || isSignInGroup(v);
 }
-export const PAGE_PATH: Record<RememberedPage, string> = { director: "/director", staff: "/staff", teacher: "/teacher", parent: "/parent/login" };
+export const PAGE_PATH: Record<RememberedPage, string> = { director: "/director", staff: "/staff", teacher: "/teacher", parent: "/parent/login", student: "/student" };
 
 /** Which page a role signs in on. A Principal is a school admin who uses the Director's page. */
 export function groupOf(role: Role, title?: Title | null): SignInGroup | null {

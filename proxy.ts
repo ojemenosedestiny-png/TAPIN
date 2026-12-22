@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { areaForPath } from "@/lib/auth/roles";
 import { DEV_SCHOOL_COOKIE, SCHOOL_HEADER, isSlug, slugFromHost } from "@/lib/school-site";
 import { LAST_ACTIVE_COOKIE, LAST_ACTIVE_OPTIONS, isIdleExpired } from "@/lib/auth/idle";
+import { isStudentEmail } from "@/lib/family-invites-shared";
 
 /** Pages that look different on a school's own address before anyone signs in: shown from app/s/[slug]/… instead. */
 const SCHOOL_PAGES = ["/login", "/forgot", "/parent/login"];
@@ -105,7 +106,11 @@ export async function proxy(request: NextRequest) {
   const groupPage = GROUP_PAGES.includes(pathname);
 
   const isParentPage = pathname === "/parent" || (pathname.startsWith("/parent/") && pathname !== "/parent/login");
+  const isStudentPage = pathname === "/my-day";
   if (!user) {
+    // Students sign in on their school's address only.
+    if (pathname === "/student") return slug ? rewriteTo(`/s/${slug}/student`) : redirectTo("/login");
+    if (isStudentPage) return redirectTo(slug ? "/student" : "/login");
     // A school's address: its front page has a button for each way in, and each group has its own sign-in page.
     if (slug && pathname === "/") return rewriteTo(`/s/${slug}/signin`);
     if (slug && groupPage) return rewriteTo(`/s/${slug}/signin${pathname}`);
@@ -114,21 +119,27 @@ export async function proxy(request: NextRequest) {
     if (protectedArea) return redirectTo("/login"); // "/" is the public home page
     return response;
   }
-  // Parents sign in with a phone number and have no email; staff always have an email.
-  const isParent = !!user.phone && !user.email;
+  // Parents sign in with a phone number and have no email; students have a TapIn-made address; staff a real email.
+  const isStudent = isStudentEmail(user.email);
+  const isParent = !isStudent && !!user.phone && !user.email;
 
   const now = Date.now();
   if (isIdleExpired(request.cookies.get(LAST_ACTIVE_COOKIE)?.value, now)) {
     await supabase.auth.signOut();
-    const res = redirectTo(isParent ? "/parent/login" : "/login", "idle");
+    const res = redirectTo(isStudent ? "/student" : isParent ? "/parent/login" : "/login", "idle");
     res.cookies.delete(LAST_ACTIVE_COOKIE);
     return res;
   }
 
   // Already signed in: a group's sign-in page goes to their dashboard (/staff is the Staff page itself).
-  if (groupPage && pathname !== "/staff") return redirectTo("/");
+  if (groupPage && pathname !== "/staff") return redirectTo(isStudent ? "/my-day" : "/");
 
-  if (isParent) {
+  if (isStudent) {
+    // Students only ever see their own page.
+    if (!isStudentPage) return redirectTo("/my-day");
+  } else if (isStudentPage || pathname === "/student") {
+    return redirectTo(isParent ? "/parent" : "/today");
+  } else if (isParent) {
     // Parents only ever see the parent portal.
     if (pathname === "/" || pathname === "/login" || pathname === "/parent/login" || protectedArea) return redirectTo("/parent");
   } else {
@@ -143,5 +154,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Skip static files, images, the kiosk, the till, a church's hall screen and passes, and their APIs (no staff session).
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|opengraph-image|manifest.webmanifest|sw.js|pwa-icon|apple-icon|icon.svg|kiosk|till|hall/|pass/|reader|api/pos|api/reader|api/tap|api/lesson|api/pickup|api/emergency|api/whatsapp|api/kiosk|api/church|api/school-logo|api/voice|api/flutterwave|api/opay|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|opengraph-image|manifest.webmanifest|sw.js|pwa-icon|apple-icon|icon.svg|kiosk|till|hall/|pass/|reader|api/pos|api/reader|api/tap|api/lesson|api/pickup|api/emergency|api/whatsapp|api/kiosk|api/student-login|api/church|api/school-logo|api/voice|api/flutterwave|api/opay|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };

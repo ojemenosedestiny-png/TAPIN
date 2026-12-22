@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireSchoolArea } from "@/lib/auth/session";
+import { isAdminRole } from "@/lib/auth/roles";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { schoolTeam } from "@/lib/team";
@@ -60,4 +61,19 @@ export async function deleteClass(_prev: ActionState, formData: FormData): Promi
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "class.delete", entity: "classes", entityId: id.data, details: { name: data.name } });
   revalidatePath("/classes");
   return { ok: `${data.name} deleted.` };
+}
+
+/** Younger classes: students sign in on a school laptop by tapping their card instead of typing a password. */
+export async function setCardSignIn(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireSchoolArea("classes");
+  if (!isAdminRole(user.role)) return { errors: { _form: "Only school admins can change this." } };
+  const id = idSchema.safeParse(formData.get("id"));
+  if (!id.success) return { errors: { _form: "Invalid class." } };
+  const on = formData.get("on") === "1";
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("classes").update({ card_sign_in: on }).eq("id", id.data).select("name").maybeSingle(); // RLS: own school
+  if (error || !data) return { errors: { _form: "Could not save. Please try again." } };
+  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "class.card_sign_in", entity: "classes", entityId: id.data, details: { on } });
+  revalidatePath("/classes");
+  return { ok: on ? `${data.name} can sign in by tapping their card.` : `${data.name} signs in with a password.` };
 }

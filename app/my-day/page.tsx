@@ -1,0 +1,116 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { LogOut } from "lucide-react";
+import { PoweredBy } from "@/components/brand/powered-by";
+import { BrandStyle } from "@/components/brand/school-brand";
+import { SchoolLogo } from "@/components/brand/school-logo";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { brandById } from "@/lib/brand-server";
+import { isStudentEmail } from "@/lib/family-invites";
+import { createClient } from "@/lib/supabase/server";
+import { friendlyTime, localDate } from "@/lib/time";
+import { studentSignOut } from "@/app/s/[slug]/student/actions";
+import { LaptopTimeout } from "./laptop-timeout";
+
+export const metadata: Metadata = { title: "My day", robots: { index: false, follow: false } };
+
+type Me = {
+  first_name: string; last_name: string; admission_no: string; class_name: string | null; school_name: string; school_id: string;
+  timezone: string; resumption_time: string; school_status: string; days: { date: string; in: string | null; out: string | null }[];
+};
+
+const dayName = (date: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
+
+async function MyDay() {
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user || !isStudentEmail(auth.user.email)) redirect("/student");
+  const { data } = await supabase.rpc("student_me", { p_days: 90 });
+  const me = data as Me | null;
+  if (!me) {
+    return (
+      <div className="surface rounded-xl p-6 text-center">
+        <p className="font-medium text-ink">Your login isn&apos;t active.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Ask your teacher.</p>
+        <SignOut />
+      </div>
+    );
+  }
+  const brand = await brandById(me.school_id);
+  const today = localDate(new Date(), me.timezone);
+  const t = me.days.find((d) => d.date === today);
+  const late = (iso: string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: me.timezone }).format(new Date(iso)) > me.resumption_time.slice(0, 5);
+  const inSchool = me.days.filter((d) => d.in);
+  const onTime = inSchool.filter((d) => !late(d.in!)).length;
+
+  return (
+    <>
+      <BrandStyle brand={brand} />
+      <header className="mb-6 flex items-center gap-3">
+        {brand && <SchoolLogo brand={brand} className="size-10" />}
+        <div className="min-w-0">
+          <p className="truncate text-sm text-muted-foreground">{me.school_name}</p>
+          <h1 className="truncate text-2xl font-semibold text-ink">Hello, {me.first_name}</h1>
+        </div>
+      </header>
+      {me.school_status === "suspended" && (
+        <p role="status" className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950">TapIn is paused for your school at the moment.</p>
+      )}
+      <section className="surface rounded-2xl p-5" aria-labelledby="today-h">
+        <h2 id="today-h" className="text-sm font-medium text-muted-foreground">Today</h2>
+        <p className="mt-1 text-xl font-semibold text-ink">
+          {t?.in ? `You arrived at ${friendlyTime(t.in, me.timezone)}` : "You haven't tapped in today"}
+        </p>
+        {t?.out && <p className="mt-1 text-sm text-muted-foreground">You left at {friendlyTime(t.out, me.timezone)}</p>}
+        <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+          <div><dt className="text-muted-foreground">Class</dt><dd className="font-medium text-ink">{me.class_name ?? "—"}</dd></div>
+          <div><dt className="text-muted-foreground">Admission no.</dt><dd className="font-medium tabular-nums text-ink">{me.admission_no}</dd></div>
+        </dl>
+      </section>
+
+      <section className="surface mt-4 rounded-2xl p-5" aria-labelledby="days-h">
+        <h2 id="days-h" className="font-semibold text-ink">My attendance</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {inSchool.length} day{inSchool.length === 1 ? "" : "s"} in school in the last 90 days, {onTime} on time.
+        </p>
+        {inSchool.length > 0 && (
+          <ul className="mt-4 divide-y divide-border">
+            {inSchool.slice(0, 10).map((d) => (
+              <li key={d.date} className="flex items-center justify-between py-2.5 text-sm">
+                <span className="text-ink">{dayName(d.date)}</span>
+                <span className="tabular-nums text-muted-foreground">
+                  {friendlyTime(d.in!, me.timezone)}{d.out ? ` – ${friendlyTime(d.out, me.timezone)}` : ""}
+                  {late(d.in!) && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-900">Late</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <SignOut />
+      <LaptopTimeout />
+    </>
+  );
+}
+
+function SignOut() {
+  return (
+    <form action={studentSignOut} className="mt-6">
+      <Button type="submit" variant="outline" className="h-12 w-full text-base"><LogOut className="size-5" aria-hidden /> Sign out</Button>
+    </form>
+  );
+}
+
+/** A signed-in student's own page: their class, today's arrival and their attendance. Nothing about anyone else. */
+export default function MyDayPage() {
+  return (
+    <main id="main" className="canvas min-h-dvh px-4 py-8">
+      <div className="mx-auto w-full max-w-md">
+        <Suspense fallback={<div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-40" /><Skeleton className="h-60" /></div>}><MyDay /></Suspense>
+        <div className="mt-10 flex justify-center"><PoweredBy /></div>
+      </div>
+    </main>
+  );
+}

@@ -22,6 +22,7 @@ import { AssistantCard } from "@/components/parent/assistant-card";
 import { loadAssistantNumber } from "@/lib/assistant-number";
 import { ParentPickup, type ParentPickupPerson } from "./pickup";
 import { parentSignOut } from "./login/actions";
+import { ParentPassword } from "./parent-password";
 import { BrandStyle } from "@/components/brand/school-brand";
 import { SchoolWordmark } from "@/components/brand/school-logo";
 import { siteSchool } from "@/lib/brand-server";
@@ -181,6 +182,11 @@ async function Portal() {
         <h2 id="alerts-how" className="font-semibold text-ink">How should the school reach you?</h2>
         <p className="mb-3 mt-1 text-sm text-muted-foreground">Arrival, departure, late and absence alerts.</p>
         <ChannelChoice current={unique[0]!.channel} />
+      </section>
+
+      <section className="motion-rise rounded-2xl border border-border bg-card p-5" aria-labelledby="password-h">
+        <h2 id="password-h" className="mb-3 font-semibold text-ink">Signing in</h2>
+        <ParentPassword hasPassword={!!auth.user.user_metadata?.password_set} />
       </section>
 
       {assistant && (

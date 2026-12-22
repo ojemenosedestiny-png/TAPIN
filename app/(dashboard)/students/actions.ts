@@ -10,6 +10,7 @@ import { fieldErrors, guardianSchema, idSchema, studentSchema } from "@/lib/vali
 import type { ActionState } from "@/components/forms/field";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PHOTO_BUCKET } from "@/lib/photos";
+import { autoSendParentLink } from "@/lib/family-invites";
 
 async function adminOnly() {
   const user = await requireSchoolArea("students");
@@ -102,6 +103,7 @@ export async function addGuardian(_prev: ActionState, formData: FormData): Promi
     return { errors: { _form: "Could not link the guardian." } };
   }
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "guardian.link", entity: "student_guardians", entityId: student.id, details: { guardian_id: guardian.id } });
+  await autoSendParentLink(createAdminClient(), user.schoolId, guardian.id, student.id, user.id); // only if the school switched it on
   revalidatePath("/students");
   return { ok: `${guardian.name} added.` };
 }
@@ -154,8 +156,11 @@ export async function deleteStudent(_prev: ActionState, formData: FormData): Pro
   const db = createAdminClient();
   const { count: payments } = await db.from("parent_payments").select("id", { count: "exact", head: true }).eq("student_id", s.id);
   if (payments) return { errors: { _form: "This student has payments on record, so they can't be deleted. Set their status to Withdrawn instead." } };
+  const login = await db.from("students").select("login_id").eq("id", s.id).maybeSingle(); // fails harmlessly before the update
   const { error } = await db.rpc("delete_student_records", { p_ids: [s.id] });
   if (error) return { errors: { _form: "Could not delete the student. Please try again." } };
+  const loginId = (login.data?.login_id as string | null | undefined) ?? null;
+  if (loginId) await db.auth.admin.deleteUser(loginId).catch(() => {}); // their own login goes with them
   if (s.photo_url) await db.storage.from(PHOTO_BUCKET).remove([s.photo_url]).catch(() => {});
   await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "student.delete", entity: "students", entityId: s.id, details: { admission_no: s.admission_no } });
   revalidatePath("/students");

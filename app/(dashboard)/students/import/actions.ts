@@ -2,6 +2,9 @@
 
 import { isAdminRole } from "@/lib/auth/roles";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { autoSendParentLink } from "@/lib/family-invites";
 import { z } from "zod";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -112,6 +115,15 @@ export async function commitImport(rowsInput: ImportRow[]): Promise<CommitResult
       if (error) return { ok: false, error: "Students were saved, but guardians could not be. Run the import again to retry." };
       for (const g of data ?? []) guardianId.set(g.phone, g.id);
       guardiansCreated = data?.length ?? 0;
+      // New parents get their link after the import has answered, if the school switched that on (checked inside).
+      const fresh = (data ?? []).map((g) => ({ guardian: g.id, student: studentId.get(rows.find((r) => r.guardians.some((x) => x.phone === g.phone))?.admission_no ?? "") }))
+        .filter((p): p is { guardian: string; student: string } => !!p.student);
+      if (fresh.length) {
+        after(async () => {
+          const db = createAdminClient();
+          for (const p of fresh) await autoSendParentLink(db, user.schoolId, p.guardian, p.student, user.id);
+        });
+      }
     }
 
     const links = rows.flatMap((r) =>

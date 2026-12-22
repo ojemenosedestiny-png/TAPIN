@@ -1,17 +1,39 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatNgPhone } from "@/lib/phone";
-import { requestCode, verifyCode, type ParentLoginState } from "./actions";
+import { requestCode, signInWithPassword, verifyCode, type ParentLoginState } from "./actions";
 
 export function ParentLoginForm() {
   const [phoneState, askCode, sending] = useActionState<ParentLoginState, FormData>(requestCode, { step: "phone" });
   const [codeState, check, checking] = useActionState<ParentLoginState, FormData>(verifyCode, { step: "code" });
   const onCodeStep = phoneState.step === "code" && codeState.step !== "phone";
   const phone = phoneState.phone;
+  const [usePassword, setUsePassword] = useState(false);
+  const [pwState, signIn, signingIn] = useActionState<ParentLoginState, FormData>(signInWithPassword, { step: "phone" });
+
+  if (usePassword) {
+    return (
+      <div className="space-y-4">
+        <form action={signIn} className="space-y-5" noValidate>
+          {pwState.error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">{pwState.error}</p>}
+          <div className="space-y-2">
+            <Label htmlFor="phone">Your mobile number</Label>
+            <Input id="phone" name="phone" type="tel" inputMode="tel" autoComplete="username" placeholder="0803 123 4567" className="h-11 text-base" required />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="password">Password</Label>
+            <Input id="password" name="password" type="password" autoComplete="current-password" className="h-11 text-base" required />
+          </div>
+          <Button type="submit" className="motion-press h-11 w-full" disabled={signingIn}>{signingIn ? "Signing in…" : "Sign in"}</Button>
+        </form>
+        <button type="button" onClick={() => setUsePassword(false)} className="block w-full text-center text-sm text-muted-foreground hover:text-ink hover:underline">Get a code by WhatsApp instead</button>
+      </div>
+    );
+  }
 
   if (!onCodeStep) {
     return (
@@ -23,6 +45,7 @@ export function ParentLoginForm() {
           <p className="text-xs text-muted-foreground">The number your child&apos;s school has on file for you.</p>
         </div>
         <Button type="submit" className="motion-press h-11 w-full" disabled={sending}>{sending ? "Sending…" : "Text me a code"}</Button>
+        <button type="button" onClick={() => setUsePassword(true)} className="block w-full text-center text-sm text-muted-foreground hover:text-ink hover:underline">I have a password</button>
       </form>
     );
   }

@@ -23,10 +23,11 @@ export const POST = schoolAdminPost(deviceSchema, async ({ user, input }) => {
   }
   const sharedRoom = input.shared_room === true;
   if (sharedRoom && !(await schoolHas(db, user.schoolId, "class_mode"))) return jsonError(403, "Class readers aren't part of your package.");
+  const studentLogin = input.student_login === true;
   const token = generateDeviceToken();
   const { data, error } = await db
     .from("devices")
-    .insert({ school_id: user.schoolId, name: input.name, token_hash: hashDeviceToken(token), vendor_id: vendorId, class_id: classId, shared_room: sharedRoom })
+    .insert({ school_id: user.schoolId, name: input.name, token_hash: hashDeviceToken(token), vendor_id: vendorId, class_id: classId, shared_room: sharedRoom, ...(studentLogin ? { student_login: true } : {}) })
     .select("id, name, created_at")
     .single();
   if (error) {
@@ -35,7 +36,7 @@ export const POST = schoolAdminPost(deviceSchema, async ({ user, input }) => {
   }
   await writeAudit({
     schoolId: user.schoolId, actorId: user.id, action: "device.create", entity: "devices", entityId: data.id,
-    details: { name: data.name, till: !!vendorId, reader: !!classId || sharedRoom, shared_room: sharedRoom },
+    details: { name: data.name, till: !!vendorId, reader: !!classId || sharedRoom, shared_room: sharedRoom, student_login: studentLogin },
   });
-  return NextResponse.json({ id: data.id, name: data.name, token, till: !!vendorId, reader: !!classId || sharedRoom }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ id: data.id, name: data.name, token, till: !!vendorId, reader: !!classId || sharedRoom, studentLogin }, { headers: { "Cache-Control": "no-store" } });
 });

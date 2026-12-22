@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { BookOpen, Briefcase, ChevronRight, Landmark, Users, type LucideIcon } from "lucide-react";
+import { BookOpen, Briefcase, ChevronRight, GraduationCap, Landmark, Users, type LucideIcon } from "lucide-react";
 import { ThemeToggle } from "@/components/theme/theme";
 import { PoweredBy } from "@/components/brand/powered-by";
 import { BrandStyle } from "@/components/brand/school-brand";
@@ -13,6 +13,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { schoolSignInGroups } from "@/lib/team";
 import { GROUP_TEXT, LAST_SIGN_IN_COOKIE, PAGE_PATH, SIGN_IN_GROUPS, isRememberedPage, type RememberedPage } from "@/lib/auth/sign-in-pages";
 import { formatNgPhone } from "@/lib/phone";
+import { schoolHasStudentSignIn } from "@/lib/student-signin";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ choose?: string }> };
 
@@ -21,14 +22,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: brand ? { absolute: `Sign in · ${brand.name}` } : "Sign in" };
 }
 
-const ICON: Record<RememberedPage, LucideIcon> = { director: Landmark, staff: Briefcase, teacher: BookOpen, parent: Users };
+const ICON: Record<RememberedPage, LucideIcon> = { director: Landmark, staff: Briefcase, teacher: BookOpen, parent: Users, student: GraduationCap };
 const PARENT = { button: "Parents", hint: "Sign in with your phone number" };
+const STUDENT = { button: "Students", hint: "Sign in with your admission number" };
 
 async function Chooser({ params, searchParams }: Props) {
   const brand = await brandBySlug((await params).slug);
   if (brand?.kind !== "school") redirect("/login"); // offices and churches have one sign-in page
-  const groups = await schoolSignInGroups(createAdminClient(), brand.id);
-  const pages: RememberedPage[] = [...SIGN_IN_GROUPS.filter((g) => groups.has(g)), "parent"];
+  const db = createAdminClient();
+  const [groups, students] = await Promise.all([schoolSignInGroups(db, brand.id), schoolHasStudentSignIn(db, brand.id)]);
+  const pages: RememberedPage[] = [...SIGN_IN_GROUPS.filter((g) => groups.has(g)), "parent", ...(students ? ["student" as const] : [])];
 
   // This device signed in here before: open on that page (the page links back here to choose another).
   const last = (await cookies()).get(LAST_SIGN_IN_COOKIE)?.value;
@@ -50,7 +53,7 @@ async function Chooser({ params, searchParams }: Props) {
         <ul className="space-y-3">
           {pages.map((p) => {
             const Icon = ICON[p];
-            const text = p === "parent" ? PARENT : GROUP_TEXT[p];
+            const text = p === "parent" ? PARENT : p === "student" ? STUDENT : GROUP_TEXT[p];
             return (
               <li key={p}>
                 <Link href={PAGE_PATH[p]}

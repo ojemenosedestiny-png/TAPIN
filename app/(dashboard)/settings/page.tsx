@@ -22,6 +22,8 @@ import { photoSettings } from "@/lib/tap-photos-server";
 import { topupLimits, spendingDefaults } from "@/lib/topups-server";
 import { LogoUpload } from "./logo";
 import { PortalSection } from "./portal-section";
+import { ParentLinksForm } from "./family-settings";
+import { familyTemplateReady } from "@/lib/family-invites";
 import { signPhotos } from "@/lib/photos";
 import { monthLabel, naira } from "@/lib/billing";
 import Link from "next/link";
@@ -56,6 +58,9 @@ export default async function SettingsPage() {
   const links = await linkStates(createAdminClient(), user.schoolId, team.map((m) => m.id));
   const notIn = new Set(team.filter((m) => links.get(m.id)?.state !== "active" && mayManageRole(user.role, m.role)).map((m) => m.id)).size;
   const photosOn = await schoolHas(createAdminClient(), user.schoolId, "photo_snap");
+  // The parent link switch (null before the sign-in update is on the database).
+  const autoRow = await createAdminClient().from("schools").select("parent_links_auto").eq("id", user.schoolId).maybeSingle();
+  const parentLinks = autoRow.error ? null : { on: !!autoRow.data?.parent_links_auto };
   const photos = photosOn ? await photoSettings(createAdminClient(), user.schoolId) : null;
   const walletLimits = (await schoolHas(createAdminClient(), user.schoolId, "wallet")) ? await topupLimits(createAdminClient(), user.schoolId) : null;
   const spending = walletLimits ? await spendingDefaults(createAdminClient(), user.schoolId) : null;
@@ -226,6 +231,17 @@ export default async function SettingsPage() {
               Toilets, changing rooms and the sick bay are never allowed. The unblurred original is deleted after 24 hours.
             </p>
             <MomentsSettingsForm values={moments} />
+          </section>
+        )}
+
+        {!org && parentLinks && (
+          <section className="surface rounded-xl p-6 shadow-sm xl:col-span-2" aria-labelledby="parent-links">
+            <h2 id="parent-links" className="text-lg font-semibold text-ink">Parent sign-in links</h2>
+            <p className="mb-4 mt-1 max-w-3xl text-sm text-muted-foreground">
+              Each parent gets their own link to the parent portal. It works once and lasts 7 days; a WhatsApp code to their number still proves it&apos;s them.
+              Two parents of one child each get their own. You can always send a link by hand from a student&apos;s page.
+            </p>
+            <ParentLinksForm on={parentLinks.on} templateReady={familyTemplateReady("parent_invite")} />
           </section>
         )}
 

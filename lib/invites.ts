@@ -43,8 +43,9 @@ export async function openInvite(db: Db, token: string): Promise<OpenInvite | nu
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const { data } = await db.from("login_invites").select("id, user_id, school_id, users!login_invites_user_id_fkey(name, email), schools(name)")
     .eq("token_hash", inviteHash(token)).is("used_at", null).gt("expires_at", new Date().toISOString()).maybeSingle();
-  if (!data) return null;
-  const u = data.users as unknown as { name: string; email: string };
+  // A parent's or a student's link has no staff login behind it (lib/family-invites.ts).
+  const u = data?.user_id ? data.users as unknown as { name: string; email: string } | null : null;
+  if (!data || !u) return null;
   return { id: data.id, userId: data.user_id, schoolId: data.school_id, name: u.name, email: u.email, school: (data.schools as unknown as { name: string }).name };
 }
 

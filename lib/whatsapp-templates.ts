@@ -49,10 +49,12 @@ export const MESSAGE_KINDS: MessageKind[] = [
   { type: "church_welcome", label: "Welcome for first-timers", group: "Churches" },
   { type: "church_pass", label: "First-timer's day pass", group: "Churches" },
   { type: "account_invite", label: "Personal link to set up a staff account", group: "Sign-in" },
+  { type: "parent_invite", label: "Personal link to set up a parent account", group: "Sign-in" },
+  { type: "student_invite", label: "Student login link (sent to a parent)", group: "Sign-in" },
 ];
 
 export type TemplateStatus = "own" | "notice" | "missing";
-const NO_NOTICE = new Set(["account_invite"]);
+const NO_NOTICE = new Set(["account_invite", "parent_invite", "student_invite"]);
 
 /** How each kind of message goes out right now: its own template, the general notice, or not at all. */
 export function templateChecklist() {

@@ -18,6 +18,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { StudentDialog } from "./student-dialog";
 import { GuardianForm } from "./guardian-form";
 import { GuardianChannel } from "./guardian-channel";
+import { FamilyStatus, ParentLinkButton, StudentLogin } from "./family-links";
+import { parentLinkStates, studentLinkState } from "@/lib/family-invites";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { smsEnabled } from "@/lib/termii";
 import { deleteStudent, unlinkGuardian } from "./actions";
 import { ConfirmDelete } from "@/components/forms/confirm-delete";
@@ -89,6 +92,21 @@ export async function StudentDrawer({ studentId, closeHref, user, classes }: {
   const name = `${s.first_name} ${s.last_name}`;
   const className = classes.find((c) => c.id === s.class_id)?.name ?? null;
   const guardianList = (guardians.data ?? []).map((g) => g.guardians as unknown as { id: string; name: string; phone: string; relationship: string | null; channel: "sms" | "whatsapp" }).filter(Boolean);
+  // Sign-in for the family: parents' own links (admins) and the student's login (admins, and teachers for their own classes).
+  const db = createAdminClient();
+  const teaches = !isAdmin && user.role === "teacher" && !!s.class_id && s.status === "active"
+    ? (await supabase.rpc("teaches_class", { target_class: s.class_id })).data === true : false;
+  const canLogin = (isAdmin || teaches) && s.status === "active";
+  const [loginRow, familyGuardians] = canLogin ? await Promise.all([
+    db.from("students").select("login_id").eq("id", s.id).maybeSingle(),
+    isAdmin ? Promise.resolve(guardianList) : db.from("student_guardians").select("guardians(id, name)").eq("student_id", s.id)
+      .then((r) => (r.data ?? []).map((g) => g.guardians as unknown as { id: string; name: string }).filter(Boolean)),
+  ]) : [null, []];
+  const loginReady = !!loginRow && !loginRow.error; // false until the sign-in update is on the database
+  const [parentStates, studentState] = loginReady ? await Promise.all([
+    isAdmin ? parentLinkStates(db, user.schoolId, guardianList.map((g) => g.id)) : Promise.resolve(new Map()),
+    studentLinkState(db, { id: s.id, login_id: (loginRow!.data?.login_id as string | null) ?? null, school_id: user.schoolId }),
+  ]) : [new Map(), null];
   const activeCard = (cards.data ?? []).find((c) => c.status === "active") ?? null;
   const latestCard = activeCard ?? (cards.data ?? [])[0] ?? null;
   const heat = buildHeatmap({
@@ -178,7 +196,9 @@ export async function StudentDrawer({ studentId, closeHref, user, classes }: {
                     <p className="font-medium text-ink">{g.name}{g.relationship && <span className="font-normal text-muted-foreground"> · {g.relationship}</span>}</p>
                     <p className="text-sm tabular-nums text-muted-foreground">{formatNgPhone(g.phone)}</p>
                   </div>
-                  <span className="flex items-center gap-1">
+                  <span className="flex flex-wrap items-center justify-end gap-1">
+                  {loginReady && <FamilyStatus state={parentStates.get(g.id)} who="parent" />}
+                  {loginReady && s.status === "active" && <ParentLinkButton studentId={s.id} guardianId={g.id} state={parentStates.get(g.id)} />}
                   {smsEnabled() && <GuardianChannel guardianId={g.id} channel={g.channel} />}
                   <ConfirmAction action={unlinkGuardian} fields={{ student_id: s.id, guardian_id: g.id }}
                     title={`Remove ${g.name}?`} description={`${g.name} will stop getting alerts about ${s.first_name}.`} confirmLabel="Remove"
@@ -189,6 +209,12 @@ export async function StudentDrawer({ studentId, closeHref, user, classes }: {
             </ul>
           )}
           {guardianList.length < 4 && <GuardianForm studentId={s.id} />}
+        </Section>
+      )}
+
+      {studentState && (
+        <Section title="Student login">
+          <StudentLogin studentId={s.id} firstName={s.first_name} admissionNo={s.admission_no} guardians={familyGuardians} state={studentState} />
         </Section>
       )}
 

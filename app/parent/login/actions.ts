@@ -60,3 +60,21 @@ export async function parentSignOut() {
   (await cookies()).delete(LAST_ACTIVE_COOKIE);
   redirect("/parent/login");
 }
+
+/** For parents who chose a password on their page: phone and password instead of a code. */
+export async function signInWithPassword(_prev: ParentLoginState, formData: FormData): Promise<ParentLoginState> {
+  const phone = normaliseNgPhone(String(formData.get("phone") ?? ""));
+  const password = String(formData.get("password") ?? "");
+  if (!phone || !password) return { step: "phone", error: "Enter your mobile number and your password." };
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  if (!(await checkRateLimitShared(`parent-pw-ip:${ip}`, { max: 20, windowMs: 15 * 60_000 })).ok || !(await checkRateLimitShared(`parent-pw:${phone}`, { max: 5, windowMs: 15 * 60_000 })).ok) {
+    return { step: "phone", error: "Too many tries. Wait 15 minutes, or sign in with a code instead." };
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword({ phone, password });
+  if (error) return { step: "phone", error: "That number and password don't match. Check them, or sign in with a code instead." };
+  const jar = await cookies();
+  jar.set(LAST_ACTIVE_COOKIE, String(Date.now()), LAST_ACTIVE_OPTIONS);
+  jar.set(LAST_SIGN_IN_COOKIE, "parent", LAST_SIGN_IN_OPTIONS);
+  redirect("/parent");
+}

@@ -16,6 +16,8 @@ export type KioskDevice = {
   school: { id: string; name: string; logo_url: string | null; timezone: string; resumption_time: string; closing_time: string; handover_enabled?: boolean; staff_pin_required?: boolean; staff_photo?: boolean; staff_alerts?: boolean; staff_from?: string | null; staff_until?: string | null; kind?: string };
 };
 
+type DeviceRow = { id: string; name: string; revoked_at: string | null; vendor_id: string | null; class_id: string | null; shared_room: boolean | null; student_login?: boolean | null; schools: unknown };
+
 export type KioskAuth = { ok: true; device: KioskDevice } | { ok: false; status: number; error: string };
 
 function clientIp(req: NextRequest) {
@@ -26,9 +28,10 @@ function clientIp(req: NextRequest) {
  * Verifies "Authorization: Bearer <device token>". Only the SHA-256 hash is stored, and revoked
  * devices are refused immediately. Also marks the device as seen.
  * Each device does one job: a till (paired to a vendor) only uses the till's API ({ till: true }), a class reader (paired
- * to a class, or a shared room) only the reader's API ({ reader: true }), and a gate kiosk neither.
+ * to a class, or a shared room) only the reader's API ({ reader: true }), a student sign-in laptop only the student card
+ * sign-in ({ login: true }), and a gate kiosk none of them.
  */
-export async function authenticateKiosk(req: NextRequest, opts: { till?: boolean; reader?: boolean } = {}): Promise<KioskAuth> {
+export async function authenticateKiosk(req: NextRequest, opts: { till?: boolean; reader?: boolean; login?: boolean } = {}): Promise<KioskAuth> {
   const header = req.headers.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!/^tapin_dev_[A-Za-z0-9_-]{20,100}$/.test(token)) {
@@ -38,21 +41,24 @@ export async function authenticateKiosk(req: NextRequest, opts: { till?: boolean
   }
 
   const db = createAdminClient();
-  const { data, error } = await db
-    .from("devices")
-    .select("id, name, revoked_at, vendor_id, class_id, shared_room, schools(id, name, logo_url, timezone, resumption_time, closing_time, handover_enabled, staff_pin_required, staff_photo, staff_alerts, staff_from, staff_until, kind)")
-    .eq("token_hash", hashDeviceToken(token))
-    .maybeSingle();
+  const cols = "id, name, revoked_at, vendor_id, class_id, shared_room, schools(id, name, logo_url, timezone, resumption_time, closing_time, handover_enabled, staff_pin_required, staff_photo, staff_alerts, staff_from, staff_until, kind)";
+  const find = (c: string) => db.from("devices").select(c).eq("token_hash", hashDeviceToken(token)).maybeSingle<DeviceRow>();
+  let { data, error } = await find(`${cols}, student_login`);
+  // Before the student sign-in update is on the database there is no such column (and so no laptops yet).
+  if (error && /student_login/.test(error.message)) ({ data, error } = await find(cols));
   if (error) return { ok: false, status: 503, error: "Server unavailable. Taps are being saved." };
   if (!data) {
     const limit = await checkRateLimitShared(`kiosk-bad:${clientIp(req)}`, { max: 20, windowMs: 60_000 });
     return { ok: false, status: limit.ok ? 401 : 429, error: "This device token isn't valid." };
   }
   if (data.revoked_at) return { ok: false, status: 403, error: "This kiosk has been revoked. Ask the school admin." };
-  const role = data.vendor_id ? "till" : data.class_id || data.shared_room ? "reader" : "gate";
-  const wanted = opts.till ? "till" : opts.reader ? "reader" : "gate";
+  const role = data.vendor_id ? "till" : data.class_id || data.shared_room ? "reader" : data.student_login ? "login" : "gate";
+  const wanted = opts.till ? "till" : opts.reader ? "reader" : opts.login ? "login" : "gate";
   if (role !== wanted) {
-    const what = { till: "a tuck-shop till. Open the till screen instead.", reader: "a class reader. Open the class reader screen instead.", gate: "a gate kiosk." }[role];
+    const what = {
+      till: "a tuck-shop till. Open the till screen instead.", reader: "a class reader. Open the class reader screen instead.",
+      login: "a student sign-in laptop. Open the school's TapIn address and choose Students.", gate: "a gate kiosk.",
+    }[role];
     return { ok: false, status: 403, error: `This device is ${what}` };
   }
 

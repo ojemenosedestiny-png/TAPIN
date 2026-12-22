@@ -34,7 +34,7 @@ describe("WhatsApp only", () => {
     const after = templateChecklist();
     expect(after.notice).toBe("tapin_notice");
     // A personal link needs its own template with a button: the general notice can't carry it.
-    expect(after.kinds.filter((k) => k.status === "missing").map((k) => k.type)).toEqual(["account_invite"]);
+    expect(after.kinds.filter((k) => k.status === "missing").map((k) => k.type)).toEqual(["account_invite", "parent_invite", "student_invite"]);
     expect(new Set(MESSAGE_KINDS.map((k) => k.type)).size).toBe(MESSAGE_KINDS.length);
   });
 });

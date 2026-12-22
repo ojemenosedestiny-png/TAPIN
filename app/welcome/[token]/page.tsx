@@ -15,6 +15,9 @@ import { WelcomeForm } from "./welcome-form";
 import { myMemberships } from "@/lib/team";
 import { pickRole } from "@/lib/auth/sign-in-pages";
 import { roleLabel } from "@/lib/auth/roles";
+import { openFamilyInvite } from "@/lib/family-invites";
+import { schoolAddress } from "@/lib/school-site";
+import { ParentWelcomeForm, StudentWelcomeForm } from "./family-forms";
 
 export const metadata: Metadata = { title: "Choose your password", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
@@ -25,6 +28,8 @@ async function Welcome({ params }: { params: Params }) {
   const { token } = await params;
   const allowed = (await checkRateLimitShared(`invite-open:${ip}`, { max: 60, windowMs: 60 * 60_000 })).ok;
   const invite = allowed ? await openInvite(createAdminClient(), token) : null;
+  const family = allowed && !invite ? await openFamilyInvite(createAdminClient(), token) : null;
+  if (family) return <FamilyWelcome token={token} invite={family} />;
   if (!invite) {
     return (
       <div className="text-center">
@@ -47,6 +52,32 @@ async function Welcome({ params }: { params: Params }) {
         <p className="mt-1 text-sm text-muted-foreground">{role ? `Your ${roleLabel(role.role, role.kind, role.title)} account at ` : ""}{invite.school}</p>
       </div>
       <div className="surface rounded-xl p-6 shadow-sm"><WelcomeForm token={token} email={invite.email} /></div>
+    </>
+  );
+}
+
+async function FamilyWelcome({ token, invite }: { token: string; invite: NonNullable<Awaited<ReturnType<typeof openFamilyInvite>>> }) {
+  const db = createAdminClient();
+  const [brand, { data: school }] = await Promise.all([
+    brandById(invite.schoolId),
+    db.from("schools").select("slug").eq("id", invite.schoolId).maybeSingle(),
+  ]);
+  const signInAt = school?.slug ? `${schoolAddress(school.slug)}/student` : "your school's TapIn page, under Student";
+  return (
+    <>
+      <BrandStyle brand={brand} />
+      <div className="mb-8 flex flex-col items-center text-center">
+        {brand?.logo ? <SchoolLogo brand={brand} className="size-16" /> : <Logo className="size-14" />}
+        <h1 className="mt-4 text-[28px] font-semibold leading-tight text-ink sm:text-[34px]">
+          {invite.kind === "parent" ? `Welcome, ${invite.parentName}` : `${invite.childFirst}'s student login`}
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">{invite.kind === "parent" ? "Your parent account at " : ""}{invite.school}</p>
+      </div>
+      <div className="surface rounded-xl p-6 shadow-sm">
+        {invite.kind === "parent"
+          ? <ParentWelcomeForm token={token} phone={`the number ending ${invite.phone.slice(-4)}`} />
+          : <StudentWelcomeForm token={token} childFirst={invite.childFirst} admissionNo={invite.admissionNo} signInAt={signInAt} />}
+      </div>
     </>
   );
 }

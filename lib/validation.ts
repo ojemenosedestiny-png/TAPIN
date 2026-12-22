@@ -114,7 +114,9 @@ export const deviceSchema = z.object({
   class_id: z.string().uuid().nullish(),
   /** Set to make the device a class reader for a shared room (lab, library, hall); its name is the room. */
   shared_room: z.boolean().optional().default(false),
-}).refine((v) => [v.vendor_id, v.class_id, v.shared_room || null].filter(Boolean).length <= 1, { message: "A device does one job: a till, a class reader or a shared-room reader." });
+  /** Set to make the device a school laptop where students in "card sign-in" classes sign in by tapping their card. */
+  student_login: z.boolean().optional().default(false),
+}).refine((v) => [v.vendor_id, v.class_id, v.shared_room || null, v.student_login || null].filter(Boolean).length <= 1, { message: "A device does one job: a till, a class reader, a shared-room reader or a student sign-in laptop." });
 
 export const holderTypeSchema = z.enum(["student", "staff"]);
 

@@ -101,6 +101,20 @@ describe("proxy", () => {
     state.user = { phone: "2348031234567" };
     expect((await go("emerald.tapinsafe.app", "/director")).headers.get("location")).toBe("https://emerald.tapinsafe.app/");
   });
+  it("gives students a sign-in page on their school's address only, and keeps them on their own page", async () => {
+    expect((await go("emerald.tapinsafe.app", "/student")).headers.get("x-middleware-rewrite")).toContain("/s/emerald/student");
+    expect((await go("www.tapinsafe.app", "/student")).headers.get("location")).toBe("https://www.tapinsafe.app/login");
+    expect((await go("emerald.tapinsafe.app", "/my-day")).headers.get("location")).toBe("https://emerald.tapinsafe.app/student");
+    state.user = { email: "8f1c2f4e-0000-4000-8000-000000000001@students.tapinsafe.app" };
+    for (const p of ["/", "/student", "/today", "/students", "/parent", "/platform", "/login", "/teacher"]) {
+      expect((await go("emerald.tapinsafe.app", p)).headers.get("location"), p).toBe("https://emerald.tapinsafe.app/my-day");
+    }
+    expect((await go("emerald.tapinsafe.app", "/my-day")).headers.get("location")).toBeNull();
+    state.user = { email: "t@example.com" };
+    expect((await go("emerald.tapinsafe.app", "/my-day")).headers.get("location")).toBe("https://emerald.tapinsafe.app/today");
+    state.user = { phone: "2348031234567" };
+    expect((await go("emerald.tapinsafe.app", "/student")).headers.get("location")).toBe("https://emerald.tapinsafe.app/parent");
+  });
   it("lets ?school= stand in for the address in development", async () => {
     const r = await go("localhost:3000", "/login?school=emerald");
     expect(r.headers.get("x-middleware-rewrite")).toContain("/s/emerald/login");

@@ -9,17 +9,18 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, SelectField } from "@/components/forms/field";
 
 /** Registers a kiosk, till or class reader and shows its secret token exactly once. */
-export function RegisterDevice({ vendors = [], classes = [] }: { vendors?: { id: string; name: string }[]; classes?: { id: string; name: string }[] }) {
+export function RegisterDevice({ vendors = [], classes = [], studentLaptops = false }: { vendors?: { id: string; name: string }[]; classes?: { id: string; name: string }[]; studentLaptops?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   // "" a gate kiosk, "v:<id>" a till for that shop, "c:<id>" a class reader for that class, "room" a shared-room reader.
   const [role, setRole] = useState("");
-  const [kind, setKind] = useState<"gate" | "till" | "reader">("gate");
+  const [kind, setKind] = useState<"gate" | "till" | "reader" | "laptop">("gate");
   const vendorId = role.startsWith("v:") ? role.slice(2) : "";
   const classId = role.startsWith("c:") ? role.slice(2) : "";
   const sharedRoom = role === "room";
-  const many = vendors.length > 0 || classes.length > 0;
+  const laptop = role === "laptop";
+  const many = vendors.length > 0 || classes.length > 0 || studentLaptops;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [token, setToken] = useState<string | null>(null);
@@ -36,11 +37,11 @@ export function RegisterDevice({ vendors = [], classes = [] }: { vendors?: { id:
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, vendor_id: vendorId || null, class_id: classId || null, shared_room: sharedRoom }) });
+      const res = await fetch("/api/devices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, vendor_id: vendorId || null, class_id: classId || null, shared_room: sharedRoom, student_login: laptop }) });
       const json = await res.json();
       if (!res.ok) throw new Error(json.issues?.[0] ?? json.error ?? "Could not register the device.");
       setToken(json.token);
-      setKind(json.till ? "till" : json.reader ? "reader" : "gate");
+      setKind(json.till ? "till" : json.reader ? "reader" : json.studentLogin ? "laptop" : "gate");
       router.refresh();
     } catch (err) {
       setError((err as Error).message);
@@ -65,9 +66,10 @@ export function RegisterDevice({ vendors = [], classes = [] }: { vendors?: { id:
                 {vendors.map((v) => <option key={v.id} value={`v:${v.id}`}>Till for {v.name}</option>)}
                 {classes.map((c) => <option key={c.id} value={`c:${c.id}`}>Class reader for {c.name}</option>)}
                 {classes.length > 0 && <option value="room">Class reader for a shared room (lab, library, hall)</option>}
+                {studentLaptops && <option value="laptop">School laptop: students sign in by tapping their card</option>}
               </SelectField>
             )}
-            <Field name="name" label={sharedRoom ? "Room name" : "Device name"} placeholder={vendorId ? "Tuck shop till" : classId ? `${classes.find((c) => c.id === classId)?.name ?? "Class"} reader` : sharedRoom ? "Science lab" : "Main Gate"} value={name} onChange={(e) => setName(e.target.value)} error={error ?? undefined} required autoFocus />
+            <Field name="name" label={sharedRoom ? "Room name" : "Device name"} placeholder={vendorId ? "Tuck shop till" : classId ? `${classes.find((c) => c.id === classId)?.name ?? "Class"} reader` : sharedRoom ? "Science lab" : laptop ? "ICT room laptop 1" : "Main Gate"} value={name} onChange={(e) => setName(e.target.value)} error={error ?? undefined} required autoFocus />
             <DialogFooter><Button type="submit" disabled={busy || name.trim().length < 2}>{busy ? "Registering…" : "Register"}</Button></DialogFooter>
           </form>
         ) : (
@@ -76,6 +78,8 @@ export function RegisterDevice({ vendors = [], classes = [] }: { vendors?: { id:
               <DialogTitle>Copy the device token now</DialogTitle>
               <DialogDescription>{kind === "till"
                   ? <>Open <span className="font-mono">/till</span> on the shop&apos;s Android phone and paste it there.</>
+                  : kind === "laptop"
+                  ? <>On the laptop, open the school&apos;s TapIn address followed by <span className="font-mono">/student?laptop=1</span> and paste it there. Plug in the USB card reader. Only classes marked &quot;card sign-in&quot; can use it.</>
                   : kind === "reader"
                   ? <>Open <span className="font-mono">/reader</span> on the classroom phone or tablet and paste it there.</>
                   : <>Paste it into the kiosk at <span className="font-mono">/kiosk</span> on the gate device.</>}</DialogDescription>
