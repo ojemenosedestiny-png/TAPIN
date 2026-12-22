@@ -73,16 +73,19 @@ describe.skipIf(!enabled)("the parent portal", () => {
   it("announcements: an admin posts; parents see their school's and their own class's; walls hold", async () => {
     expect(await ms.postAnnouncement(db, me("adminA", "school_admin", ids.A), { title: "Mid-term", body: "Closes Friday", audience: "school", classId: null })).toBeTruthy();
     expect(await ms.postAnnouncement(db, me("adminA", "school_admin", ids.A), { title: "JSS2 trip", body: "Zoo", audience: "class", classId: ids.c2 })).toBeTruthy();
-    expect(await ms.postAnnouncement(db, me("adminA", "school_admin", ids.A), { title: "Sneaky", body: "x", audience: "class", classId: ids.cB })).toBeNull();
-    expect(await ms.postAnnouncement(db, me("teacher1", "teacher", ids.A), { title: "Teacher", body: "x", audience: "school", classId: null })).toBeNull();
-    await ms.postAnnouncement(db, me("adminB", "school_admin", ids.B), { title: "B only", body: "x", audience: "school", classId: null });
+    expect(await ms.postAnnouncement(db, me("adminA", "school_admin", ids.A), { title: "Sneaky", body: "Another school's class", audience: "class", classId: ids.cB })).toBeNull();
+    expect(await ms.postAnnouncement(db, me("teacher1", "teacher", ids.A), { title: "Teacher", body: "Teachers can't post", audience: "school", classId: null })).toBeNull();
+    expect(await ms.postAnnouncement(db, me("adminB", "school_admin", ids.B), { title: "B only", body: "Only for school B", audience: "school", classId: null })).toBeTruthy();
     const ada = await pp.announcementsFor(db, [{ school_id: ids.A, class_id: ids.c1 }]);
     expect(ada.map((a) => a.title)).toEqual(["Mid-term"]);
     const both = await pp.announcementsFor(db, [{ school_id: ids.A, class_id: ids.c1 }, { school_id: ids.A, class_id: ids.c2 }]);
     expect(both.map((a) => a.title).sort()).toEqual(["JSS2 trip", "Mid-term"]);
+    const { data: seenA, error: errA } = await clients.adminA!.from("announcements").select("title");
+    expect(errA).toBeNull();
+    expect(seenA?.map((a) => a.title).sort()).toEqual(["JSS2 trip", "Mid-term"]);
     const { data: seenB } = await clients.adminB!.from("announcements").select("title");
     expect(seenB?.map((a) => a.title)).toEqual(["B only"]);
-    const { error } = await clients.adminA!.from("announcements").insert({ school_id: ids.A, audience: "school", title: "Direct", body: "x" });
+    const { error } = await clients.adminA!.from("announcements").insert({ school_id: ids.A, audience: "school", title: "Direct", body: "Straight from the browser" });
     expect(error).not.toBeNull();
   });
 
