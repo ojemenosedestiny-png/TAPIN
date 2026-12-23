@@ -5,7 +5,6 @@ import Link from "next/link";
 import { ChevronRight, LogOut } from "lucide-react";
 import { PoweredBy } from "@/components/brand/powered-by";
 import { BrandStyle } from "@/components/brand/school-brand";
-import { SchoolLogo } from "@/components/brand/school-logo";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { brandById } from "@/lib/brand-server";
@@ -20,6 +19,7 @@ import { isStudentTab, type StudentTab } from "@/lib/assignments";
 import { portalStudent } from "@/lib/teach-server";
 import { cbtStudent, studentTests, type StudentTest } from "@/lib/cbt-server";
 import { PortalTab, StudentTabs, TestList } from "./portal";
+import { BottomBar, HeaderCard, QuickTiles, StudentHeader } from "./home";
 
 export const metadata: Metadata = { title: "My day", robots: { index: false, follow: false } };
 
@@ -34,7 +34,7 @@ const dayName = (date: string) => new Intl.DateTimeFormat("en-GB", { weekday: "s
 async function MyDayFor({ searchParams }: { searchParams: Promise<{ tab?: string; term?: string }> }) {
   const { tab, term } = await searchParams;
   const wide = isStudentTab(tab) && tab !== "today";
-  return <div className={wide ? "" : "mx-auto max-w-md"}><MyDay tab={tab} term={term} /></div>;
+  return <div className={wide ? "" : "mx-auto max-w-2xl"}><MyDay tab={tab} term={term} /></div>;
 }
 
 async function MyDay({ tab: asked, term }: { tab: string | undefined; term?: string }) {
@@ -68,30 +68,24 @@ async function MyDay({ tab: asked, term }: { tab: string | undefined; term?: str
   return (
     <>
       <BrandStyle brand={brand} />
-      <header className="mb-6 flex items-center gap-3 print:hidden">
-        {brand && <SchoolLogo brand={brand} className="size-10" />}
-        <div className="min-w-0">
-          <p className="truncate text-sm text-muted-foreground">{me.school_name}</p>
-          <h1 className="truncate text-2xl font-semibold text-ink">Hello, {me.first_name}</h1>
-        </div>
-      </header>
+      <StudentHeader brand={brand} school={me.school_name} first={me.first_name} last={me.last_name}
+        line={t?.in ? `You arrived at ${friendlyTime(t.in, me.timezone)}${t.out ? `, left at ${friendlyTime(t.out, me.timezone)}` : ""}. Have a great day.` : "You haven't tapped in today."} />
+      {tab === "today" ? (
+        <HeaderCard>
+          <dl className="grid grid-cols-3 gap-3 text-sm">
+            <div className="min-w-0"><dt className="text-xs text-muted-foreground">Class</dt><dd className="truncate font-semibold text-ink">{me.class_name ?? "—"}</dd></div>
+            <div className="min-w-0"><dt className="text-xs text-muted-foreground">Admission no.</dt><dd className="truncate font-semibold tabular-nums text-ink">{me.admission_no}</dd></div>
+            <div className="min-w-0"><dt className="text-xs text-muted-foreground">Today</dt><dd className={t?.in ? "font-semibold text-emerald-700 dark:text-emerald-400" : "font-semibold text-amber-700 dark:text-amber-400"}>{t?.in ? (late(t.in) ? "Late" : "In school") : "Not in yet"}</dd></div>
+          </dl>
+        </HeaderCard>
+      ) : <div className="h-6" />}
       {portal && <StudentTabs tab={tab} tests={!!cbt} />}
       {me.school_status === "suspended" && (
         <p role="status" className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950">TapIn is paused for your school at the moment.</p>
       )}
       {tab !== "today" && portal && <PortalTab tab={tab} student={portal} cbt={cbt} term={term} />}
       {tab === "today" && <>
-      <section className="surface rounded-2xl p-5" aria-labelledby="today-h">
-        <h2 id="today-h" className="text-sm font-medium text-muted-foreground">Today</h2>
-        <p className="mt-1 text-xl font-semibold text-ink">
-          {t?.in ? `You arrived at ${friendlyTime(t.in, me.timezone)}` : "You haven't tapped in today"}
-        </p>
-        {t?.out && <p className="mt-1 text-sm text-muted-foreground">You left at {friendlyTime(t.out, me.timezone)}</p>}
-        <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-          <div><dt className="text-muted-foreground">Class</dt><dd className="font-medium text-ink">{me.class_name ?? "—"}</dd></div>
-          <div><dt className="text-muted-foreground">Admission no.</dt><dd className="font-medium tabular-nums text-ink">{me.admission_no}</dd></div>
-        </dl>
-      </section>
+      <QuickTiles portal={!!portal} tests={!!cbt} quizzes={!!quizMe} />
 
       {tests.length > 0 && <Tests tests={tests} timezone={me.timezone} more={!!portal} />}
 
@@ -118,6 +112,7 @@ async function MyDay({ tab: asked, term }: { tab: string | undefined; term?: str
       </section>
       </>}
       <SignOut />
+      {portal && <><div aria-hidden className="h-16 sm:hidden" /><BottomBar tab={tab} tests={!!cbt} /></>}
       <LaptopTimeout />
     </>
   );

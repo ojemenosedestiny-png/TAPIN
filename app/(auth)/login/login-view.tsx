@@ -5,7 +5,7 @@ import { Ripple } from "@/components/brand/ripple";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ThemeToggle } from "@/components/theme/theme";
 import { LoginForm } from "./login-form";
-import { PoweredBy } from "@/components/brand/powered-by";
+import { AuthCard, AuthFrame } from "@/components/auth/auth-ui";
 import { BrandStyle } from "@/components/brand/school-brand";
 import { SchoolLogo } from "@/components/brand/school-logo";
 import { brandColours, panelColour, type SchoolBrand } from "@/lib/brand";
@@ -78,26 +78,23 @@ export function LoginView({ searchParams, brand = null, group }: { searchParams:
       </section>
 
       {/* Form */}
-      <section className="canvas relative flex items-center justify-center px-4 py-12">
-        <div className="absolute right-4 top-4"><ThemeToggle /></div>
-        <div className="motion-rise w-full max-w-sm">
-          <div className="mb-8 flex flex-col items-center text-center lg:items-start lg:text-left">
-            {brand ? <SchoolLogo brand={brand} className="size-16 lg:hidden" /> : <Logo className="size-14 lg:hidden" />}
-            <h1 className="mt-4 text-3xl font-semibold text-ink lg:mt-0">{group ? GROUP_TEXT[group].heading : brand ? "Sign in" : "Sign in to TapIn"}</h1>
-            <p className="mt-1.5 text-sm text-muted-foreground">{brand ? brand.name : TAGLINE}</p>
+      <section className="auth-canvas flex items-center justify-center px-4 pb-12 pt-20 sm:py-14">
+        <div className="absolute right-4 top-4 z-10"><ThemeToggle /></div>
+        <AuthFrame wrap={false} brand={brand} title={group ? GROUP_TEXT[group].heading : "Welcome back"} subtitle={group ? "Sign in to continue." : brand ? "Sign in to continue." : TAGLINE} footer={
+          <div className="mt-6 space-y-2 text-center text-sm">
+            <p><Link href="/forgot" className="font-medium text-royal hover:underline">Forgot password?</Link></p>
+            {group
+              ? <p><Link href="/?choose=1" className="font-medium text-royal hover:underline">Not {GROUP_TEXT[group].who}? Choose your sign-in</Link></p>
+              : brand?.kind === "school" && <p><Link href="/parent/login" className="font-medium text-royal hover:underline">Parents, sign in here</Link></p>}
+            <p className="text-xs text-muted-foreground">Accounts are created by your school admin{brand?.phone ? ` (${formatNgPhone(brand.phone)})` : ""}. <Link href="/privacy" className="hover:underline">Privacy</Link></p>
           </div>
-          <div className="surface rounded-2xl p-6 sm:p-7">
+        }>
+          <AuthCard>
             <Suspense fallback={<FormSkeleton />}>
               <LoginFormWithNotice searchParams={searchParams} group={group} />
             </Suspense>
-          </div>
-          <p className="mt-6 text-center text-sm lg:text-left"><Link href="/forgot" className="font-medium text-brand hover:underline">Forgot password?</Link></p>
-          {group
-            ? <p className="mt-2 text-center text-sm lg:text-left"><Link href="/?choose=1" className="font-medium text-brand hover:underline">Not {GROUP_TEXT[group].who}? Choose your sign-in</Link></p>
-            : brand?.kind === "school" && <p className="mt-2 text-center text-sm lg:text-left"><Link href="/parent/login" className="font-medium text-brand hover:underline">Parents, sign in here</Link></p>}
-          <p className="mt-2 text-center text-xs text-muted-foreground lg:text-left">Accounts are created by your school admin{brand?.phone ? ` (${formatNgPhone(brand.phone)})` : ""}. <Link href="/privacy" className="hover:underline">Privacy</Link></p>
-          <div className="mt-10 flex justify-center"><PoweredBy /></div>
-        </div>
+          </AuthCard>
+        </AuthFrame>
       </section>
     </main>
   );

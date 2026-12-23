@@ -23,11 +23,11 @@ const TABS: { key: StudentTab; label: string }[] = [
 
 export function StudentTabs({ tab, tests }: { tab: StudentTab; tests: boolean }) {
   return (
-    <nav aria-label="My pages" className="-mx-1 mb-5 flex gap-1 overflow-x-auto px-1 pb-1 print:hidden">
+    <nav aria-label="My pages" className="-mx-1 mb-5 hidden gap-1 overflow-x-auto px-1 pb-1 sm:flex print:hidden">
       {TABS.filter((t) => tests || t.key !== "tests").map((t) => (
         <Link key={t.key} href={t.key === "today" ? "/my-day" : `/my-day?tab=${t.key}`} aria-current={tab === t.key ? "page" : undefined}
           className={cn("flex min-h-11 shrink-0 items-center rounded-full px-4 text-sm font-semibold transition-colors",
-            tab === t.key ? "bg-brand text-white" : "bg-card text-muted-foreground ring-1 ring-border hover:text-ink")}>
+            tab === t.key ? "btn-duo" : "bg-card text-muted-foreground ring-1 ring-border hover:text-ink")}>
           {t.label}
         </Link>
       ))}

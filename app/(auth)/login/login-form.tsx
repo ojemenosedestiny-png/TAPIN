@@ -2,7 +2,8 @@
 
 import { useActionState } from "react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { Lock, Mail } from "lucide-react";
+import { AuthSubmit, WithIcon } from "@/components/auth/auth-inputs";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/forms/password-input";
 import { Label } from "@/components/ui/label";
@@ -38,7 +39,7 @@ export function LoginForm({ notice, group }: { notice?: string; group?: SignInGr
 
       <div className="space-y-2">
         <Label htmlFor="email">Email</Label>
-        <Input
+        <WithIcon icon={Mail}><Input
           id="email"
           name="email"
           type="email"
@@ -46,8 +47,10 @@ export function LoginForm({ notice, group }: { notice?: string; group?: SignInGr
           defaultValue={state.email}
           aria-invalid={!!e.email}
           aria-describedby={e.email ? "email-error" : undefined}
+          placeholder="you@school.com"
+          className="soft-input"
           required
-        />
+        /></WithIcon>
         {e.email && (
           <p id="email-error" className="text-sm text-red-700">
             {e.email}
@@ -57,14 +60,15 @@ export function LoginForm({ notice, group }: { notice?: string; group?: SignInGr
 
       <div className="space-y-2">
         <Label htmlFor="password">Password</Label>
-        <PasswordInput
+        <WithIcon icon={Lock}><PasswordInput
           id="password"
           name="password"
           autoComplete="current-password"
           aria-invalid={!!e.password}
           aria-describedby={e.password ? "password-error" : undefined}
+          className="soft-input"
           required
-        />
+        /></WithIcon>
         {e.password && (
           <p id="password-error" className="text-sm text-red-700">
             {e.password}
@@ -72,9 +76,7 @@ export function LoginForm({ notice, group }: { notice?: string; group?: SignInGr
         )}
       </div>
 
-      <Button type="submit" className="h-11 w-full" disabled={pending}>
-        {pending ? "Signing in…" : "Sign in"}
-      </Button>
+      <AuthSubmit pending={pending} pendingText="Signing in…">Sign in</AuthSubmit>
     </form>
   );
 }

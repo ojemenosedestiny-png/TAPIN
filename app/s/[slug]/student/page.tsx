@@ -2,9 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { PoweredBy } from "@/components/brand/powered-by";
-import { BrandStyle } from "@/components/brand/school-brand";
-import { SchoolLogo } from "@/components/brand/school-logo";
+import { AuthCard, AuthFrame } from "@/components/auth/auth-ui";
 import { brandBySlug } from "@/lib/brand-server";
 import { StudentSignIn } from "./student-sign-in";
 
@@ -20,19 +18,11 @@ async function Branded({ params, searchParams }: Props) {
   if (brand?.kind !== "school") redirect("/login");
   const setup = (await searchParams).laptop === "1";
   return (
-    <main id="main" className="canvas flex min-h-dvh items-center justify-center px-4 py-12">
-      <BrandStyle brand={brand} />
-      <div className="motion-rise w-full max-w-sm">
-        <div className="mb-8 flex flex-col items-center text-center">
-          <SchoolLogo brand={brand} className="size-16" />
-          <p className="mt-4 font-heading text-lg font-semibold leading-tight text-ink">{brand.name}</p>
-          <h1 className="mt-6 text-3xl font-semibold text-ink">Student sign-in</h1>
-        </div>
-        <div className="surface rounded-xl p-6 shadow-sm"><StudentSignIn setup={setup} /></div>
-        <p className="mt-6 text-center text-sm"><Link href="/?choose=1" className="text-muted-foreground hover:text-ink hover:underline">Not a student? Choose another sign-in</Link></p>
-        <div className="mt-10 flex justify-center"><PoweredBy /></div>
-      </div>
-    </main>
+    <AuthFrame brand={brand} title="Welcome back" subtitle="Students: sign in to your day." footer={
+      <p className="mt-6 text-center text-sm"><Link href="/?choose=1" className="font-medium text-royal hover:underline">Not a student? Choose another sign-in</Link></p>
+    }>
+      <AuthCard><StudentSignIn setup={setup} /></AuthCard>
+    </AuthFrame>
   );
 }
 

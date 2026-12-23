@@ -1,7 +1,9 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { CreditCard } from "lucide-react";
+import { CreditCard, IdCard, Lock } from "lucide-react";
+import { PasswordInput } from "@/components/forms/password-input";
+import { AuthSubmit, WithIcon } from "@/components/auth/auth-inputs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,13 +37,13 @@ function PasswordForm({ onCard }: { onCard?: () => void }) {
       {state.error && <p role="alert" className={alertBox}>{state.error}</p>}
       <div className="space-y-2">
         <Label htmlFor="admission_no">Admission number</Label>
-        <Input id="admission_no" name="admission_no" autoComplete="username" autoCapitalize="characters" spellCheck={false} className="h-11 text-base" required />
+        <WithIcon icon={IdCard}><Input id="admission_no" name="admission_no" autoComplete="username" autoCapitalize="characters" spellCheck={false} placeholder="e.g. NWE/2027/0014" className="soft-input" required /></WithIcon>
       </div>
       <div className="space-y-2">
         <Label htmlFor="password">Password</Label>
-        <Input id="password" name="password" type="password" autoComplete="current-password" className="h-11 text-base" required />
+        <WithIcon icon={Lock}><PasswordInput id="password" name="password" autoComplete="current-password" className="soft-input" required /></WithIcon>
       </div>
-      <Button type="submit" className="motion-press h-11 w-full" disabled={pending}>{pending ? "Signing in…" : "Sign in"}</Button>
+      <AuthSubmit pending={pending} pendingText="Signing in…">Sign in</AuthSubmit>
       <p className="text-center text-sm text-muted-foreground">Forgot your password? Ask your teacher.</p>
       {onCard && <button type="button" onClick={onCard} className="block w-full text-center text-sm text-muted-foreground hover:text-ink hover:underline">Tap my card instead</button>}
     </form>

@@ -13,6 +13,10 @@
   --color-brand: var(--brand);
   --color-brand-dark: var(--brand-dark);
   --color-brand-light: var(--brand-light);
+  /* TapIn's royal blue: the second colour next to each school's own. */
+  --color-royal: var(--royal);
+  --color-royal-dark: var(--royal-dark);
+  --color-royal-light: var(--royal-light);
   --color-ink: var(--ink);
   --color-warn: var(--warn);
   --color-success: var(--success);
@@ -108,6 +112,9 @@
   --shadow-lift: 0 2px 4px rgb(11 23 22 / 0.05), 0 22px 44px -20px rgb(9 52 47 / 0.28);
   --highlight: inset 0 1px 0 rgb(255 255 255 / 0.9);
   --glow: color-mix(in oklab, var(--brand) 11%, transparent);
+  --royal: #2952e3;
+  --royal-dark: #1d3fb8;
+  --royal-light: #e8eeff;
 }
 
 /* Something that must stay light inside dark mode (QR codes, ID cards): restore the real palette too. */
@@ -254,6 +261,9 @@
     --shadow-lift: 0 0 0 1px rgb(255 255 255 / 0.03), 0 24px 48px -20px rgb(0 0 0 / 0.85);
     --highlight: inset 0 1px 0 rgb(255 255 255 / 0.04);
     --glow: color-mix(in oklab, var(--brand) 9%, transparent);
+    --royal: #6d8cff;
+    --royal-dark: #4a6cf0;
+    --royal-light: #1a2448;
     --color-red-50: color-mix(in oklab, oklch(25.8% 0.092 26.042) 55%, var(--background));
     --color-red-100: color-mix(in oklab, oklch(25.8% 0.092 26.042) 75%, var(--background));
     --color-red-200: oklch(44.4% 0.177 26.899);
@@ -364,6 +374,46 @@
     background-image: radial-gradient(1100px 420px at 85% -120px, var(--glow), transparent 70%),
       radial-gradient(700px 300px at -10% -80px, color-mix(in oklab, var(--warn) 5%, transparent), transparent 70%);
     background-repeat: no-repeat;
+  }
+
+  /* Sign-in pages: soft blue-white, with a few large faint circles. */
+  .auth-canvas {
+    position: relative; isolation: isolate; overflow: hidden;
+    background-color: color-mix(in oklab, var(--royal-light) 55%, var(--background));
+    background-image:
+      radial-gradient(circle at 0% 0%, color-mix(in oklab, var(--royal) 18%, transparent) 0 150px, transparent 151px),
+      radial-gradient(circle at 0% 0%, color-mix(in oklab, var(--royal) 8%, transparent) 0 190px, transparent 191px),
+      radial-gradient(circle at 104% 30%, color-mix(in oklab, var(--royal) 12%, transparent) 0 110px, transparent 111px),
+      radial-gradient(circle at 100% 100%, color-mix(in oklab, var(--brand) 12%, transparent) 0 170px, transparent 171px),
+      radial-gradient(circle at 0% 100%, color-mix(in oklab, var(--royal) 10%, transparent) 0 120px, transparent 121px),
+      radial-gradient(900px 500px at 50% -10%, color-mix(in oklab, #fff 60%, transparent), transparent 70%);
+    background-repeat: no-repeat;
+  }
+  .dark .auth-canvas { background-image:
+      radial-gradient(circle at 0% 0%, color-mix(in oklab, var(--royal) 16%, transparent) 0 150px, transparent 151px),
+      radial-gradient(circle at 104% 30%, color-mix(in oklab, var(--royal) 10%, transparent) 0 110px, transparent 111px),
+      radial-gradient(circle at 100% 100%, color-mix(in oklab, var(--brand) 12%, transparent) 0 170px, transparent 171px),
+      radial-gradient(900px 500px at 50% -10%, color-mix(in oklab, var(--royal) 14%, transparent), transparent 70%); }
+  /* A raised, frosted tile (the logo, the form card). */
+  .glass {
+    background-color: color-mix(in oklab, var(--card) 82%, transparent);
+    border: 1px solid color-mix(in oklab, #fff 70%, var(--border));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 18px 40px -22px color-mix(in oklab, var(--royal) 45%, transparent), 0 2px 6px rgb(15 23 42 / 0.04);
+    backdrop-filter: blur(14px);
+  }
+  .dark .glass { border-color: rgb(255 255 255 / 0.08); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 18px 40px -22px rgb(0 0 0 / 0.8); }
+  /* The school's colour flowing into TapIn blue: headers and main buttons. */
+  .bg-duo { background-image: linear-gradient(120deg, var(--brand) 0%, color-mix(in oklab, var(--brand) 35%, var(--royal)) 55%, var(--royal) 100%); }
+  .btn-duo {
+    background-image: linear-gradient(120deg, var(--brand), var(--royal)); color: #fff;
+    box-shadow: 0 12px 26px -12px color-mix(in oklab, var(--royal) 70%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.25);
+  }
+  .btn-duo:hover { filter: brightness(1.06); }
+  /* Soft inputs on the sign-in pages. */
+  .soft-input {
+    height: 3rem; border-radius: 0.875rem; background-color: color-mix(in oklab, var(--card) 85%, var(--royal-light));
+    border-color: color-mix(in oklab, var(--royal) 14%, var(--border)); box-shadow: inset 0 1px 2px rgb(15 23 42 / 0.05);
+    font-size: 1rem;
   }
 
   .motion-rise { animation: tapin-rise 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: var(--d, 0ms); }
@@ -522,3 +572,6 @@
   .kiosk-v2 :is(.k-ring, .k-card, .k-shadow, .k-blink, .k-sheen, .k-fade, .k-photo, .k-badge, .k-up, .k-shake, .k-bar) { animation: none; }
   .kiosk-v2 .k-ring { opacity: .2; }
 }
+
+/* ID cards and QR codes inside dark mode keep the light blue too. */
+.dark .theme-light { --royal: #2952e3; --royal-dark: #1d3fb8; --royal-light: #e8eeff; }

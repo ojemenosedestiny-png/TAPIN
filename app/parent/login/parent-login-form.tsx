@@ -1,7 +1,9 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Lock, Smartphone } from "lucide-react";
+import { PasswordInput } from "@/components/forms/password-input";
+import { AuthSubmit, WithIcon } from "@/components/auth/auth-inputs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatNgPhone } from "@/lib/phone";
@@ -22,15 +24,15 @@ export function ParentLoginForm() {
           {pwState.error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">{pwState.error}</p>}
           <div className="space-y-2">
             <Label htmlFor="phone">Your mobile number</Label>
-            <Input id="phone" name="phone" type="tel" inputMode="tel" autoComplete="username" placeholder="0803 123 4567" className="h-11 text-base" required />
+            <WithIcon icon={Smartphone}><Input id="phone" name="phone" type="tel" inputMode="tel" autoComplete="username" placeholder="0803 123 4567" className="soft-input" required /></WithIcon>
           </div>
           <div className="space-y-2">
             <Label htmlFor="password">Password</Label>
-            <Input id="password" name="password" type="password" autoComplete="current-password" className="h-11 text-base" required />
+            <WithIcon icon={Lock}><PasswordInput id="password" name="password" autoComplete="current-password" className="soft-input" required /></WithIcon>
           </div>
-          <Button type="submit" className="motion-press h-11 w-full" disabled={signingIn}>{signingIn ? "Signing in…" : "Sign in"}</Button>
+          <AuthSubmit pending={signingIn} pendingText="Signing in…">Sign in</AuthSubmit>
         </form>
-        <button type="button" onClick={() => setUsePassword(false)} className="block w-full text-center text-sm text-muted-foreground hover:text-ink hover:underline">Get a code by WhatsApp instead</button>
+        <button type="button" onClick={() => setUsePassword(false)} className="block w-full text-center text-sm font-medium text-royal hover:underline">Get a code by WhatsApp instead</button>
       </div>
     );
   }
@@ -41,11 +43,11 @@ export function ParentLoginForm() {
         {(phoneState.error || codeState.error) && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">{phoneState.error ?? codeState.error}</p>}
         <div className="space-y-2">
           <Label htmlFor="phone">Your mobile number</Label>
-          <Input id="phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="0803 123 4567" className="h-11 text-base" required />
+          <WithIcon icon={Smartphone}><Input id="phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="0803 123 4567" className="soft-input" required /></WithIcon>
           <p className="text-xs text-muted-foreground">The number your child&apos;s school has on file for you.</p>
         </div>
-        <Button type="submit" className="motion-press h-11 w-full" disabled={sending}>{sending ? "Sending…" : "Text me a code"}</Button>
-        <button type="button" onClick={() => setUsePassword(true)} className="block w-full text-center text-sm text-muted-foreground hover:text-ink hover:underline">I have a password</button>
+        <AuthSubmit pending={sending} pendingText="Sending…">Send me a code</AuthSubmit>
+        <button type="button" onClick={() => setUsePassword(true)} className="block w-full text-center text-sm font-medium text-royal hover:underline">I have a password</button>
       </form>
     );
   }
@@ -59,9 +61,9 @@ export function ParentLoginForm() {
         <div className="space-y-2">
           <Label htmlFor="code">Code sent to {phone ? formatNgPhone(phone) : "your phone"}</Label>
           <Input id="code" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} autoFocus
-            className="h-12 text-center text-2xl tracking-[0.3em] tabular-nums" />
+            className="soft-input h-14 text-center text-2xl tracking-[0.3em] tabular-nums" />
         </div>
-        <Button type="submit" className="motion-press h-11 w-full" disabled={checking}>{checking ? "Checking…" : "Sign in"}</Button>
+        <AuthSubmit pending={checking} pendingText="Checking…">Sign in</AuthSubmit>
       </form>
       <form action={askCode} className="text-center">
         <input type="hidden" name="phone" value={phone} />
