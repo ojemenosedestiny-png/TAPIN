@@ -111,8 +111,11 @@ export async function proxy(request: NextRequest) {
     // Students sign in on their school's address only.
     if (pathname === "/student") return slug ? rewriteTo(`/s/${slug}/student`) : redirectTo("/login");
     if (isStudentPage) return redirectTo(slug ? "/student" : "/login");
-    // A school's address: its front page has a button for each way in, and each group has its own sign-in page.
-    if (slug && pathname === "/") return rewriteTo(`/s/${slug}/signin`);
+    // A school's address: its website once published (a button for each way in until then), the sign-in buttons at
+    // /signin, and each group's own sign-in page.
+    if (slug && pathname === "/") return rewriteTo(`/s/${slug}`);
+    if (slug && pathname === "/signin") return rewriteTo(`/s/${slug}/signin`);
+    if (pathname === "/signin") return redirectTo("/login");
     if (slug && groupPage) return rewriteTo(`/s/${slug}/signin${pathname}`);
     if (groupPage && pathname !== "/staff") return redirectTo("/login"); // only schools have these
     if (isParentPage) return redirectTo("/parent/login");
@@ -132,7 +135,7 @@ export async function proxy(request: NextRequest) {
   }
 
   // Already signed in: a group's sign-in page goes to their dashboard (/staff is the Staff page itself).
-  if (groupPage && pathname !== "/staff") return redirectTo(isStudent ? "/my-day" : "/");
+  if ((groupPage && pathname !== "/staff") || pathname === "/signin") return redirectTo(isStudent ? "/my-day" : "/");
 
   if (isStudent) {
     // Students only ever see their own page.

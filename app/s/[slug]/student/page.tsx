@@ -19,7 +19,7 @@ async function Branded({ params, searchParams }: Props) {
   const setup = (await searchParams).laptop === "1";
   return (
     <AuthFrame brand={brand} title="Welcome back" subtitle="Students: sign in to your day." footer={
-      <p className="mt-6 text-center text-sm"><Link href="/?choose=1" className="font-medium text-royal hover:underline">Not a student? Choose another sign-in</Link></p>
+      <p className="mt-6 text-center text-sm"><Link href="/signin?choose=1" className="font-medium text-royal hover:underline">Not a student? Choose another sign-in</Link></p>
     }>
       <AuthCard><StudentSignIn setup={setup} /></AuthCard>
     </AuthFrame>

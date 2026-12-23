@@ -1,0 +1,336 @@
+import Link from "next/link";
+import {
+  ArrowRight, BookOpen, Bus, CalendarDays, Clock, FlaskConical, Globe, Heart, Laptop, Mail, MapPin, Menu, Music, Palette, Phone,
+  PlayCircle, ShieldCheck, Star, Trophy, Users, type LucideIcon,
+} from "lucide-react";
+import type { SchoolBrand } from "@/lib/brand";
+import { SchoolLogo } from "@/components/brand/school-logo";
+import { PoweredBy } from "@/components/brand/powered-by";
+import { formatNgPhone } from "@/lib/phone";
+import { NAV_LABEL, eventWhen, visibleSections, type IconKey, type Section } from "@/lib/website";
+import type { SiteData } from "@/lib/website-server";
+import { cn } from "@/lib/utils";
+
+const ICON: Record<IconKey, LucideIcon> = {
+  book: BookOpen, shield: ShieldCheck, users: Users, trophy: Trophy, heart: Heart, star: Star, palette: Palette, globe: Globe,
+  flask: FlaskConical, music: Music, bus: Bus, laptop: Laptop,
+};
+/** The tiles' colours: the school's own first, then blue, then two warm ones. */
+const TONE = [
+  ["bg-brand-light", "bg-brand"], ["bg-royal-light", "bg-royal"], ["bg-amber-50 dark:bg-amber-500/10", "bg-amber-500"], ["bg-rose-50 dark:bg-rose-500/10", "bg-rose-500"],
+] as const;
+
+type Props = {
+  brand: SchoolBrand;
+  data: SiteData;
+  /** Admissions are open: show the Admission button. */
+  applyOpen: boolean;
+  /** The address of a photo on the site. */
+  photo: (path: string) => string;
+  /** In the dashboard preview, links don't leave the page. */
+  preview?: boolean;
+};
+
+function H2({ id, kicker, title }: { id: string; kicker?: string; title: string }) {
+  return (
+    <div className="mb-8 max-w-2xl">
+      {kicker && <p className="text-sm font-semibold text-royal">{kicker}</p>}
+      <h2 id={id} className="mt-1 font-heading text-3xl font-bold tracking-tight text-ink sm:text-4xl">{title}</h2>
+    </div>
+  );
+}
+
+/** A school's public website, from what it wrote in the dashboard (app/(dashboard)/website). */
+export function SchoolSite({ brand, data, applyOpen, photo, preview = false }: Props) {
+  const { content: c, news } = data;
+  const shown = visibleSections(c, news);
+  const has = (s: Section) => shown.includes(s);
+  const href = (to: string) => (preview ? "#" : to);
+  const first = shown[0];
+
+  const links = (
+    <>
+      {shown.map((s) => (
+        <a key={s} href={`#${s}`} className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-ink">{NAV_LABEL[s]}</a>
+      ))}
+    </>
+  );
+  const actions = (
+    <>
+      {applyOpen && (
+        <Link href={href("/apply")} className="btn-duo inline-flex h-10 items-center justify-center rounded-xl px-4 text-sm font-semibold">Admission</Link>
+      )}
+      <Link href={href("/signin?choose=1")} className="inline-flex h-10 items-center justify-center rounded-xl border border-border bg-card px-4 text-sm font-semibold text-ink transition-colors hover:bg-muted">Sign in</Link>
+    </>
+  );
+
+  return (
+    <div className="min-h-dvh bg-background text-ink">
+      {/* Top bar */}
+      <header className={cn("z-30 border-b border-border/70 bg-background/85 backdrop-blur", preview ? "relative" : "sticky top-0")}>
+        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
+          <a href="#top" className="flex min-w-0 items-center gap-3">
+            <SchoolLogo brand={brand} className="size-10 shrink-0 rounded-xl" />
+            <span className="min-w-0">
+              <span className="block truncate font-heading text-[15px] font-bold leading-tight text-ink sm:text-base">{brand.name}</span>
+              {brand.motto && <span className="block truncate text-xs text-muted-foreground">{brand.motto}</span>}
+            </span>
+          </a>
+          <nav aria-label="Website" className="ml-auto hidden items-center gap-0.5 lg:flex">{links}</nav>
+          <div className="ml-auto hidden items-center gap-2 sm:flex lg:ml-3">{actions}</div>
+          <Link href={href("/signin?choose=1")} className="ml-auto inline-flex h-10 shrink-0 items-center rounded-xl border border-border bg-card px-3 text-sm font-semibold text-ink sm:hidden">Sign in</Link>
+          {/* Phones: the same links in a menu that works without scripts. */}
+          <details className="group relative sm:ml-0 lg:hidden">
+            <summary aria-label="Menu" className="flex size-10 cursor-pointer list-none items-center justify-center rounded-xl border border-border bg-card [&::-webkit-details-marker]:hidden">
+              <Menu className="size-5" aria-hidden />
+            </summary>
+            <div className="glass absolute right-0 top-12 z-40 flex w-56 flex-col gap-1 rounded-2xl p-2">
+              {links}
+              {applyOpen && (
+                <div className="mt-1 border-t border-border pt-2 sm:hidden">
+                  <Link href={href("/apply")} className="btn-duo flex h-10 items-center justify-center rounded-xl px-4 text-sm font-semibold">Admission</Link>
+                </div>
+              )}
+            </div>
+          </details>
+        </div>
+      </header>
+
+      <main id="top">
+        {/* Hero */}
+        <section className="relative overflow-hidden" aria-labelledby="hero-h">
+          <div aria-hidden className="pointer-events-none absolute inset-0 bg-linear-to-b from-royal-light/70 via-brand-light/40 to-background" />
+          <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[1.05fr_1fr]">
+            <div>
+              <h1 id="hero-h" className="font-heading text-4xl font-bold leading-[1.08] tracking-tight text-ink sm:text-5xl lg:text-6xl">{c.heroTitle ?? brand.name}</h1>
+              {c.heroText && <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground">{c.heroText}</p>}
+              <div className="mt-8 flex flex-wrap gap-3">
+                {first && (
+                  <a href={`#${first}`} className="btn-duo inline-flex h-12 items-center gap-2 rounded-2xl px-5 text-sm font-semibold">
+                    Explore our school <ArrowRight className="size-4" aria-hidden />
+                  </a>
+                )}
+                {applyOpen && (
+                  <Link href={href("/apply")} className="inline-flex h-12 items-center rounded-2xl border border-border bg-card px-5 text-sm font-semibold text-ink shadow-sm transition-colors hover:bg-muted">Apply for admission</Link>
+                )}
+                {c.videoUrl && (
+                  <a href={preview ? "#" : c.videoUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-12 items-center gap-2 rounded-2xl px-3 text-sm font-semibold text-royal hover:underline">
+                    <PlayCircle className="size-5" aria-hidden /> Watch our video
+                  </a>
+                )}
+              </div>
+            </div>
+            <div className="relative">
+              {c.heroPhoto ? (
+                // eslint-disable-next-line @next/next/no-img-element -- served by our own route, already sized by the school's upload
+                <img src={photo(c.heroPhoto)} alt={`${brand.name}`} className="aspect-[4/3] w-full rounded-[2rem] object-cover shadow-[0_30px_60px_-30px_rgb(15_23_42/0.45)]" />
+              ) : (
+                <div className="bg-duo flex aspect-[4/3] w-full items-center justify-center rounded-[2rem] shadow-[0_30px_60px_-30px_rgb(15_23_42/0.45)]">
+                  <SchoolLogo brand={brand} className="size-32 rounded-[2rem] ring-8 ring-white/20" />
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Highlights */}
+        {has("highlights") && (
+          <section id="highlights" aria-label="Why choose us" className="mx-auto max-w-6xl scroll-mt-20 px-4 sm:px-6">
+            <ul className={cn("grid gap-4 sm:grid-cols-2", c.highlights.length >= 4 ? "lg:grid-cols-4" : c.highlights.length === 3 ? "lg:grid-cols-3" : "")}>
+              {c.highlights.map((h, i) => {
+                const Icon = ICON[h.icon];
+                return (
+                  <li key={i} className="rounded-3xl border border-border bg-card p-6 shadow-sm">
+                    <span aria-hidden className={cn("flex size-12 items-center justify-center rounded-2xl text-white shadow-sm", TONE[i % 4][1])}><Icon className="size-6" /></span>
+                    <h3 className="mt-4 font-heading text-lg font-bold text-ink">{h.title}</h3>
+                    {h.text && <p className="mt-1.5 text-[15px] leading-relaxed text-muted-foreground">{h.text}</p>}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
+        {/* About */}
+        {has("about") && (
+          <section id="about" aria-labelledby="about-h" className="mx-auto grid max-w-6xl scroll-mt-20 items-center gap-10 px-4 py-20 sm:px-6 lg:grid-cols-2">
+            {c.aboutPhoto && (
+              // eslint-disable-next-line @next/next/no-img-element -- served by our own route
+              <img src={photo(c.aboutPhoto)} alt={`At ${brand.name}`} className="aspect-[5/4] w-full rounded-[2rem] object-cover" />
+            )}
+            <div className={cn(!c.aboutPhoto && "lg:col-span-2 lg:max-w-3xl")}>
+              <H2 id="about-h" kicker={`About ${brand.name}`} title={c.aboutTitle ?? "Our school"} />
+              {c.aboutText && <div className="-mt-4 space-y-4 whitespace-pre-line text-[16px] leading-relaxed text-ink/85">{c.aboutText}</div>}
+              {c.figures.length > 0 && (
+                <dl className={cn("mt-8 grid gap-4", c.figures.length >= 3 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2")}>
+                  {c.figures.map((f, i) => (
+                    <div key={i} className="rounded-2xl bg-muted/60 p-4">
+                      <dd className="font-heading text-3xl font-bold tabular-nums text-royal">{f.value}</dd>
+                      <dt className="mt-1 text-sm text-muted-foreground">{f.label}</dt>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* Programmes */}
+        {has("programmes") && (
+          <section id="programmes" aria-labelledby="programmes-h" className="scroll-mt-20 bg-muted/50 py-20">
+            <div className="mx-auto max-w-6xl px-4 sm:px-6">
+              <H2 id="programmes-h" kicker="Academics" title="Our programmes" />
+              <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {c.programmes.map((p, i) => (
+                  <li key={i} className="flex flex-col rounded-3xl border border-border bg-card p-6">
+                    <div className="flex items-start justify-between gap-3">
+                      <h3 className="font-heading text-xl font-bold text-ink">{p.name}</h3>
+                      {p.ages && <span className="shrink-0 rounded-full bg-royal-light px-3 py-1 text-xs font-semibold text-royal-dark dark:text-royal">{p.ages}</span>}
+                    </div>
+                    {p.text && <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">{p.text}</p>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
+
+        {/* News: notices and upcoming events */}
+        {has("news") && (
+          <section id="news" aria-labelledby="news-h" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20 sm:px-6">
+            <H2 id="news-h" kicker="News" title="Notices and events" />
+            <div className={cn("grid gap-8", news.notices.length && news.events.length ? "lg:grid-cols-2" : "")}>
+              {news.notices.length > 0 && (
+                <div>
+                  <h3 className="mb-4 font-heading text-lg font-semibold text-ink">Latest notices</h3>
+                  <ul className="space-y-3">
+                    {news.notices.map((n) => (
+                      <li key={n.id} className="rounded-2xl border border-border bg-card p-5">
+                        <p className="text-xs font-medium text-muted-foreground">{new Date(n.createdAt).toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" })}</p>
+                        <h4 className="mt-1 font-semibold text-ink">{n.title}</h4>
+                        {n.body && <p className="mt-1.5 whitespace-pre-line text-[15px] leading-relaxed text-muted-foreground">{n.body}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {news.events.length > 0 && (
+                <div>
+                  <h3 className="mb-4 font-heading text-lg font-semibold text-ink">Upcoming events</h3>
+                  <ul className="space-y-3">
+                    {news.events.map((e) => {
+                      const w = eventWhen(e.eventOn!, e.eventTime);
+                      return (
+                        <li key={e.id} className="flex gap-4 rounded-2xl border border-border bg-card p-4">
+                          <span className="bg-duo flex size-16 shrink-0 flex-col items-center justify-center rounded-2xl text-white">
+                            <span className="font-heading text-2xl font-bold leading-none">{w.day}</span>
+                            <span className="text-xs font-medium uppercase">{w.month}</span>
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block font-semibold text-ink">{e.title}</span>
+                            <span className="mt-0.5 flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+                              <span className="inline-flex items-center gap-1"><CalendarDays className="size-3.5" aria-hidden />{w.weekday}{w.time ? `, ${w.time}` : ""}</span>
+                              {e.place && <span className="inline-flex items-center gap-1"><MapPin className="size-3.5" aria-hidden />{e.place}</span>}
+                            </span>
+                            {e.body && <span className="mt-1 block text-sm text-muted-foreground">{e.body}</span>}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* Gallery */}
+        {has("gallery") && (
+          <section id="gallery" aria-labelledby="gallery-h" className="scroll-mt-20 bg-muted/50 py-20">
+            <div className="mx-auto max-w-6xl px-4 sm:px-6">
+              <H2 id="gallery-h" kicker="Gallery" title="Life at our school" />
+              <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+                {c.gallery.map((g, i) => (
+                  <li key={g.path} className={cn("overflow-hidden rounded-2xl bg-card", i === 0 && c.gallery.length >= 5 ? "col-span-2 row-span-2" : "")}>
+                    <figure className="h-full">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- served by our own route */}
+                      <img src={photo(g.path)} alt={g.caption || `At ${brand.name}`} loading="lazy" className="aspect-square h-full w-full object-cover" />
+                      {g.caption && <figcaption className="sr-only">{g.caption}</figcaption>}
+                    </figure>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
+
+        {/* Contact */}
+        {has("contact") && (
+          <section id="contact" aria-labelledby="contact-h" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20 sm:px-6">
+            <div className="bg-duo relative overflow-hidden rounded-[2rem] p-8 text-white sm:p-12">
+              <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 size-72 rounded-full bg-white/10 blur-2xl" />
+              <div className="relative grid gap-8 lg:grid-cols-[1fr_1.2fr]">
+                <div>
+                  <h2 id="contact-h" className="font-heading text-3xl font-bold tracking-tight sm:text-4xl">Visit or get in touch</h2>
+                  <p className="mt-3 max-w-md text-white/85">We&apos;d love to hear from you.{applyOpen ? " Admissions are open now." : ""}</p>
+                  {applyOpen && (
+                    <Link href={href("/apply")} className="mt-6 inline-flex h-12 items-center gap-2 rounded-2xl bg-white px-5 text-sm font-semibold text-royal-dark shadow-lg">
+                      Apply for admission <ArrowRight className="size-4" aria-hidden />
+                    </Link>
+                  )}
+                </div>
+                <ul className="grid gap-3 sm:grid-cols-2">
+                  {c.address && <Item icon={MapPin} label="Address" value={c.address} />}
+                  {c.phone && <Item icon={Phone} label="Phone" value={formatNgPhone(c.phone)} href={preview ? undefined : `tel:${c.phone}`} />}
+                  {c.email && <Item icon={Mail} label="Email" value={c.email} href={preview ? undefined : `mailto:${c.email}`} />}
+                  {c.hours && <Item icon={Clock} label="Opening hours" value={c.hours} />}
+                  {c.mapUrl && (
+                    <li className="sm:col-span-2">
+                      <a href={preview ? "#" : c.mapUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-semibold ring-1 ring-white/30 hover:bg-white/25">
+                        <MapPin className="size-4" aria-hidden /> Open in maps
+                      </a>
+                    </li>
+                  )}
+                </ul>
+              </div>
+            </div>
+          </section>
+        )}
+      </main>
+
+      <footer className="border-t border-border">
+        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex items-center gap-3">
+            <SchoolLogo brand={brand} className="size-10 rounded-xl" />
+            <div>
+              <p className="font-heading font-bold text-ink">{brand.name}</p>
+              {brand.motto && <p className="text-sm text-muted-foreground">{brand.motto}</p>}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 text-sm">
+            <Link href={href("/signin?choose=1")} className="font-medium text-royal hover:underline">Sign in</Link>
+            <Link href={href("/privacy")} className="text-muted-foreground hover:underline">Privacy</Link>
+            <PoweredBy />
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+function Item({ icon: Icon, label, value, href }: { icon: LucideIcon; label: string; value: string; href?: string }) {
+  const inner = (
+    <>
+      <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/15"><Icon className="size-5" /></span>
+      <span className="min-w-0">
+        <span className="block text-xs font-medium text-white/70">{label}</span>
+        <span className="block whitespace-pre-line break-words text-[15px] font-medium">{value}</span>
+      </span>
+    </>
+  );
+  return (
+    <li className="rounded-2xl bg-white/10 p-4 ring-1 ring-white/15">
+      {href ? <a href={href} className="flex items-start gap-3 hover:underline">{inner}</a> : <div className="flex items-start gap-3">{inner}</div>}
+    </li>
+  );
+}

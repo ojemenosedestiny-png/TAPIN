@@ -106,6 +106,14 @@ export const AUDIT_GROUPS: Record<string, { label: string; actions: Record<strin
       "transport.assign": "Placed children on a bus", "transport.unassign": "Took children off a bus",
     },
   },
+  website: {
+    label: "School website",
+    actions: {
+      "website.save": "Changed the website's words", "website.photo": "Changed a website photo", "website.publish": "Published the website",
+      "website.unpublish": "Took the website offline", "website.post_add": "Added a website notice or event", "website.post_edit": "Changed a website notice or event",
+      "website.post_remove": "Removed a website notice or event",
+    },
+  },
   admissions: {
     label: "Admissions",
     actions: {

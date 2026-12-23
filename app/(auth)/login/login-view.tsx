@@ -84,7 +84,7 @@ export function LoginView({ searchParams, brand = null, group }: { searchParams:
           <div className="mt-6 space-y-2 text-center text-sm">
             <p><Link href="/forgot" className="font-medium text-royal hover:underline">Forgot password?</Link></p>
             {group
-              ? <p><Link href="/?choose=1" className="font-medium text-royal hover:underline">Not {GROUP_TEXT[group].who}? Choose your sign-in</Link></p>
+              ? <p><Link href="/signin?choose=1" className="font-medium text-royal hover:underline">Not {GROUP_TEXT[group].who}? Choose your sign-in</Link></p>
               : brand?.kind === "school" && <p><Link href="/parent/login" className="font-medium text-royal hover:underline">Parents, sign in here</Link></p>}
             <p className="text-xs text-muted-foreground">Accounts are created by your school admin{brand?.phone ? ` (${formatNgPhone(brand.phone)})` : ""}. <Link href="/privacy" className="hover:underline">Privacy</Link></p>
           </div>

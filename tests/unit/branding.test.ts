@@ -76,9 +76,14 @@ describe("proxy", () => {
     state.rpc = { data: null, error: { code: "x" } };
     expect((await go("outage.tapinsafe.app")).status).toBe(200);
   });
-  it("opens a school's address on its sign-in choices, and leaves TapIn's home page alone", async () => {
-    expect((await go("emerald.tapinsafe.app", "/")).headers.get("x-middleware-rewrite")).toContain("/s/emerald/signin");
-    expect((await go("emerald.tapinsafe.app", "/?choose=1")).headers.get("x-middleware-rewrite")).toContain("/s/emerald/signin?choose=1");
+  it("opens a school's address on its front page (website or sign-in choices), and leaves TapIn's home page alone", async () => {
+    const at = (r: Response) => new URL(r.headers.get("x-middleware-rewrite")!);
+    expect(at(await go("emerald.tapinsafe.app", "/")).pathname).toBe("/s/emerald");
+    const chooseHere = at(await go("emerald.tapinsafe.app", "/?choose=1"));
+    expect(chooseHere.pathname + chooseHere.search).toBe("/s/emerald?choose=1");
+    const signin = at(await go("emerald.tapinsafe.app", "/signin?choose=1"));
+    expect(signin.pathname + signin.search).toBe("/s/emerald/signin?choose=1");
+    expect((await go("www.tapinsafe.app", "/signin")).headers.get("location")).toBe("https://www.tapinsafe.app/login");
     expect((await go("www.tapinsafe.app", "/")).headers.get("location")).toBeNull();
     expect((await go("www.tapinsafe.app", "/s/emerald/login")).headers.get("location")).toBe("https://www.tapinsafe.app/login");
     expect((await go("emerald.tapinsafe.app", "/students")).headers.get("location")).toBe("https://emerald.tapinsafe.app/login");
@@ -95,6 +100,7 @@ describe("proxy", () => {
   it("sends someone already signed in from a sign-in page to their dashboard, and keeps the Staff page working", async () => {
     state.user = { email: "t@example.com" };
     expect((await go("emerald.tapinsafe.app", "/teacher")).headers.get("location")).toBe("https://emerald.tapinsafe.app/");
+    expect((await go("emerald.tapinsafe.app", "/signin")).headers.get("location")).toBe("https://emerald.tapinsafe.app/");
     const staff = await go("emerald.tapinsafe.app", "/staff");
     expect(staff.headers.get("location")).toBeNull();
     expect(staff.headers.get("x-middleware-rewrite")).toBeNull();

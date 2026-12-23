@@ -148,6 +148,8 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "admission_applications", order: "id" },
   { name: "admission_documents", order: "id" },
   { name: "admission_payments", order: "id" },
+  { name: "website_settings", order: "school_id" },
+  { name: "website_posts", order: "id" },
   { name: "briefing_settings", order: "school_id" },
   { name: "class_outings", order: "created_at" },
   { name: "sick_bay_visits", order: "created_at" },
