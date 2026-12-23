@@ -80,13 +80,15 @@ export default async function PayrollPage() {
           <ul className="surface divide-y divide-border rounded-xl">
             {list.map((r) => (
               <li key={r.id}>
-                <Link href={`/payroll/run/${r.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-4 hover:bg-muted/40">
+                <Link href={`/payroll/run/${r.id}`} className="flex items-center gap-4 p-4 hover:bg-muted/40">
                   <span className="min-w-0 flex-1">
-                    <span className="block font-medium text-ink">{monthLabel(r.month)}</span>
-                    <span className="block text-sm text-muted-foreground">{r.staff_count} staff · gross {formatKobo(r.gross_kobo)}</span>
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="font-medium text-ink">{monthLabel(r.month)}</span>
+                      <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", RUN_TONE[r.status])}>{RUN_STATUS_LABEL[r.status]}</span>
+                    </span>
+                    <span className="mt-0.5 block text-sm text-muted-foreground">{r.staff_count} staff · gross {formatKobo(r.gross_kobo)}</span>
                   </span>
-                  <span className="text-right font-heading text-lg font-semibold tabular-nums text-ink">{formatKobo(r.net_kobo)}<span className="block text-xs font-normal text-muted-foreground">net</span></span>
-                  <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", RUN_TONE[r.status])}>{RUN_STATUS_LABEL[r.status]}</span>
+                  <span className="shrink-0 text-right font-heading text-lg font-semibold tabular-nums text-ink">{formatKobo(r.net_kobo)}<span className="block text-xs font-normal text-muted-foreground">net</span></span>
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 </Link>
               </li>
