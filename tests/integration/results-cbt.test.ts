@@ -212,7 +212,7 @@ describe.skipIf(!enabled)("results and computer-based tests", () => {
       expect(await cs.saveAnswer(db, ada, view.sittingId, q.id, right)).toBe("saved");
     }
     expect(await cs.saveAnswer(db, ada, view.sittingId, randomUUID(), 0)).toBe("not_in_test");
-    expect(await cs.finishSitting(db, ada, view.sittingId)).toBe("done");
+    expect(await cs.finishSitting(db, ada, view.sittingId)).toBe("marked");
     expect(await cs.startSitting(db, ada, ids.test!)).toBe("done");
     const done = await cs.sittingView(db, ada, ids.test!);
     expect(done).toMatchObject({ mode: "done", score: 2, total: 2, review: null, reviewLater: true });
