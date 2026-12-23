@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Award, BookOpen, CalendarCheck, CalendarDays, ChevronRight, ClipboardList, FileText, Home, Timer, type LucideIcon } from "lucide-react";
+import { Award, BookOpen, CalendarCheck, CalendarDays, ClipboardList, FileText, Home, Timer, type LucideIcon } from "lucide-react";
+import { TileGrid, type Tile } from "@/components/portal/tiles";
 import { SchoolLogo } from "@/components/brand/school-logo";
 import type { SchoolBrand } from "@/lib/brand";
 import type { StudentTab } from "@/lib/assignments";
@@ -30,16 +31,6 @@ export function HeaderCard({ children }: { children: React.ReactNode }) {
   return <div className="glass relative z-10 -mt-10 mb-6 rounded-2xl px-5 py-4 sm:mx-6">{children}</div>;
 }
 
-type Tile = { href: string; label: string; hint: string; icon: LucideIcon; tone: keyof typeof TONE };
-const TONE = {
-  violet: ["bg-violet-50 dark:bg-violet-500/10", "bg-violet-600"],
-  orange: ["bg-orange-50 dark:bg-orange-500/10", "bg-orange-500"],
-  blue: ["bg-royal-light dark:bg-royal/10", "bg-royal"],
-  green: ["bg-emerald-50 dark:bg-emerald-500/10", "bg-emerald-600"],
-  pink: ["bg-rose-50 dark:bg-rose-500/10", "bg-rose-500"],
-  amber: ["bg-amber-50 dark:bg-amber-500/10", "bg-amber-500"],
-} as const;
-
 /** The quick-access tiles. Only the pages this student actually has. */
 export function QuickTiles({ portal, tests, quizzes }: { portal: boolean; tests: boolean; quizzes: boolean }) {
   const all: Tile[] = [
@@ -58,19 +49,7 @@ export function QuickTiles({ portal, tests, quizzes }: { portal: boolean; tests:
   return (
     <section aria-labelledby="quick-h" className="mb-6">
       <h2 id="quick-h" className="mb-3 font-heading text-lg font-semibold text-ink">Quick access</h2>
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {tiles.map((t) => (
-          <li key={t.label}>
-            <Link href={t.href} className={cn("group flex h-full flex-col rounded-2xl p-4 ring-1 ring-black/[0.04] transition-all hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)] focus-visible:outline-2 focus-visible:outline-ring dark:ring-white/5", TONE[t.tone][0])}>
-              <span aria-hidden className={cn("flex size-11 items-center justify-center rounded-full text-white shadow-sm", TONE[t.tone][1])}><t.icon className="size-5" /></span>
-              <span className="mt-3 font-semibold text-ink">{t.label}</span>
-              <span className="mt-0.5 flex items-center justify-between gap-1 text-xs text-muted-foreground">
-                {t.hint}<ChevronRight aria-hidden className="size-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <TileGrid tiles={tiles} />
     </section>
   );
 }

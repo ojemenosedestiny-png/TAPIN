@@ -19,7 +19,7 @@ export function SetupChecklist({ steps, schoolName }: { steps: SetupStep[]; scho
         </div>
         <p className="text-sm tabular-nums text-muted-foreground"><span className="font-heading text-2xl font-semibold text-ink">{s.done}</span> of {s.total} done</p>
         <div className="h-2 w-full overflow-hidden rounded-full bg-brand-light" role="progressbar" aria-valuenow={s.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Setup progress">
-          <div className="motion-grow-x h-full rounded-full bg-brand" style={{ width: `${s.pct}%` }} />
+          <div className="motion-grow-x h-full rounded-full bg-linear-to-r from-brand to-royal" style={{ width: `${s.pct}%` }} />
         </div>
       </div>
       <ol className="divide-y divide-border">
@@ -69,7 +69,7 @@ export function SetupBanner({ steps }: { steps: SetupStep[] }) {
   return (
     <Link href="/setup" className="motion-rise motion-press surface mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl px-5 py-4 hover:border-brand/40">
       <span className="font-medium text-ink">Getting started: {s.done} of {s.total} done</span>
-      <span className="h-1.5 w-32 overflow-hidden rounded-full bg-brand-light" aria-hidden><span className="block h-full rounded-full bg-brand" style={{ width: `${s.pct}%` }} /></span>
+      <span className="h-1.5 w-32 overflow-hidden rounded-full bg-brand-light" aria-hidden><span className="block h-full rounded-full bg-linear-to-r from-brand to-royal" style={{ width: `${s.pct}%` }} /></span>
       {s.next && <span className="text-sm text-muted-foreground">Next: {s.next.title}</span>}
       <ArrowRight className="ml-auto size-4 text-brand" aria-hidden />
     </Link>

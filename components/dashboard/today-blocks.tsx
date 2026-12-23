@@ -68,7 +68,7 @@ export function ArrivalsChart({ buckets, resumption, total }: { buckets: Arrival
             {buckets.map((b, i) => (
               <li key={b.start} className="group relative flex h-full flex-1 items-end" aria-label={`${b.start}–${b.end}: ${b.count} arrival${b.count === 1 ? "" : "s"}${b.late ? ", late" : ""}`}>
                 <div
-                  className={cn("motion-grow-y w-full rounded-t-[3px]", b.late ? "bg-warn" : "bg-brand", b.count === 0 && "opacity-0")}
+                  className={cn("motion-grow-y w-full rounded-t-[3px]", b.late ? "bg-warn" : "bg-linear-to-t from-brand to-royal", b.count === 0 && "opacity-0")}
                   style={{ height: `${(b.count / top) * 100}%`, "--d": `${120 + i * 28}ms` } as React.CSSProperties}
                 />
                 {/* Labels near either end open inwards, so they never widen the page on a phone. */}

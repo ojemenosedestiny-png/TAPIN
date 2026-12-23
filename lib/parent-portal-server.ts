@@ -10,6 +10,7 @@ import { schoolHas } from "@/lib/plans";
 import { signView } from "@/lib/moments";
 import { localDate } from "@/lib/time";
 import { payUrl } from "@/lib/fees";
+import { CHILD_TABS, type ChildTab } from "@/lib/parent-portal";
 import { announcementsForKids, type Announcement, type DayRow, type Recipient, type Term } from "@/lib/parent-portal";
 
 type Db = SupabaseClient;
@@ -185,4 +186,12 @@ export async function childPhotos(db: Db, kid: Pick<Kid, "student_id" | "school_
     const m = t.moments as unknown as { date: string; status: string; shared_at: string | null; caption: string | null } | null;
     return m && m.status === "shared" && m.shared_at ? [{ momentId: t.moment_id as string, caption: m.caption, date: m.date, image: signView(t.moment_id as string, kid.student_id, kid.guardian_id, now) }] : [];
   }).sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
+}
+
+/** Which of a child's pages their school has switched on (the child page's tabs, and the tiles on the parent home). */
+export async function childTabs(db: SupabaseClient, schoolId: string): Promise<ChildTab[]> {
+  const [fees, wallet, pickup, moments, quiz, teach, results] = await Promise.all(
+    (["fees", "wallet", "pickup", "moments", "daily_quiz", "teacher_portal", "results"] as const).map((f) => schoolHas(db, schoolId, f)));
+  const on: Record<ChildTab, boolean> = { today: true, attendance: true, learning: quiz || teach, results, fees, wallet, pickup, photos: moments };
+  return CHILD_TABS.filter((t) => on[t]);
 }

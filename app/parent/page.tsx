@@ -33,9 +33,12 @@ import { BANKS } from "@/lib/bank";
 import { schoolHas } from "@/lib/plans";
 import { parentQuizScores } from "@/lib/quiz-server";
 import Link from "next/link";
-import { ChevronRight, Megaphone, MessageSquare } from "lucide-react";
+import { ChevronRight, Megaphone } from "lucide-react";
 import { unreadForParent } from "@/lib/parent-portal";
-import { announcementsFor, parentThreads } from "@/lib/parent-portal-server";
+import { announcementsFor, childTabs, parentThreads } from "@/lib/parent-portal-server";
+import { TileGrid, type Tile } from "@/components/portal/tiles";
+import { ChildrenCard, ParentHeader, childTiles, evenTiles, messagesTile, type KidToday } from "@/components/parent/parent-home";
+import { Bell, KeyRound, ShieldCheck } from "lucide-react";
 
 export const metadata: Metadata = { title: "My children" };
 
@@ -100,11 +103,41 @@ async function Portal() {
     parentThreads(createAdminClient(), guardianIds),
   ]);
   const unreadThreads = threads.filter(unreadForParent).length;
+  const schoolOf = new Map((classOf ?? []).map((r) => [r.id as string, r.school_id as string]));
+  const [brand, tabsBy, { data: me }] = await Promise.all([
+    siteSchool(),
+    Promise.all(unique.map(async (c) => [c.student_id, schoolOf.has(c.student_id) ? await childTabs(createAdminClient(), schoolOf.get(c.student_id)!) : []] as const)).then((e) => new Map(e)),
+    createAdminClient().from("guardians").select("name").in("id", guardianIds).not("name", "is", null).limit(1).maybeSingle(),
+  ]);
+  const one = withDays.length === 1;
+  const kidsToday: KidToday[] = withDays.map(({ child, today, days }) => ({
+    id: child.student_id, name: `${child.first_name} ${child.last_name}`, className: child.class_name,
+    photo: child.photo_url ? photo.get(child.photo_url) ?? null : null, status: days.find((d) => d.date === today)?.status ?? null,
+  }));
+  const schools = [...new Set(unique.map((c) => c.school_name))];
+  const line = one ? todayLine(withDays[0]!.child, withDays[0]!.days.find((d) => d.date === withDays[0]!.today)) : `${unique.length} children · ${inSchoolCount(withDays)} in school right now`;
+  const quick: Tile[] = one
+    ? evenTiles([...childTiles(unique[0]!.student_id, tabsBy.get(unique[0]!.student_id) ?? []), messagesTile(unreadThreads)])
+    : (() => {
+      const t: Tile[] = [messagesTile(unreadThreads),
+        ...(pickupKids.size ? [{ href: "#pickup-h", label: "Pick-up people", hint: "Who can collect", icon: ShieldCheck, tone: "teal" } as Tile] : []),
+        { href: "#alerts-how", label: "Alerts", hint: "How we reach you", icon: Bell, tone: "amber" },
+        { href: "#password-h", label: "Signing in", hint: "Your password", icon: KeyRound, tone: "violet" }];
+      return t.length % 2 ? t.filter((x) => x.label !== "Signing in") : t;
+    })();
   const bank = wallets.size ? (await createAdminClient().from("bank_accounts").select("bank_name, account_last4, account_name")
     .in("guardian_id", guardianIds).eq("status", "active").limit(1).maybeSingle()).data : null;
 
   return (
     <div className="space-y-6">
+      <div>
+        <ParentHeader brand={brand} school={schools.length === 1 ? schools[0]! : "Your family"} name={(me?.name as string | undefined) ?? null} line={line} />
+        <ChildrenCard kids={kidsToday} />
+      </div>
+      <section aria-labelledby="quick-h">
+        <h2 id="quick-h" className="mb-3 font-heading text-lg font-semibold text-ink">Quick access</h2>
+        <TileGrid tiles={quick} cols="grid-cols-2 sm:grid-cols-4" />
+      </section>
       {notices.length > 0 && (
         <section className="motion-rise rounded-2xl border border-border bg-card p-5" aria-labelledby="notices-h">
           <h2 id="notices-h" className="flex items-center gap-2 font-semibold text-ink"><Megaphone className="size-4 text-brand" aria-hidden /> From the school</h2>
@@ -123,15 +156,6 @@ async function Portal() {
           </ul>
         </section>
       )}
-      <Link href="/parent/messages" className="motion-rise flex items-center gap-3 rounded-2xl border border-border bg-card p-4 transition-colors hover:bg-muted/50">
-        <span aria-hidden className="flex size-9 items-center justify-center rounded-full bg-brand-light text-brand-dark"><MessageSquare className="size-4" /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium text-ink">Messages</span>
-          <span className="block text-xs text-muted-foreground">{unreadThreads ? `${unreadThreads} new ${unreadThreads === 1 ? "reply" : "replies"} from the school` : "Write to the class teacher or the school office"}</span>
-        </span>
-        {unreadThreads > 0 && <span className="rounded-full bg-brand px-2 text-xs font-semibold leading-5 text-primary-foreground tabular-nums">{unreadThreads}</span>}
-        <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
-      </Link>
       {withDays.map(({ child, today, days }, i) => {
         const tz = child.timezone;
         const todayRow = days.find((d) => d.date === today);
@@ -152,6 +176,9 @@ async function Portal() {
               <Link href={`/parent/child/${child.student_id}`} className="ml-auto inline-flex shrink-0 items-center gap-0.5 text-sm font-medium text-brand hover:underline">View all<span className="sr-only"> for {child.first_name}</span> <ChevronRight className="size-4" aria-hidden /></Link>
             </div>
 
+            {!one && (tabsBy.get(child.student_id)?.length ?? 0) > 2 && (
+              <div className="mt-5"><TileGrid compact cols="grid-cols-2 sm:grid-cols-3" tiles={evenTiles(childTiles(child.student_id, tabsBy.get(child.student_id)!))} /></div>
+            )}
             {timelines.has(child.student_id) && <DayTimeline days={timelines.get(child.student_id)!} first={child.first_name} />}
             <div className="mt-5 rounded-xl bg-muted/50 p-4">
               <p className="text-sm text-muted-foreground">Today</p>
@@ -244,6 +271,20 @@ async function Portal() {
   );
 }
 
+/** The line under the greeting for a one-child family: where the child is right now. */
+function todayLine(c: Child, d: Day | undefined) {
+  if (!d) return "No school today.";
+  if (d.sign_out_at) return `${c.first_name} ${d.early_release ? "left early" : "went home"} at ${friendlyTime(d.sign_out_at, c.timezone)}.`;
+  if (d.sign_in_at && (d.status === "present" || d.status === "late")) return `${c.first_name} arrived at ${friendlyTime(d.sign_in_at, c.timezone)}${d.status === "late" ? ", a little late" : ""}.`;
+  if (d.status === "absent") return `${c.first_name} is marked absent today.`;
+  if (d.status === "excused") return `${c.first_name} is excused today.`;
+  return `${c.first_name} hasn't arrived yet today.`;
+}
+
+function inSchoolCount(rows: { today: string; days: Day[] }[]) {
+  return rows.filter(({ today, days }) => { const d = days.find((x) => x.date === today); return !!d?.sign_in_at && !d.sign_out_at; }).length;
+}
+
 /** Photo consent for each child whose school has Moments: this parent's own answer (null: not answered). */
 /** Quiz scores for children whose school shows them to parents (the database already proved these are the parent's). */
 async function quizScoresFor(studentIds: string[]) {
@@ -296,7 +337,6 @@ export default function ParentPage() {
         </div>
       </header>
       <main id="main" className="mx-auto max-w-2xl px-4 py-6">
-        <h1 className="mb-5 font-heading text-[28px] font-semibold leading-tight text-ink sm:text-[34px]">My children</h1>
         <Suspense fallback={<div className="space-y-4" aria-busy="true"><Skeleton className="h-64 w-full rounded-2xl" /><Skeleton className="h-40 w-full rounded-2xl" /></div>}>
           <Portal />
         </Suspense>

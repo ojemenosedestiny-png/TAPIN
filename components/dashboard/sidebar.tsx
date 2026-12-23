@@ -41,13 +41,13 @@ export function Sidebar({ role, name, schoolName, kind = "school", features, saf
               active ? "surface text-ink" : "text-muted-foreground hover:bg-muted/80 hover:text-ink",
             )}
           >
-            {active && <span aria-hidden className="absolute -left-3 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-brand" />}
+            {active && <span aria-hidden className="absolute -left-3 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-linear-to-b from-brand to-royal" />}
             <span aria-hidden className={cn("flex size-7 items-center justify-center rounded-lg transition-colors",
-              active ? "bg-brand text-primary-foreground shadow-sm dark:bg-brand-light dark:text-brand" : "bg-muted text-muted-foreground group-hover:text-ink")}>
+              active ? "bg-duo text-white shadow-sm" : "bg-muted text-muted-foreground group-hover:text-ink")}>
               <Icon className="size-4" />
             </span>
             {label}
-            {badges[href] ? <span className="ml-auto min-w-5 rounded-full bg-brand px-1.5 text-center text-[11px] font-semibold leading-5 text-primary-foreground tabular-nums" aria-label={`${badges[href]} unread`}>{badges[href]! > 99 ? "99+" : badges[href]}</span> : null}
+            {badges[href] ? <span className="ml-auto min-w-5 rounded-full bg-royal px-1.5 text-center text-[11px] font-semibold leading-5 text-white tabular-nums" aria-label={`${badges[href]} unread`}>{badges[href]! > 99 ? "99+" : badges[href]}</span> : null}
           </Link>
         );
       })}

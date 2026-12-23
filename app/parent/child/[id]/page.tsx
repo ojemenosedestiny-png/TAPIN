@@ -13,8 +13,8 @@ import { loadTimelines, timelineRange } from "@/lib/timeline-server";
 import { parentQuizScores } from "@/lib/quiz-server";
 import { STATE_LABEL, STATE_TONE, markText } from "@/lib/assignments";
 import { childAssignments, type StudentAssignment } from "@/lib/assignments-server";
-import { CHILD_TABS, METHOD_LABEL, groupAttendance, isChildTab, receiptNo, type ChildTab } from "@/lib/parent-portal";
-import { attendanceHistory, childFees, childPhotos, myFamily, type Kid } from "@/lib/parent-portal-server";
+import { METHOD_LABEL, groupAttendance, isChildTab, receiptNo, type ChildTab } from "@/lib/parent-portal";
+import { attendanceHistory, childFees, childPhotos, childTabs, myFamily, type Kid } from "@/lib/parent-portal-server";
 import { pickupFor, walletData } from "@/lib/parent-family-server";
 import { childCards } from "@/lib/results-server";
 import { childBus } from "@/lib/transport-server";
@@ -49,13 +49,6 @@ function Card({ title, children, note }: { title: string; note?: string; childre
   );
 }
 
-/** Which tabs this child's school has switched on. */
-async function tabsFor(kid: Kid): Promise<ChildTab[]> {
-  const db = createAdminClient();
-  const [fees, wallet, pickup, moments, quiz, teach, results] = await Promise.all(["fees", "wallet", "pickup", "moments", "daily_quiz", "teacher_portal", "results"].map((f) => schoolHas(db, kid.school_id, f as "fees")));
-  const on: Record<ChildTab, boolean> = { today: true, attendance: true, learning: !!quiz || !!teach, results: !!results, fees: !!fees, wallet: !!wallet, pickup: !!pickup, photos: !!moments };
-  return CHILD_TABS.filter((t) => on[t]);
-}
 
 async function TodayTab({ kid }: { kid: Kid }) {
   const db = createAdminClient();
@@ -293,7 +286,7 @@ async function Child({ params, searchParams }: { params: Promise<{ id: string }>
   if (!fam) redirect("/parent");
   const kid = fam.kids.find((k) => k.student_id === id);
   if (!kid) notFound();
-  const tabs = await tabsFor(kid);
+  const tabs = await childTabs(createAdminClient(), kid.school_id);
   const tab: ChildTab = isChildTab(sp.tab) && tabs.includes(sp.tab) ? sp.tab : "today";
   const db = createAdminClient();
   const { data: signed } = kid.photo_url ? await db.storage.from(PHOTO_BUCKET).createSignedUrl(kid.photo_url, 300) : { data: null };
@@ -313,7 +306,7 @@ async function Child({ params, searchParams }: { params: Promise<{ id: string }>
           {tabs.map((t) => (
             <li key={t}>
               <Link href={`/parent/child/${kid.student_id}${t === "today" ? "" : `?tab=${t}`}`} aria-current={t === tab ? "page" : undefined}
-                className={cn("block whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors", t === tab ? "bg-card text-ink shadow-sm" : "text-muted-foreground hover:text-ink")}>{LABEL[t]}</Link>
+                className={cn("block whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors", t === tab ? "btn-duo" : "text-muted-foreground hover:text-ink")}>{LABEL[t]}</Link>
             </li>
           ))}
         </ul>
