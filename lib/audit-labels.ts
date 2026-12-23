@@ -87,6 +87,23 @@ export const AUDIT_GROUPS: Record<string, { label: string; actions: Record<strin
       "cbt.resit": "Allowed a re-sit", "cbt.to_scores": "Put test scores into a score sheet", "cbt.import": "Added test questions",
     },
   },
+  payroll: {
+    label: "Payroll",
+    actions: {
+      "payroll.settings": "Changed the payroll settings", "payroll.component": "Changed an allowance or deduction", "payroll.staff_pay": "Changed a staff member's pay",
+      "payroll.staff_bank": "Changed a staff member's bank account", "payroll.start": "Started a payroll", "payroll.refresh": "Worked a payroll out again",
+      "payroll.adjust": "Added or removed a one-off change", "payroll.submit": "Submitted a payroll for approval", "payroll.approve": "Approved a payroll",
+      "payroll.return": "Sent a payroll back", "payroll.paid": "Marked a payroll paid", "payroll.cancel": "Cancelled a payroll",
+      "payroll.payslips": "Sent payslips", "payroll.export": "Downloaded the bank file",
+    },
+  },
+  expenses: {
+    label: "Expenses",
+    actions: {
+      "expense.create": "Asked for an expense", "expense.approve": "Approved an expense", "expense.reject": "Rejected an expense",
+      "expense.paid": "Marked an expense paid", "expense.withdraw": "Withdrew an expense request", "expense.export": "Downloaded the expenses report",
+    },
+  },
   teacher_portal: {
     label: "Teacher portal",
     actions: {

@@ -83,6 +83,13 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "cbt_questions", order: "id" },
   { name: "cbt_sittings", order: "id" },
   { name: "cbt_answers", order: "sitting_id" },
+  // Payroll and expenses, in full (payslip links are short-lived and left out; bank numbers stay encrypted).
+  { name: "payroll_settings", order: "school_id" },
+  { name: "pay_components", order: "id" },
+  { name: "staff_pay", order: "staff_id" },
+  { name: "payroll_runs", order: "id" },
+  { name: "payroll_lines", order: "id" },
+  { name: "expenses", order: "id" },
   { name: "pickup_people", order: "id" },
   { name: "pickup_people_students", order: "person_id" },
   { name: "pickup_codes", order: "id" },

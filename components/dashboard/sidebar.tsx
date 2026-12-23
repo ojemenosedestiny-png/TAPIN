@@ -17,11 +17,11 @@ import { initials } from "./person-avatar";
 import { navFor } from "./nav";
 import type { Feature } from "@/lib/plans";
 
-export function Sidebar({ role, name, schoolName, kind = "school", features, safety = false, memberships = [], current = "", parentHere = false, brand: look = null, suspended = false, badges = {} }: { role: Role; name: string; schoolName: string | null; kind?: OrgKind | null; features?: Record<Feature, boolean>; safety?: boolean; memberships?: Membership[]; current?: string; parentHere?: boolean; brand?: SchoolBrand | null; suspended?: boolean; /** Unread counts by menu link. */ badges?: Record<string, number> }) {
+export function Sidebar({ role, name, schoolName, kind = "school", features, safety = false, pay = false, memberships = [], current = "", parentHere = false, brand: look = null, suspended = false, badges = {} }: { role: Role; name: string; schoolName: string | null; kind?: OrgKind | null; features?: Record<Feature, boolean>; safety?: boolean; /** May see the school's pay. */ pay?: boolean; memberships?: Membership[]; current?: string; parentHere?: boolean; brand?: SchoolBrand | null; suspended?: boolean; /** Unread counts by menu link. */ badges?: Record<string, number> }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   // A feature that's switched off for the school is hidden from the menu (TapIn staff see everything).
-  const items = navFor(role, kind).filter((i) => (!i.feature || role === "super_admin" || !features || features[i.feature]) && (!i.safetyOnly || safety) && (!suspended || OPEN_WHEN_SUSPENDED.includes(i.area)));
+  const items = navFor(role, kind).filter((i) => (!i.feature || role === "super_admin" || !features || features[i.feature]) && (!i.safetyOnly || safety) && (!i.payOnly || pay) && (!suspended || OPEN_WHEN_SUSPENDED.includes(i.area)));
 
   const nav = (
     <nav aria-label="Main" className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-2">

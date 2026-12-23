@@ -24,6 +24,8 @@ export const MESSAGE_KINDS: MessageKind[] = [
   { type: "briefing", label: "Morning briefing / pastor's summary", group: "Schools" },
   { type: "teacher_note", label: "Note from a teacher", group: "Schools" },
   { type: "results_ready", label: "Report card ready", group: "Schools" },
+  { type: "payslip", label: "Payslip ready (to a staff member)", group: "Schools" },
+  { type: "payroll_approval", label: "Payroll waiting for approval (Director)", group: "Schools" },
   { type: "class_update", label: "Class update", group: "Schools" },
   { type: "out_of_class", label: "Out of class too long (director)", group: "Schools" },
   { type: "sick_bay", label: "Child went to the sick bay", group: "Schools" },

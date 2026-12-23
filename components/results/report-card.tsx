@@ -17,7 +17,7 @@ export function ReportCard({ v, brand, address, className }: { v: CardView; bran
   const c = v.card;
   return (
     <article className={cn("report-card surface rounded-2xl p-5 sm:p-7 print:rounded-none print:border-0 print:p-0 print:shadow-none", className)}>
-      <header className="flex items-start gap-4 border-b-2 border-brand pb-4">
+      <div className="flex items-start gap-4 border-b-2 border-brand pb-4">
         {brand && <SchoolLogo brand={brand} className="size-14 sm:size-16" />}
         <div className="min-w-0 flex-1">
           <p className="font-heading text-lg font-semibold leading-tight text-ink sm:text-xl">{brand?.name ?? "School"}</p>
@@ -29,7 +29,7 @@ export function ReportCard({ v, brand, address, className }: { v: CardView; bran
           <p className="text-sm font-medium text-ink">{v.termName}</p>
           {!v.published && <p className="mt-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900 print:border print:border-black print:bg-transparent">Draft, not published</p>}
         </div>
-      </header>
+      </div>
 
       <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
         <Item label="Student" value={v.name} wide />

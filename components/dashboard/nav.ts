@@ -1,11 +1,11 @@
 import {
-  Banknote, Bell, BookOpen, History, ListChecks, LifeBuoy, Nfc, Wallet, CalendarCheck, CreditCard, FileBarChart, GraduationCap, Settings, Smartphone, Users, Building2, Presentation, UserRound, ShieldCheck, Siren, Tag, FileText, Repeat, ShoppingCart, Activity, Store, MessageSquareQuote, Receipt, HeartPulse, ShieldAlert as SafetyIcon, FileWarning, Camera, NotebookPen, MonitorPlay, CalendarDays, ClipboardCheck, ChartNoAxesColumn, Inbox, Megaphone, School, HousePlus, DoorOpen, Church, Baby, Award, Timer,
+  Banknote, Bell, BookOpen, History, ListChecks, LifeBuoy, Nfc, Wallet, CalendarCheck, CreditCard, FileBarChart, GraduationCap, Settings, Smartphone, Users, Building2, Presentation, UserRound, ShieldCheck, Siren, Tag, FileText, Repeat, ShoppingCart, Activity, Store, MessageSquareQuote, Receipt, HeartPulse, ShieldAlert as SafetyIcon, FileWarning, Camera, NotebookPen, MonitorPlay, CalendarDays, ClipboardCheck, ChartNoAxesColumn, Inbox, Megaphone, School, HousePlus, DoorOpen, Church, Baby, Award, Timer, Landmark, ReceiptText, WalletCards,
   type LucideIcon,
 } from "lucide-react";
 import { canAccessAs, type Area, type OrgKind, type Role } from "@/lib/auth/roles";
 import type { Feature } from "@/lib/plans";
 
-export type NavItem = { area: Area; label: string; href: string; icon: LucideIcon; feature?: Feature; /** Only for the school's safety leads and principal. */ safetyOnly?: boolean };
+export type NavItem = { area: Area; label: string; href: string; icon: LucideIcon; feature?: Feature; /** Only for the school's safety leads and principal. */ safetyOnly?: boolean; /** Only for those who may see pay. */ payOnly?: boolean };
 
 const ITEMS: NavItem[] = [
   { area: "platform", label: "Schools", href: "/platform", icon: Building2 },
@@ -38,6 +38,9 @@ const ITEMS: NavItem[] = [
   { area: "emergency", label: "Emergency", href: "/emergency", icon: Siren, feature: "emergency" },
   { area: "wallet", label: "Tuck shop", href: "/wallet", icon: Store, feature: "wallet" },
   { area: "fees", label: "Fees", href: "/fees", icon: Receipt, feature: "fees" },
+  { area: "payroll", label: "Payroll", href: "/payroll", icon: Landmark, feature: "payroll", payOnly: true },
+  { area: "expenses", label: "Expenses", href: "/expenses", icon: ReceiptText, feature: "expenses" },
+  { area: "my-pay", label: "My payslips", href: "/my-pay", icon: WalletCards, feature: "payroll" },
   { area: "moments", label: "Moments", href: "/moments", icon: Camera, feature: "moments" },
   { area: "incident-report", label: "Report an incident", href: "/incident-report", icon: FileWarning, feature: "child_safety" },
   { area: "safety", label: "Safety", href: "/safety", icon: SafetyIcon, feature: "child_safety", safetyOnly: true },

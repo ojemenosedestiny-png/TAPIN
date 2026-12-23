@@ -35,9 +35,10 @@ describe("Director", () => {
 describe("accountant, cashier and transport officer", () => {
   const sees = (r: Role) => navFor(r, "school").map((i) => i.area);
   it("see only their own pages, and none of them is an admin", () => {
-    expect(sees("accountant")).toEqual(["wallet", "fees", "safety", "help"]);
-    expect(sees("cashier")).toEqual(["wallet", "safety", "help"]);
-    expect(sees("transport")).toEqual(["pickup", "emergency", "safety", "help"]);
+    // (Expenses and their own payslips show only when the school has payroll.)
+    expect(sees("accountant")).toEqual(["wallet", "fees", "payroll", "expenses", "my-pay", "safety", "help"]);
+    expect(sees("cashier")).toEqual(["wallet", "expenses", "my-pay", "safety", "help"]);
+    expect(sees("transport")).toEqual(["pickup", "emergency", "expenses", "my-pay", "safety", "help"]);
     for (const r of ["accountant", "cashier", "transport"] as const) {
       expect(isAdminRole(r)).toBe(false);
       for (const a of ["students", "settings", "today", "reports", "staff", "classes"] as Area[]) expect(canAccessAs(r, a, "school")).toBe(false);

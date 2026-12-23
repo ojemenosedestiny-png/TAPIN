@@ -22,21 +22,24 @@ async function rpc(db: Db, fn: string, args: Record<string, unknown>): Promise<R
   return data as Rpc;
 }
 
-/** The active bank account of a vendor, a parent or the school itself (fee payouts). */
-function ownerFilter(owner: "vendor" | "guardian" | "school", ownerId: string): { col: string; id: string } {
-  return owner === "vendor" ? { col: "vendor_id", id: ownerId } : owner === "guardian" ? { col: "guardian_id", id: ownerId } : { col: "school_id", id: ownerId };
+/** Who a bank account belongs to: a vendor, a parent, the school itself (fee payouts) or a staff member (salaries). */
+export type BankOwner = "vendor" | "guardian" | "school" | "staff";
+
+/** The active bank account of a vendor, a parent, the school or a staff member. */
+function ownerFilter(owner: BankOwner, ownerId: string): { col: string; id: string } {
+  return owner === "vendor" ? { col: "vendor_id", id: ownerId } : owner === "guardian" ? { col: "guardian_id", id: ownerId } : owner === "staff" ? { col: "staff_id", id: ownerId } : { col: "school_id", id: ownerId };
 }
-function activeAccount(db: Db, owner: "vendor" | "guardian" | "school", ownerId: string) {
+function activeAccount(db: Db, owner: BankOwner, ownerId: string) {
   const f = ownerFilter(owner, ownerId);
   return db.from("bank_accounts").select("id").eq("owner", owner).eq(f.col, f.id).eq("status", "active").maybeSingle();
 }
 
-/** Replace the vendor's, parent's or school's bank account (the old one is kept, marked removed). */
+/** Replace the vendor's, parent's, school's or staff member's bank account (the old one is kept, marked removed). */
 export async function saveBankAccount(db: Db, a: {
-  schoolId: string; owner: "vendor" | "guardian" | "school"; vendorId?: string; guardianId?: string;
+  schoolId: string; owner: BankOwner; vendorId?: string; guardianId?: string; staffId?: string;
   bankCode: string; bankName: string; accountNumber: string; accountName: string; addedBy?: string | null;
 }): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
-  const ownerId = a.owner === "vendor" ? a.vendorId : a.owner === "guardian" ? a.guardianId : a.schoolId;
+  const ownerId = a.owner === "vendor" ? a.vendorId : a.owner === "guardian" ? a.guardianId : a.owner === "staff" ? a.staffId : a.schoolId;
   if (!ownerId) return { ok: false, error: "Missing owner." };
   const { col: ownerCol } = ownerFilter(a.owner, ownerId);
   // An open payout is paid to the account it was made with; don't swap the account under it.
@@ -60,7 +63,7 @@ export async function saveBankAccount(db: Db, a: {
 }
 
 /** Remove the account on file; refused while a payout to it is still waiting. */
-export async function removeBankAccount(db: Db, owner: "vendor" | "guardian" | "school", ownerId: string): Promise<boolean> {
+export async function removeBankAccount(db: Db, owner: BankOwner, ownerId: string): Promise<boolean> {
   const { data: current } = await activeAccount(db, owner, ownerId);
   if (!current) return true;
   const { data: open } = await db.from("payouts").select("id").eq("bank_account_id", current.id).in("status", ["pending_approval", "approved"]).limit(1);
