@@ -80,3 +80,25 @@ export async function logoPng(file: Blob): Promise<Blob> {
   if (!blob || blob.size > 200 * 1024) throw new Error("That logo is too detailed to fit in 200 KB. Try a simpler or smaller image.");
   return blob;
 }
+
+/**
+ * A photo of a document, made small enough to upload (admissions): at most 2400 px on its longest side, JPEG.
+ * Text stays readable at that size. Returns the original when it's already small enough or isn't a photo.
+ */
+export async function documentPhoto(file: File, maxBytes = 3_500_000): Promise<File> {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size <= maxBytes) return file;
+  const img = await loadImage(file);
+  const scale = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(img.naturalWidth * scale);
+  canvas.height = Math.round(img.naturalHeight * scale);
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  for (const quality of [0.85, 0.75, 0.6]) {
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", quality));
+    if (blob && blob.size <= maxBytes) return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+  }
+  return file; // the server explains it's too big
+}

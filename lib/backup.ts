@@ -143,6 +143,11 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "fee_bills", order: "id" },
   { name: "fee_bill_lines", order: "id" },
   { name: "fee_payments", order: "id" },
+  // Admissions: settings, applications, their documents (the files stay in storage) and form-fee payments.
+  { name: "admission_settings", order: "school_id" },
+  { name: "admission_applications", order: "id" },
+  { name: "admission_documents", order: "id" },
+  { name: "admission_payments", order: "id" },
   { name: "briefing_settings", order: "school_id" },
   { name: "class_outings", order: "created_at" },
   { name: "sick_bay_visits", order: "created_at" },

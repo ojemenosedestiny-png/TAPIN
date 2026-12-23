@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { PHOTO_BUCKET } from "@/lib/photos";
 import { purgeOldStaffPhotos } from "@/lib/staff-security-server";
 import { purgeOldTapPhotos } from "@/lib/tap-photos-server";
+import { cleanupAdmissions } from "@/lib/admissions-server";
 
 export const maxDuration = 60;
 
@@ -34,5 +35,7 @@ export async function GET(req: NextRequest) {
   const staffPhotos = await purgeOldStaffPhotos(db, new Date()).catch(() => 0);
   // Photos taken at gate taps: kept for each school's chosen number of days (default 30).
   const tapPhotos = await purgeOldTapPhotos(db, new Date()).catch(() => 0);
-  return NextResponse.json({ deleted, staffPhotos, tapPhotos });
+  // Admissions: unpaid applications after 7 days; a declined family's documents after 6 months.
+  const admissions = await cleanupAdmissions(db, new Date()).catch((e) => ({ error: (e as Error).message }));
+  return NextResponse.json({ deleted, staffPhotos, tapPhotos, admissions });
 }

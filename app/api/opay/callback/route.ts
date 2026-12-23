@@ -4,6 +4,8 @@ import { settleTopup } from "@/lib/topups-server";
 import { TOPUP_REF } from "@/lib/topups";
 import { settleFeePayment } from "@/lib/fees-server";
 import { FEE_PAY_REF } from "@/lib/fees";
+import { settleAdmissionPayment } from "@/lib/admissions-server";
+import { ADM_PAY_REF } from "@/lib/admissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkRateLimitShared } from "@/lib/rate-limit-shared";
 
@@ -27,6 +29,10 @@ export async function POST(req: NextRequest) {
   }
   if (FEE_PAY_REF.test(reference)) {
     const r = await settleFeePayment(createAdminClient(), reference).catch(() => ({ status: "pending" as const }));
+    return NextResponse.json({ ok: true, status: r.status });
+  }
+  if (ADM_PAY_REF.test(reference)) {
+    const r = await settleAdmissionPayment(createAdminClient(), reference).catch(() => ({ status: "pending" as const }));
     return NextResponse.json({ ok: true, status: r.status });
   }
   return NextResponse.json({ ok: true }); // not ours: acknowledge and ignore

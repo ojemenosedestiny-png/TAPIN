@@ -106,6 +106,13 @@ export const AUDIT_GROUPS: Record<string, { label: string; actions: Record<strin
       "transport.assign": "Placed children on a bus", "transport.unassign": "Took children off a bus",
     },
   },
+  admissions: {
+    label: "Admissions",
+    actions: {
+      "admissions.settings": "Changed the admission settings", "admissions.fee_paid": "Form fee paid online", "admissions.waive": "Waived a form fee",
+      "admissions.schedule": "Booked an entrance test or interview", "admissions.accept": "Accepted an application", "admissions.decline": "Declined an application",
+    },
+  },
   expenses: {
     label: "Expenses",
     actions: {

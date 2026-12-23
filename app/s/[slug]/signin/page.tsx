@@ -14,6 +14,7 @@ import { schoolSignInGroups } from "@/lib/team";
 import { GROUP_TEXT, LAST_SIGN_IN_COOKIE, PAGE_PATH, SIGN_IN_GROUPS, isRememberedPage, type RememberedPage } from "@/lib/auth/sign-in-pages";
 import { formatNgPhone } from "@/lib/phone";
 import { schoolHasStudentSignIn } from "@/lib/student-signin";
+import { applyInfo } from "@/lib/admissions-server";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ choose?: string }> };
 
@@ -30,7 +31,7 @@ async function Chooser({ params, searchParams }: Props) {
   const brand = await brandBySlug((await params).slug);
   if (brand?.kind !== "school") redirect("/login"); // offices and churches have one sign-in page
   const db = createAdminClient();
-  const [groups, students] = await Promise.all([schoolSignInGroups(db, brand.id), schoolHasStudentSignIn(db, brand.id)]);
+  const [groups, students, admissions] = await Promise.all([schoolSignInGroups(db, brand.id), schoolHasStudentSignIn(db, brand.id), applyInfo(db, brand.id)]);
   const pages: RememberedPage[] = [...SIGN_IN_GROUPS.filter((g) => groups.has(g)), "parent", ...(students ? ["student" as const] : [])];
 
   // This device signed in here before: open on that page (the page links back here to choose another).
@@ -72,6 +73,11 @@ async function Chooser({ params, searchParams }: Props) {
             );
           })}
         </ul>
+        {admissions?.open && (
+          <Link href="/apply" className="mt-4 flex items-center justify-center gap-1.5 rounded-2xl border border-dashed border-brand/40 px-4 py-3 text-sm font-medium text-brand hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-ring">
+            New family? Apply for admission <ChevronRight aria-hidden className="size-4" />
+          </Link>
+        )}
         <p className="mt-6 text-center text-xs text-muted-foreground">
           Accounts are created by the school{brand.phone ? ` (${formatNgPhone(brand.phone)})` : ""}. <Link href="/privacy" className="hover:underline">Privacy</Link>
         </p>
