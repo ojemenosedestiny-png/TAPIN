@@ -73,7 +73,8 @@ describe.skipIf(!enabled)("transport", () => {
     uids.driver = hex();
     await ins("cards", { school_id: ids.A, uid: uids.driver, holder_type: "staff", holder_id: ids.driver });
     ids.mum = await ins("guardians", { school_id: ids.A, name: "Ada's mum", phone: "+2348000000502" });
-    await db.from("student_guardians").insert({ student_id: ids.ada, guardian_id: ids.mum });
+    const { error: linkError } = await db.from("student_guardians").insert({ school_id: ids.A, student_id: ids.ada, guardian_id: ids.mum });
+    if (linkError) throw new Error(`student_guardians: ${linkError.message}`);
     await login("director", { role: "director", school_id: ids.A });
     await login("admin", { role: "school_admin", school_id: ids.A });
     await login("transport", { role: "transport", school_id: ids.A });
