@@ -97,6 +97,15 @@ export const AUDIT_GROUPS: Record<string, { label: string; actions: Record<strin
       "payroll.payslips": "Sent payslips", "payroll.export": "Downloaded the bank file",
     },
   },
+  transport: {
+    label: "Transport",
+    actions: {
+      "transport.settings": "Changed the bus messages", "transport.bus_add": "Added a bus", "transport.bus_edit": "Changed a bus", "transport.bus_remove": "Removed a bus",
+      "transport.route_add": "Added a route", "transport.route_edit": "Changed a route", "transport.route_remove": "Removed a route",
+      "transport.stop_add": "Added a stop", "transport.stop_edit": "Changed a stop", "transport.stop_remove": "Removed a stop",
+      "transport.assign": "Placed children on a bus", "transport.unassign": "Took children off a bus",
+    },
+  },
   expenses: {
     label: "Expenses",
     actions: {

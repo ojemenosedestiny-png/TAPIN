@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { Award, MessageSquare, Receipt as ReceiptIcon } from "lucide-react";
+import { Award, Bus, MapPin, MessageSquare, Receipt as ReceiptIcon } from "lucide-react";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PHOTO_BUCKET } from "@/lib/photos";
@@ -17,6 +17,8 @@ import { CHILD_TABS, METHOD_LABEL, groupAttendance, isChildTab, receiptNo, type 
 import { attendanceHistory, childFees, childPhotos, myFamily, type Kid } from "@/lib/parent-portal-server";
 import { pickupFor, walletData } from "@/lib/parent-family-server";
 import { childCards } from "@/lib/results-server";
+import { childBus } from "@/lib/transport-server";
+import { clockTime } from "@/lib/transport";
 import { brandById } from "@/lib/brand-server";
 import { localDate } from "@/lib/time";
 import { ReportCard } from "@/components/results/report-card";
@@ -58,8 +60,40 @@ async function tabsFor(kid: Kid): Promise<ChildTab[]> {
 async function TodayTab({ kid }: { kid: Kid }) {
   const db = createAdminClient();
   const range = await timelineRange(db, kid.school_id, kid.timezone);
-  const days = await loadTimelines(db, kid.student_id, range.from, range.today, new Date(), { guardianId: kid.guardian_id });
-  return <DayTimeline days={days} first={kid.first_name} />;
+  const [days, bus] = await Promise.all([
+    loadTimelines(db, kid.student_id, range.from, range.today, new Date(), { guardianId: kid.guardian_id }),
+    schoolHas(db, kid.school_id, "transport").then((on) => (on ? childBus(db, kid.student_id, kid.school_id, kid.timezone) : null)),
+  ]);
+  return (
+    <div className="space-y-4">
+      {bus && <BusCard bus={bus} first={kid.first_name} tz={kid.timezone} />}
+      <DayTimeline days={days} first={kid.first_name} />
+    </div>
+  );
+}
+
+/** The child's school bus: their stop and times, and today's taps on and off. No staff phone numbers. */
+function BusCard({ bus, first, tz }: { bus: NonNullable<Awaited<ReturnType<typeof childBus>>>; first: string; tz: string }) {
+  const at = (iso: string) => new Date(iso).toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit", timeZone: tz });
+  const times = [bus.morning && `Pick-up ${clockTime(bus.morning)}`, bus.afternoon && `Drop-off ${clockTime(bus.afternoon)}`].filter(Boolean).join(" · ");
+  return (
+    <section className="motion-rise rounded-2xl border border-border bg-card p-5" aria-label="School bus">
+      <div className="flex items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-light text-brand"><Bus className="size-5" aria-hidden /></span>
+        <div className="min-w-0">
+          <h2 className="font-semibold text-ink">{bus.bus ?? "School bus"}{bus.plate && <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">{bus.plate}</span>}</h2>
+          <p className="flex items-center gap-1 text-sm text-muted-foreground"><MapPin className="size-3.5 shrink-0" aria-hidden />{bus.stop ?? bus.route}{times ? ` · ${times}` : ""}</p>
+        </div>
+      </div>
+      {bus.today.length > 0 ? (
+        <ul className="mt-4 space-y-1.5 border-t border-border pt-3 text-sm">
+          {bus.today.map((t, i) => (
+            <li key={i} className="flex justify-between gap-3"><span className="text-ink">{t.kind === "on" ? (t.direction === "home" ? "Left school on the bus" : "Got on the bus") : t.direction === "home" ? "Got off at their stop" : "Got off at school"}</span><span className="tabular-nums text-muted-foreground">{at(t.at)}</span></li>
+          ))}
+        </ul>
+      ) : <p className="mt-3 border-t border-border pt-3 text-sm text-muted-foreground">{first} hasn&apos;t tapped on the bus today.</p>}
+    </section>
+  );
 }
 
 async function AttendanceTab({ kid }: { kid: Kid }) {

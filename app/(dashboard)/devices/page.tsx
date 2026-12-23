@@ -48,6 +48,15 @@ export default async function DevicesPage() {
   const roomName = new Map((classrooms ?? []).map((r) => [r.id, r.name]));
   const placed = loopOn ? await supabase.from("devices").select("id, board, classroom_id").not("classroom_id", "is", null) : { data: [] };
   const where = new Map(((placed.data ?? []) as { id: string; board: boolean; classroom_id: string }[]).map((d) => [d.id, d]));
+  // Transport: bus readers.
+  const transportOn = await schoolHas(createAdminClient(), user.schoolId, "transport");
+  const { data: buses } = transportOn
+    ? await createAdminClient().from("buses").select("id, name").eq("school_id", user.schoolId).eq("active", true).order("name")
+    : { data: [] as { id: string; name: string }[] };
+  const busRows = transportOn ? await supabase.from("devices").select("id, bus_id").not("bus_id", "is", null) : { data: [] };
+  const allBuses = transportOn ? await createAdminClient().from("buses").select("id, name").eq("school_id", user.schoolId) : { data: [] };
+  const busName = new Map(((allBuses.data ?? []) as { id: string; name: string }[]).map((b) => [b.id, b.name]));
+  const busOf = new Map(((busRows.data ?? []) as { id: string; bus_id: string }[]).map((d) => [d.id, d.bus_id]));
   const { data: allClasses } = loopOn && !readersOn ? await supabase.from("classes").select("id, name").order("name") : { data: classes };
 
   return (
@@ -55,13 +64,13 @@ export default async function DevicesPage() {
       <PageHeader title="Devices" description={walletOn || readersOn ? `Gate kiosks${walletOn ? ", tuck-shop tills" : ""}${readersOn ? ", class readers" : ""}. A device counts as offline after 10 minutes without checking in.` : "Gate kiosks. A kiosk counts as offline after 10 minutes without checking in."}>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline"><Link href="/orders"><ShoppingCart className="size-4" /> Order another kiosk</Link></Button>
-          <RegisterDevice vendors={vendors ?? []} classes={classes ?? []} studentLaptops={laptopsOn} classrooms={classrooms ?? []} />
+          <RegisterDevice vendors={vendors ?? []} classes={classes ?? []} studentLaptops={laptopsOn} classrooms={classrooms ?? []} buses={buses ?? []} />
         </div>
       </PageHeader>
 
       {(devices ?? []).length === 0 ? (
         <EmptyState icon={<Smartphone className="size-7" aria-hidden />} title="No kiosks yet"
-          body="Register the Android phone or tablet at your gate to get its device token." action={<RegisterDevice vendors={vendors ?? []} classes={classes ?? []} studentLaptops={laptopsOn} classrooms={classrooms ?? []} />} />
+          body="Register the Android phone or tablet at your gate to get its device token." action={<RegisterDevice vendors={vendors ?? []} classes={classes ?? []} studentLaptops={laptopsOn} classrooms={classrooms ?? []} buses={buses ?? []} />} />
       ) : (
         <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {(devices ?? []).map((d) => {
@@ -73,7 +82,7 @@ export default async function DevicesPage() {
                   <div className="flex items-center gap-3">
                     <span className="flex size-10 items-center justify-center rounded-full bg-brand-light text-brand"><Smartphone className="size-5" aria-hidden /></span>
                     <div>
-                      <p className="font-semibold text-ink">{d.name}{d.vendor_id && <span className="font-normal text-muted-foreground"> · Till for {shop.get(d.vendor_id) ?? "a shop"}</span>}{d.class_id && <span className="font-normal text-muted-foreground"> · Class reader for {room.get(d.class_id) ?? "a class"}</span>}{d.shared_room && <span className="font-normal text-muted-foreground"> · Shared-room reader</span>}{laptops.has(d.id) && <span className="font-normal text-muted-foreground"> · Student sign-in laptop</span>}{where.get(d.id)?.board ? <span className="font-normal text-muted-foreground"> · Smart board in {roomName.get(where.get(d.id)!.classroom_id) ?? "a room"}</span> : where.has(d.id) ? <span className="font-normal text-muted-foreground"> · in {roomName.get(where.get(d.id)!.classroom_id) ?? "a room"}</span> : null}</p>
+                      <p className="font-semibold text-ink [overflow-wrap:anywhere]">{d.name}{d.vendor_id && <span className="font-normal text-muted-foreground"> · Till for {shop.get(d.vendor_id) ?? "a shop"}</span>}{d.class_id && <span className="font-normal text-muted-foreground"> · Class reader for {room.get(d.class_id) ?? "a class"}</span>}{d.shared_room && <span className="font-normal text-muted-foreground"> · Shared-room reader</span>}{laptops.has(d.id) && <span className="font-normal text-muted-foreground"> · Student sign-in laptop</span>}{busOf.has(d.id) && <span className="font-normal text-muted-foreground"> · Bus reader for {busName.get(busOf.get(d.id)!) ?? "a bus"}</span>}{where.get(d.id)?.board ? <span className="font-normal text-muted-foreground"> · Smart board in {roomName.get(where.get(d.id)!.classroom_id) ?? "a room"}</span> : where.has(d.id) ? <span className="font-normal text-muted-foreground"> · in {roomName.get(where.get(d.id)!.classroom_id) ?? "a room"}</span> : null}</p>
                       {where.get(d.id)?.board && !d.revoked_at && <p className="text-xs text-muted-foreground">Opens at <span className="font-mono break-all">/board/{where.get(d.id)!.classroom_id}</span></p>}
                       <p className="text-xs text-muted-foreground">
                         {d.last_seen ? `Last seen ${new Date(d.last_seen).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" })}` : `Registered ${new Date(d.created_at).toLocaleDateString("en-NG", { dateStyle: "medium" })}`}

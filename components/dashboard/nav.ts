@@ -1,5 +1,5 @@
 import {
-  Banknote, Bell, BookOpen, History, ListChecks, LifeBuoy, Nfc, Wallet, CalendarCheck, CreditCard, FileBarChart, GraduationCap, Settings, Smartphone, Users, Building2, Presentation, UserRound, ShieldCheck, Siren, Tag, FileText, Repeat, ShoppingCart, Activity, Store, MessageSquareQuote, Receipt, HeartPulse, ShieldAlert as SafetyIcon, FileWarning, Camera, NotebookPen, MonitorPlay, CalendarDays, ClipboardCheck, ChartNoAxesColumn, Inbox, Megaphone, School, HousePlus, DoorOpen, Church, Baby, Award, Timer, Landmark, ReceiptText, WalletCards,
+  Banknote, Bell, BookOpen, History, ListChecks, LifeBuoy, Nfc, Wallet, CalendarCheck, CreditCard, FileBarChart, GraduationCap, Settings, Smartphone, Users, Building2, Presentation, UserRound, ShieldCheck, Siren, Tag, FileText, Repeat, ShoppingCart, Activity, Store, MessageSquareQuote, Receipt, HeartPulse, ShieldAlert as SafetyIcon, FileWarning, Camera, NotebookPen, MonitorPlay, CalendarDays, ClipboardCheck, ChartNoAxesColumn, Inbox, Megaphone, School, HousePlus, DoorOpen, Church, Baby, Award, Timer, Landmark, ReceiptText, WalletCards, Bus,
   type LucideIcon,
 } from "lucide-react";
 import { canAccessAs, type Area, type OrgKind, type Role } from "@/lib/auth/roles";
@@ -34,6 +34,7 @@ const ITEMS: NavItem[] = [
   { area: "messages", label: "Messages", href: "/messages", icon: Inbox, feature: "parent_portal" },
   { area: "announcements", label: "Announcements", href: "/announcements", icon: Megaphone, feature: "parent_portal" },
   { area: "timetable", label: "Timetable", href: "/timetable", icon: CalendarDays, feature: "lesson_loop" },
+  { area: "transport", label: "Transport", href: "/transport", icon: Bus, feature: "transport" },
   { area: "pickup", label: "Safe pickup", href: "/pickup", icon: ShieldCheck, feature: "pickup" },
   { area: "emergency", label: "Emergency", href: "/emergency", icon: Siren, feature: "emergency" },
   { area: "wallet", label: "Tuck shop", href: "/wallet", icon: Store, feature: "wallet" },

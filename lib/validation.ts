@@ -120,7 +120,9 @@ export const deviceSchema = z.object({
   board: z.boolean().optional().default(false),
   /** The classroom a smart board or a class reader is in (lesson loop). */
   classroom_id: z.string().uuid().nullish(),
-}).refine((v) => [v.vendor_id, v.class_id, v.shared_room || null, v.student_login || null, v.board || null].filter(Boolean).length <= 1, { message: "A device does one job: a till, a class reader, a shared-room reader, a student sign-in laptop or a classroom board." })
+  /** Set to make the device a bus reader for this bus (transport). */
+  bus_id: z.string().uuid().nullish(),
+}).refine((v) => [v.vendor_id, v.class_id, v.shared_room || null, v.student_login || null, v.board || null, v.bus_id].filter(Boolean).length <= 1, { message: "A device does one job: a till, a class reader, a shared-room reader, a student sign-in laptop, a classroom board or a bus reader." })
   .refine((v) => !v.board || !!v.classroom_id, { message: "Choose the classroom this board is in." })
   .refine((v) => !v.classroom_id || v.board || !!v.class_id || v.shared_room, { message: "Only boards and class readers go in a classroom." });
 

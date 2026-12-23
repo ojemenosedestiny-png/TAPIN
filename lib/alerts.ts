@@ -19,7 +19,7 @@ type Db = SupabaseClient;
 
 /** Receipts for money, and messages a child's safety depends on: sent whatever the hour and the month's allowance. */
 export const TRANSACTIONAL_TYPES = new Set(["topup", "withdrawal", "refund", "vendor_paid", "safety_alert",
-  "church_checkin", "church_pass", "church_pickup", "church_call", "church_uncollected"]); // a vigil's pickup codes can't wait for morning
+  "church_checkin", "church_pass", "church_pickup", "church_call", "church_uncollected", "bus_alert"]); // a vigil's pickup codes can't wait for morning
 /** When a waiting message is no longer worth sending. "Please come now" is wrong half an hour later; a church's summary after an evening service waits for the morning. */
 function keepFor(type: string, vars: Record<string, unknown> | null): number {
   if (type === "church_call" || type === "church_uncollected") return 20 * 60_000;

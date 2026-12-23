@@ -38,7 +38,7 @@ describe("accountant, cashier and transport officer", () => {
     // (Expenses and their own payslips show only when the school has payroll.)
     expect(sees("accountant")).toEqual(["wallet", "fees", "payroll", "expenses", "my-pay", "safety", "help"]);
     expect(sees("cashier")).toEqual(["wallet", "expenses", "my-pay", "safety", "help"]);
-    expect(sees("transport")).toEqual(["pickup", "emergency", "expenses", "my-pay", "safety", "help"]);
+    expect(sees("transport")).toEqual(["transport", "pickup", "emergency", "expenses", "my-pay", "safety", "help"]);
     for (const r of ["accountant", "cashier", "transport"] as const) {
       expect(isAdminRole(r)).toBe(false);
       for (const a of ["students", "settings", "today", "reports", "staff", "classes"] as Area[]) expect(canAccessAs(r, a, "school")).toBe(false);

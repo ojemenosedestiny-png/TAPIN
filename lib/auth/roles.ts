@@ -106,9 +106,10 @@ export type Area =
   | "rooms" // church: rooms by age
   | "room" // church: the children in a room now, for its leader
   | "services" // church: services and each time one is held
+  | "transport" // buses, routes and stops, children per bus, and today's trips
   | "safety"; // help requests and incidents: only the school's safety leads and principal (checked on each page)
 
-const SCHOOL_ADMIN: readonly Area[] = ["today", "setup", "students", "staff", "lessons", "scheme", "timetable", "lesson", "quiz", "teach", "results", "tests", "director-report", "messages", "announcements", "pickup", "emergency", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "orders", "wallet", "notes", "fees", "payroll", "expenses", "my-pay", "sick-bay", "safety", "incident-report", "moments", "families", "rooms", "room", "services"];
+const SCHOOL_ADMIN: readonly Area[] = ["today", "setup", "students", "staff", "lessons", "scheme", "timetable", "lesson", "quiz", "teach", "results", "tests", "director-report", "messages", "announcements", "pickup", "emergency", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "orders", "wallet", "notes", "fees", "payroll", "expenses", "my-pay", "transport", "sick-bay", "safety", "incident-report", "moments", "families", "rooms", "room", "services"];
 
 const ACCESS: Record<Role, readonly Area[]> = {
   // No routine access to student records.
@@ -123,7 +124,7 @@ const ACCESS: Record<Role, readonly Area[]> = {
   // The tuck shop's sales and wallets (read only: the till itself is the tablet at the counter).
   cashier: ["wallet", "expenses", "my-pay", "help", "account", "safety"],
   // Who may collect which child, and pickups today (read only), and the emergency roll call.
-  transport: ["pickup", "emergency", "expenses", "my-pay", "help", "account", "safety"],
+  transport: ["transport", "pickup", "emergency", "expenses", "my-pay", "help", "account", "safety"],
 };
 
 export function canAccess(role: Role, area: Area): boolean {
@@ -134,7 +135,7 @@ export function canAccess(role: Role, area: Area): boolean {
 export type OrgKind = "school" | "organisation" | "church";
 
 /** What an organisation never uses: everything about pupils, classes, lessons and parents' pickup. */
-export const ORG_HIDDEN: readonly Area[] = ["students", "classes", "lessons", "scheme", "timetable", "lesson", "quiz", "teach", "results", "tests", "director-report", "messages", "announcements", "pickup", "my-report", "enroll", "wallet", "notes", "fees", "payroll", "expenses", "my-pay", "sick-bay", "safety", "incident-report", "moments"];
+export const ORG_HIDDEN: readonly Area[] = ["students", "classes", "lessons", "scheme", "timetable", "lesson", "quiz", "teach", "results", "tests", "director-report", "messages", "announcements", "pickup", "my-report", "enroll", "wallet", "notes", "fees", "payroll", "expenses", "my-pay", "transport", "sick-bay", "safety", "incident-report", "moments"];
 
 /** Only a church has these. */
 export const CHURCH_ONLY: readonly Area[] = ["families", "rooms", "room", "services"];
@@ -176,7 +177,7 @@ export function homePath(role: Role, kind?: OrgKind | null): string {
 export function areaForPath(pathname: string): Area | null {
   const first = pathname.split("/").filter(Boolean)[0] ?? "";
   const areas: readonly string[] = [
-    "platform", "today", "setup", "students", "staff", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "lessons", "scheme", "timetable", "lesson", "quiz", "teach", "results", "tests", "director-report", "messages", "announcements", "my-report", "pickup", "emergency", "orders", "wallet", "notes", "fees", "payroll", "expenses", "my-pay", "sick-bay", "safety", "incident-report", "moments", "families", "rooms", "room", "services",
+    "platform", "today", "setup", "students", "staff", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "lessons", "scheme", "timetable", "lesson", "quiz", "teach", "results", "tests", "director-report", "messages", "announcements", "my-report", "pickup", "emergency", "orders", "wallet", "notes", "fees", "payroll", "expenses", "my-pay", "transport", "sick-bay", "safety", "incident-report", "moments", "families", "rooms", "room", "services",
   ];
   return areas.includes(first) ? (first as Area) : null;
 }

@@ -212,7 +212,8 @@ export async function setAdjustments(db: Db, schoolId: string, lineId: string, c
 }
 
 /** Who to tell when a payroll is waiting: the Director's own number(s). */
-async function directorPhones(db: Db, schoolId: string): Promise<string[]> {
+/** The Director's WhatsApp numbers: Directors' staff records, and the director number in lesson settings. */
+export async function directorPhones(db: Db, schoolId: string): Promise<string[]> {
   const [{ data: dirs }, { data: ls }] = await Promise.all([
     db.from("school_members").select("staff:staff_id(phone)").eq("school_id", schoolId).eq("role", "director").limit(10),
     db.from("lesson_settings").select("director_phone").eq("school_id", schoolId).maybeSingle(),
