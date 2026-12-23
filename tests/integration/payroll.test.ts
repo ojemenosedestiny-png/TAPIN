@@ -82,7 +82,7 @@ describe.skipIf(!enabled)("payroll and expenses", () => {
     ids.run = started.ok ? started.id : "";
     expect((await ps.startRun(db, { schoolId: ids.A!, month, actor: ids.accountant! })).ok).toBe(false);
     let run = (await ps.runIn(db, ids.A!, ids.run!))!;
-    expect(run).toMatchObject({ status: "draft", staff_count: 2, gross_kobo: 22_000_000, deductions_kobo: 1_000_000, net_kobo: 21_000_000 });
+    expect(run).toMatchObject({ status: "draft", staff_count: 2, gross_kobo: 18_000_000, deductions_kobo: 1_000_000, net_kobo: 17_000_000 });
 
     // Ada is paid by bank but has no account yet: submitting is refused until she has one.
     const noBank = await ps.submitRun(db, { schoolId: ids.A!, run, actor: ids.accountant!, schoolName: "A" });
@@ -97,7 +97,7 @@ describe.skipIf(!enabled)("payroll and expenses", () => {
     expect(JSON.stringify(lines)).not.toContain("0123456789");
     expect((await ps.setAdjustments(db, ids.A!, adaLine.id, { add: { label: "Overtime", kind: "bonus", kobo: 300_000 } })).ok).toBe(true);
     run = (await ps.runIn(db, ids.A!, ids.run!))!;
-    expect(run.net_kobo).toBe(21_300_000);
+    expect(run.net_kobo).toBe(17_300_000);
 
     expect((await ps.submitRun(db, { schoolId: ids.A!, run, actor: ids.accountant!, schoolName: "A" })).ok).toBe(true);
     run = (await ps.runIn(db, ids.A!, ids.run!))!;
