@@ -241,7 +241,7 @@ describe.skipIf(!enabled)("admissions", () => {
   });
 
   it("walls, roles, and module off", async () => {
-    await ins("admission_settings", { school_id: ids.B, open: false });
+    { const { error } = await db.from("admission_settings").insert({ school_id: ids.B, open: false }); if (error) throw new Error(error.message); }
     for (const k of ["director", "admin"]) {
       expect(await count(k, "admission_settings")).toBe(1);
       expect(await count(k, "admission_applications")).toBe(2);

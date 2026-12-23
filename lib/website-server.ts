@@ -65,9 +65,11 @@ export async function setPublished(db: Db, schoolId: string, actor: string, on: 
     const missing = missingForPublish(c);
     if (missing.length) return { ok: false, error: `Before publishing, add ${missing.join(" and ")}.` };
   }
-  const { error } = await db.from("website_settings")
-    .upsert({ school_id: schoolId, updated_by: actor, published: on, published_at: on ? new Date().toISOString() : null }, { onConflict: "school_id" });
+  // An update, not an upsert: Postgres checks a would-be new row (with no headline) before it sees the row exists.
+  const { data, error } = await db.from("website_settings")
+    .update({ updated_by: actor, published: on, published_at: on ? new Date().toISOString() : null }).eq("school_id", schoolId).select("school_id");
   if (error) { console.error("website publish", error.code); return { ok: false, error: "Couldn't change that. Try again." }; }
+  if (on && !data?.length) return { ok: false, error: "Save your website's words first." };
   return { ok: true };
 }
 
