@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  ArrowRight, BookOpen, Bus, CalendarDays, Clock, FlaskConical, Globe, Heart, Laptop, Mail, MapPin, Menu, Music, Palette, Phone,
+  ArrowRight, BookOpen, Bus, CalendarDays, GraduationCap, TrendingUp, Clock, FlaskConical, Globe, Heart, Laptop, Mail, MapPin, Menu, Music, Palette, Phone,
   PlayCircle, ShieldCheck, Star, Trophy, Users, type LucideIcon,
 } from "lucide-react";
 import type { SchoolBrand } from "@/lib/brand";
@@ -97,53 +97,65 @@ export function SchoolSite({ brand, data, applyOpen, photo, preview = false }: P
       </header>
 
       <main id="top">
-        {/* Hero */}
+        {/* Hero: soft colour shapes behind, the words left, the photo right, the highlights overlapping its foot */}
         <section className="relative overflow-hidden" aria-labelledby="hero-h">
-          <div aria-hidden className="pointer-events-none absolute inset-0 bg-linear-to-b from-royal-light/70 via-brand-light/40 to-background" />
-          <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[1.05fr_1fr]">
+          <div aria-hidden className="pointer-events-none absolute inset-0 bg-linear-to-b from-royal-light/80 via-royal-light/30 to-background" />
+          <span aria-hidden className="pointer-events-none absolute -left-24 top-10 size-72 rounded-full bg-royal/15 blur-3xl" />
+          <span aria-hidden className="pointer-events-none absolute right-[-6rem] top-[-4rem] size-96 rounded-full bg-brand/15 blur-3xl" />
+          <span aria-hidden className="pointer-events-none absolute bottom-24 left-1/2 size-40 rounded-full bg-royal/10 blur-2xl" />
+          <div className={cn("relative mx-auto grid max-w-6xl items-center gap-10 px-4 pt-12 sm:px-6 sm:pt-16 lg:grid-cols-[1.05fr_1fr]", has("highlights") ? "pb-28 sm:pb-32" : "pb-16 sm:pb-20")}>
             <div>
-              <h1 id="hero-h" className="font-heading text-4xl font-bold leading-[1.08] tracking-tight text-ink sm:text-5xl lg:text-6xl">{c.heroTitle ?? brand.name}</h1>
+              <p className="glass inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold text-royal-dark dark:text-royal">
+                <GraduationCap className="size-4" aria-hidden /> Welcome to {brand.name}
+              </p>
+              <h1 id="hero-h" className="mt-5 font-heading text-4xl font-bold leading-[1.08] tracking-tight text-ink sm:text-5xl lg:text-[3.6rem]">
+                <TwoTone text={c.heroTitle ?? brand.name} />
+              </h1>
               {c.heroText && <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground">{c.heroText}</p>}
               <div className="mt-8 flex flex-wrap gap-3">
                 {first && (
-                  <a href={`#${first}`} className="btn-duo inline-flex h-12 items-center gap-2 rounded-2xl px-5 text-sm font-semibold">
+                  <a href={`#${first}`} className="btn-duo inline-flex h-12 items-center gap-2 rounded-full px-6 text-sm font-semibold">
                     Explore our school <ArrowRight className="size-4" aria-hidden />
                   </a>
                 )}
-                {applyOpen && (
-                  <Link href={href("/apply")} className="inline-flex h-12 items-center rounded-2xl border border-border bg-card px-5 text-sm font-semibold text-ink shadow-sm transition-colors hover:bg-muted">Apply for admission</Link>
-                )}
-                {c.videoUrl && (
-                  <a href={preview ? "#" : c.videoUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-12 items-center gap-2 rounded-2xl px-3 text-sm font-semibold text-royal hover:underline">
-                    <PlayCircle className="size-5" aria-hidden /> Watch our video
+                {c.videoUrl ? (
+                  <a href={preview ? "#" : c.videoUrl} target="_blank" rel="noopener noreferrer" className="glass inline-flex h-12 items-center gap-2 rounded-full px-5 text-sm font-semibold text-ink">
+                    <PlayCircle className="size-5 text-royal" aria-hidden /> Watch video
                   </a>
+                ) : applyOpen && (
+                  <Link href={href("/apply")} className="glass inline-flex h-12 items-center rounded-full px-5 text-sm font-semibold text-ink">Apply for admission</Link>
                 )}
               </div>
             </div>
             <div className="relative">
               {c.heroPhoto ? (
                 // eslint-disable-next-line @next/next/no-img-element -- served by our own route, already sized by the school's upload
-                <img src={photo(c.heroPhoto)} alt={`${brand.name}`} className="aspect-[4/3] w-full rounded-[2rem] object-cover shadow-[0_30px_60px_-30px_rgb(15_23_42/0.45)]" />
+                <img src={photo(c.heroPhoto)} alt={`${brand.name}`} className="aspect-[4/3] w-full rounded-[2.25rem] object-cover shadow-[0_40px_80px_-40px_rgb(29_63_184/0.55)] ring-8 ring-white/60 dark:ring-white/5" />
               ) : (
-                <div className="bg-duo flex aspect-[4/3] w-full items-center justify-center rounded-[2rem] shadow-[0_30px_60px_-30px_rgb(15_23_42/0.45)]">
+                <div className="bg-duo flex aspect-[4/3] w-full items-center justify-center rounded-[2.25rem] shadow-[0_40px_80px_-40px_rgb(29_63_184/0.55)]">
                   <SchoolLogo brand={brand} className="size-32 rounded-[2rem] ring-8 ring-white/20" />
                 </div>
+              )}
+              {brand.motto && (
+                <p className="glass absolute -bottom-5 left-6 rounded-2xl px-4 py-2.5 font-heading text-sm font-semibold text-ink">{brand.motto}</p>
               )}
             </div>
           </div>
         </section>
 
-        {/* Highlights */}
+        {/* Highlights: frosted cards over the foot of the hero */}
         {has("highlights") && (
-          <section id="highlights" aria-label="Why choose us" className="mx-auto max-w-6xl scroll-mt-20 px-4 sm:px-6">
+          <section id="highlights" aria-label="Why choose us" className="relative z-10 mx-auto -mt-20 max-w-6xl scroll-mt-24 px-4 sm:px-6">
             <ul className={cn("grid gap-4 sm:grid-cols-2", c.highlights.length >= 4 ? "lg:grid-cols-4" : c.highlights.length === 3 ? "lg:grid-cols-3" : "")}>
               {c.highlights.map((h, i) => {
                 const Icon = ICON[h.icon];
                 return (
-                  <li key={i} className="rounded-3xl border border-border bg-card p-6 shadow-sm">
-                    <span aria-hidden className={cn("flex size-12 items-center justify-center rounded-2xl text-white shadow-sm", TONE[i % 4][1])}><Icon className="size-6" /></span>
-                    <h3 className="mt-4 font-heading text-lg font-bold text-ink">{h.title}</h3>
-                    {h.text && <p className="mt-1.5 text-[15px] leading-relaxed text-muted-foreground">{h.text}</p>}
+                  <li key={i} className="glass flex items-start gap-4 rounded-3xl p-5 transition-transform hover:-translate-y-0.5">
+                    <span aria-hidden className={cn("flex size-12 shrink-0 items-center justify-center rounded-full text-white shadow-[0_8px_20px_-8px_currentColor]", TONE[i % 4][1])}><Icon className="size-6" /></span>
+                    <span className="min-w-0">
+                      <h3 className="font-heading text-base font-bold text-ink">{h.title}</h3>
+                      {h.text && <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{h.text}</p>}
+                    </span>
                   </li>
                 );
               })}
@@ -151,27 +163,45 @@ export function SchoolSite({ brand, data, applyOpen, photo, preview = false }: P
           </section>
         )}
 
-        {/* About */}
+        {/* About: photo, story, and the school's own figures in a column */}
         {has("about") && (
-          <section id="about" aria-labelledby="about-h" className="mx-auto grid max-w-6xl scroll-mt-20 items-center gap-10 px-4 py-20 sm:px-6 lg:grid-cols-2">
+          <section id="about" aria-labelledby="about-h" className={cn("mx-auto grid max-w-6xl scroll-mt-24 items-center gap-10 px-4 py-20 sm:px-6",
+            c.aboutPhoto && c.figures.length ? "lg:grid-cols-[1fr_1.15fr_0.75fr]" : c.aboutPhoto || c.figures.length ? "lg:grid-cols-2" : "")}>
             {c.aboutPhoto && (
-              // eslint-disable-next-line @next/next/no-img-element -- served by our own route
-              <img src={photo(c.aboutPhoto)} alt={`At ${brand.name}`} className="aspect-[5/4] w-full rounded-[2rem] object-cover" />
+              <div className="relative">
+                {/* eslint-disable-next-line @next/next/no-img-element -- served by our own route */}
+                <img src={photo(c.aboutPhoto)} alt={`At ${brand.name}`} className="aspect-[5/4] w-full rounded-[2rem] object-cover" />
+                {c.address && (
+                  <p className="glass absolute bottom-4 left-4 inline-flex max-w-[85%] items-center gap-2 rounded-full px-3.5 py-2 text-xs font-semibold text-ink">
+                    <MapPin className="size-4 shrink-0 text-royal" aria-hidden /><span className="truncate">{c.address.split("\n").pop()}</span>
+                  </p>
+                )}
+              </div>
             )}
-            <div className={cn(!c.aboutPhoto && "lg:col-span-2 lg:max-w-3xl")}>
-              <H2 id="about-h" kicker={`About ${brand.name}`} title={c.aboutTitle ?? "Our school"} />
-              {c.aboutText && <div className="-mt-4 space-y-4 whitespace-pre-line text-[16px] leading-relaxed text-ink/85">{c.aboutText}</div>}
-              {c.figures.length > 0 && (
-                <dl className={cn("mt-8 grid gap-4", c.figures.length >= 3 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2")}>
-                  {c.figures.map((f, i) => (
-                    <div key={i} className="rounded-2xl bg-muted/60 p-4">
-                      <dd className="font-heading text-3xl font-bold tabular-nums text-royal">{f.value}</dd>
-                      <dt className="mt-1 text-sm text-muted-foreground">{f.label}</dt>
-                    </div>
-                  ))}
-                </dl>
+            <div className={cn(!c.aboutPhoto && !c.figures.length && "lg:max-w-3xl")}>
+              <p className="text-sm font-semibold uppercase tracking-wide text-royal">About our school</p>
+              <h2 id="about-h" className="mt-2 font-heading text-3xl font-bold tracking-tight text-ink sm:text-4xl"><TwoTone text={c.aboutTitle ?? "Our school"} /></h2>
+              {c.aboutText && <div className="mt-4 space-y-4 whitespace-pre-line text-[16px] leading-relaxed text-ink/80">{c.aboutText}</div>}
+              {applyOpen && (
+                <Link href={href("/apply")} className="btn-duo mt-6 inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold">Join us <ArrowRight className="size-4" aria-hidden /></Link>
               )}
             </div>
+            {c.figures.length > 0 && (
+              <dl className="glass grid gap-1 rounded-3xl p-3">
+                {c.figures.map((f, i) => {
+                  const Icon = figureIcon(f.label);
+                  return (
+                    <div key={i} className={cn("flex items-center gap-3 rounded-2xl p-3", i > 0 && "border-t border-border/60")}>
+                      <span aria-hidden className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl", TONE[i % 4][0])}><Icon className={cn("size-5", ["text-brand", "text-royal", "text-amber-600", "text-rose-600"][i % 4])} /></span>
+                      <span>
+                        <dd className="font-heading text-2xl font-bold tabular-nums leading-tight text-ink">{f.value}</dd>
+                        <dt className="text-sm text-muted-foreground">{f.label}</dt>
+                      </span>
+                    </div>
+                  );
+                })}
+              </dl>
+            )}
           </section>
         )}
 
@@ -182,10 +212,15 @@ export function SchoolSite({ brand, data, applyOpen, photo, preview = false }: P
               <H2 id="programmes-h" kicker="Academics" title="Our programmes" />
               <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {c.programmes.map((p, i) => (
-                  <li key={i} className="flex flex-col rounded-3xl border border-border bg-card p-6">
-                    <div className="flex items-start justify-between gap-3">
-                      <h3 className="font-heading text-xl font-bold text-ink">{p.name}</h3>
-                      {p.ages && <span className="shrink-0 rounded-full bg-royal-light px-3 py-1 text-xs font-semibold text-royal-dark dark:text-royal">{p.ages}</span>}
+                  <li key={i} className="flex flex-col rounded-3xl border border-border bg-card p-6 shadow-[0_18px_40px_-30px_rgb(29_63_184/0.45)]">
+                    <div className="flex items-center gap-4">
+                      <span aria-hidden className={cn("flex size-14 shrink-0 items-center justify-center rounded-full", TONE[i % 4][0])}>
+                        {(() => { const P = [GraduationCap, BookOpen, FlaskConical, Palette, Music, Laptop][i % 6]!; return <P className={cn("size-6", ["text-brand", "text-royal", "text-amber-600", "text-rose-600"][i % 4])} />; })()}
+                      </span>
+                      <span className="min-w-0">
+                        <h3 className="font-heading text-lg font-bold text-ink">{p.name}</h3>
+                        {p.ages && <span className="text-sm font-medium text-muted-foreground">{p.ages}</span>}
+                      </span>
                     </div>
                     {p.text && <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">{p.text}</p>}
                   </li>
@@ -206,7 +241,10 @@ export function SchoolSite({ brand, data, applyOpen, photo, preview = false }: P
                   <ul className="space-y-3">
                     {news.notices.map((n) => (
                       <li key={n.id} className="rounded-2xl border border-border bg-card p-5">
-                        <p className="text-xs font-medium text-muted-foreground">{new Date(n.createdAt).toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" })}</p>
+                        <p className="flex items-center justify-between gap-3 text-xs font-medium text-muted-foreground">
+                          <span className="rounded-full bg-royal-light px-2.5 py-0.5 font-semibold text-royal-dark dark:text-royal">Notice</span>
+                          {new Date(n.createdAt).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Lagos" })}
+                        </p>
                         <h4 className="mt-1 font-semibold text-ink">{n.title}</h4>
                         {n.body && <p className="mt-1.5 whitespace-pre-line text-[15px] leading-relaxed text-muted-foreground">{n.body}</p>}
                       </li>
@@ -316,6 +354,24 @@ export function SchoolSite({ brand, data, applyOpen, photo, preview = false }: P
       </footer>
     </div>
   );
+}
+
+/** The last two words of a headline in the second colour, as on the reference site. */
+function TwoTone({ text }: { text: string }) {
+  const words = text.trim().split(/\s+/);
+  if (words.length < 3) return <>{text}</>;
+  return <>{words.slice(0, -2).join(" ")} <span className="bg-linear-to-r from-brand to-royal bg-clip-text text-transparent">{words.slice(-2).join(" ")}</span></>;
+}
+
+/** An icon that fits what a figure counts (a plain star when nothing fits). */
+function figureIcon(label: string): LucideIcon {
+  const l = label.toLowerCase();
+  if (/year|since|session/.test(l)) return CalendarDays;
+  if (/pupil|student|child|learner|class/.test(l)) return Users;
+  if (/teacher|staff|tutor/.test(l)) return GraduationCap;
+  if (/club|societ|sport|activit/.test(l)) return Trophy;
+  if (/pass|result|grade|%/.test(l)) return TrendingUp;
+  return Star;
 }
 
 function Item({ icon: Icon, label, value, href }: { icon: LucideIcon; label: string; value: string; href?: string }) {

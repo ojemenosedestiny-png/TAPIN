@@ -1,29 +1,29 @@
 import Link from "next/link";
 import { Logo, TapInWord } from "@/components/brand/logo";
 import type { WebPricing } from "@/lib/pricing";
-import { ThemeCycleButton, ThemeToggle } from "@/components/theme/theme";
+import { ThemeToggle } from "@/components/theme/theme";
 import { SiteIcon, SocialLinks } from "@/components/site/social";
+import { BookDemo } from "@/components/site/book-demo";
 
-/** Top bar of the public site, on the deep teal header. */
+/** Top bar of the public site: light, on the page colour (TapIn website design). */
 export function SiteHeader({ active }: { active?: "home" | "pricing" }) {
   return (
     <header className="wrap bar">
       <Link href="/" className="brand" aria-label="TapIn home">
-        <Logo variant="inverse" className="size-10" title="" animated />
-        <TapInWord onDark className="brand-word" />
+        <Logo className="size-9" title="" animated />
+        <TapInWord className="brand-word" />
       </Link>
       <nav className="navlinks" aria-label="Main">
+        <Link href="/#devices">Devices</Link>
+        <Link href="/#platform">Platform</Link>
         <Link href="/#how">How it works</Link>
-        <Link href="/#features">Features</Link>
-        <Link href="/#parents">For parents</Link>
-        <Link href="/#offices">For offices</Link>
+        <Link href="/#parents">Parents</Link>
         <Link href="/pricing" aria-current={active === "pricing" ? "page" : undefined}>Pricing</Link>
+        <Link href="/#faq">FAQ</Link>
       </nav>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <span className="site-toggle hidden lg:inline-flex"><ThemeToggle /></span>
-        <ThemeCycleButton className="theme-dot lg:hidden" />
         <Link href="/login" className="login">Log in</Link>
-        {active !== "pricing" && <Link href="/pricing" className="btn btn-gold get-started" style={{ padding: "12px 20px", fontSize: 15 }}>Get started</Link>}
+        <BookDemo label="Book a demo  ↗" className="btn btn-teal get-started" />
       </div>
     </header>
   );
@@ -35,16 +35,16 @@ export function SiteFooter({ contact: c }: { contact: WebPricing["contact"] }) {
       <div className="wrap cols">
         <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 320 }}>
           <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <Logo className="size-[34px]" title="" animated />
-            <TapInWord className="text-[22px]" />
+            <Logo variant="inverse" className="size-[34px]" title="" animated />
+            <TapInWord onDark className="text-[22px] font-bold tracking-[-0.06em]" />
           </span>
-          <p style={{ margin: 0, fontSize: 15, color: "var(--slate)" }}>Keeping every child safe and accounted for.</p>
+          <p style={{ margin: 0, fontSize: 14, color: "#c7dde8" }}>NFC school automation. Keeping every child safe and accounted for.</p>
           <SocialLinks />
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 56, fontSize: 15 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <p style={{ margin: 0, fontWeight: 700 }}>Product</p>
-            <Link href="/#how">How it works</Link><Link href="/#features">Features</Link><Link href="/pricing">Pricing</Link>
+            <Link href="/#devices">Devices</Link><Link href="/#platform">Platform</Link><Link href="/#how">How it works</Link><Link href="/pricing">Pricing</Link><Link href="/#faq">FAQ</Link>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <p style={{ margin: 0, fontWeight: 700 }}>Contact</p>
@@ -62,9 +62,9 @@ export function SiteFooter({ contact: c }: { contact: WebPricing["contact"] }) {
           </div>
         </div>
       </div>
-      <div className="wrap" style={{ paddingBottom: 40, fontSize: 13, color: "var(--slate-2)", display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 16 }}>
-        <span>© 2026 TapIn. All rights reserved.</span>
-        <ThemeToggle />
+      <div className="wrap foot-line" style={{ paddingBottom: 40, fontSize: 13, display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 16 }}>
+        <span>© 2026 TapIn. Designed for the school day.</span>
+        <span className="foot-toggle"><ThemeToggle /></span>
       </div>
     </footer>
   );

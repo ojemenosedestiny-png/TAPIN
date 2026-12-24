@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Ripple } from "@/components/brand/ripple";
 import { Reveal } from "@/components/home/reveal";
 import { SiteFooter, SiteHeader } from "@/components/site/chrome";
 import { BookDemo } from "@/components/site/book-demo";
 import { CountUp } from "@/components/site/count-up";
+import { ChartArt, DeviceArt, HeroArt, PassArt, RingsArt } from "@/components/site/figma-art";
 import { naira } from "@/lib/pricing";
 import { loadPricing } from "@/lib/pricing-data";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, SOCIAL } from "@/lib/site";
@@ -59,9 +59,6 @@ function jsonLd(contact: { phone: string | null; email: string | null; city: str
 }
 
 const d = (i: number) => ({ "--i": i }) as React.CSSProperties;
-const Tick = ({ c = "#5EEAD4", s = 18 }: { c?: string; s?: number }) => (
-  <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12l5 5L20 7" /></svg>
-);
 const Icon = ({ children, color = "#0F766E" }: { children: React.ReactNode; color?: string }) => (
   <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{children}</svg>
 );
@@ -90,6 +87,12 @@ const OFFICE_TAPS = [
   { i: "GO", name: "Grace Okon", dept: "Front desk", t: "7:55" },
 ];
 
+const DEVICES = [
+  { kind: "Gate kiosk", name: "TapIn Gate", tint: "#e5f0fa", art: <DeviceArt src="/site/gate.svg" />, body: "Greets every child by name, shows their photo to the gate staff, and logs arrivals and departures in seconds." },
+  { kind: "Classroom reader", name: "TapIn Class", tint: "#e3f3ee", art: <DeviceArt src="/site/desk.svg" />, body: "Teachers take the register with one tap per child, and visitors sign in at reception." },
+  { kind: "NFC ID card", name: "TapIn Card", tint: "#e9f5ed", art: <PassArt />, body: "One card for the gate, the classroom, the tuck shop and pick-up. A lost card is blocked in seconds." },
+];
+
 export default async function Home() {
   const pricing = await loadPricing();
   const plans = pricing.plans;
@@ -99,71 +102,123 @@ export default async function Home() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(pricing.contact, live) }} />
       <Reveal />
 
-      {/* HERO */}
-      <section className="site-dark">
-        <div className="hero-grid" aria-hidden />
-        <SiteHeader active="home" />
-        <div className="wrap hero">
-          <div className="hero-copy load-in">
-            <p className="pill"><span className="dot" />Smart attendance for Nigerian schools</p>
-            <h1>Every child, <span className="tapin-gold gold-bright">accounted for.</span> From the school gate to the parent&apos;s phone.</h1>
-            <p className="lead">Students tap their ID card. The kiosk greets them by name, records attendance, and tells their parents in seconds. Absent children are flagged automatically.</p>
-            <div className="hero-actions" style={{ display: "flex", flexWrap: "wrap", gap: 14 }}>
-              <BookDemo />
-              <Link href="/pricing" className="btn btn-ghost">See pricing</Link>
-            </div>
-            <div className="ticks">
-              <span><Tick />Works offline</span>
-              <span><Tick />WhatsApp alerts, no app needed</span>
-              <span><Tick />Set up in days</span>
+      <div className="site-head"><SiteHeader active="home" /></div>
+
+      {/* HERO: the message left, the reader and card on deep navy right */}
+      <section className="f-wrap f-hero" aria-labelledby="hero-h">
+        <div className="f-copy load-in">
+          <p className="f-tag">NFC for Nigerian schools</p>
+          <h1 id="hero-h">Every child accounted for, <span>with one tap.</span></h1>
+          <p className="f-lead">Students tap their ID card. The kiosk greets them by name, records attendance, and tells their parents on WhatsApp in seconds.</p>
+          <div className="hero-actions" style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+            <BookDemo label="Book a demo  ↗" className="btn btn-teal" />
+            <Link href="/#devices" className="btn btn-line">Explore devices  ↓</Link>
+          </div>
+          <p className="f-note">One student ID. From the school gate to the parent&apos;s phone.</p>
+        </div>
+        <div className="f-art" role="img" aria-label="A TapIn reader with a student ID card">
+          <HeroArt />
+          <p className="f-fig" aria-hidden>{"FIG. 01  /  TAPIN GATE READER"}</p>
+          <div className="sms-toast" aria-hidden>
+            <div className="sms-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg></div>
+            <div>
+              <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: "var(--slate-2)" }}>WhatsApp · now</p>
+              <p style={{ margin: "2px 0 0", fontSize: 14, fontWeight: 500, lineHeight: 1.4 }}>TapIn: Chioma arrived at school at 7:42 AM.</p>
             </div>
           </div>
+        </div>
+      </section>
 
-          <div className="hero-visual">
-            <div className="device">
-              <div className="screen" role="img" aria-label="The TapIn kiosk greeting Chioma Okafor at 7:42 AM">
-                <div className="screen-top"><span>Main gate</span><span>7:42 AM</span></div>
-                <div className="avatar-wrap"><Ripple rings={3} durationMs={3000} still={0} /><div className="avatar">CO</div></div>
-                <div style={{ textAlign: "center" }}>
-                  <p className="jk" style={{ margin: 0, fontSize: 28, fontWeight: 800, letterSpacing: "-0.02em" }}>Chioma Okafor</p>
-                  <p style={{ margin: "2px 0 0", fontSize: 15, color: "var(--slate-2)" }}>JSS 2A</p>
-                </div>
-                <p className="signed"><Tick c="#166534" s={16} />Signed in</p>
-                <p className="quote">“Good morning, Chioma. Welcome to school.”</p>
-                <div className="tap-hint">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0F766E" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M8.5 9a4 4 0 0 1 0 6" /><path d="M12 6.5a8 8 0 0 1 0 11" /><path d="M15.5 4a12 12 0 0 1 0 16" /></svg>
-                  Tap your card to sign in
-                </div>
+      {/* ONE CONNECTED SCHOOL */}
+      <section className="f-wrap" style={{ paddingTop: 24, paddingBottom: 24 }} aria-label="One connected school">
+        <div className="f-strip" data-reveal>
+          <b>ONE CONNECTED SCHOOL</b>
+          <span>{"01  /  Gate arrival"}</span>
+          <span>{"02  /  Class register"}</span>
+          <span>{"03  /  Parent alerts"}</span>
+          <span>{"04  /  Safe pick-up"}</span>
+        </div>
+      </section>
+
+      {/* 01 THE HARDWARE */}
+      <section id="devices" className="f-wrap f-sec" aria-labelledby="dev-h" style={{ scrollMarginTop: 24 }}>
+        <div className="f-head" data-reveal>
+          <div>
+            <p className="f-kicker">{"01  /  The hardware"}</p>
+            <h2 id="dev-h">A device for every touchpoint.</h2>
+          </div>
+          <p>From the school gate to the classroom. We install it, print the cards and set it up for you.</p>
+        </div>
+        <div className="f-grid3">
+          {DEVICES.map((v, i) => (
+            <article key={v.name} className="f-device" data-reveal style={d(i)}>
+              <div className="f-render" style={{ background: v.tint }}>{v.art}</div>
+              <div className="f-body">
+                <small>{v.kind}</small>
+                <h3>{v.name}</h3>
+                <p>{v.body}</p>
               </div>
-            </div>
-            <div className="sms-toast" aria-hidden>
-              <div className="sms-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg></div>
-              <div>
-                <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: "var(--slate-2)" }}>WhatsApp · now</p>
-                <p style={{ margin: "2px 0 0", fontSize: 14, fontWeight: 500, lineHeight: 1.4 }}>TapIn: Chioma arrived at school at 7:42 AM.</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {/* 02 THE PLATFORM */}
+      <section id="platform" className="f-wrap" style={{ paddingTop: 36, paddingBottom: 36, scrollMarginTop: 24 }} aria-labelledby="plat-h">
+        <div className="f-platform" data-reveal>
+          <div>
+            <p className="f-kicker">{"02  /  The platform"}</p>
+            <h2 id="plat-h">Know your school before assembly.</h2>
+            <p>The dashboard updates with every tap. See late arrivals, chase absences and print class registers without a single paper sheet.</p>
+            <ul className="f-checks">
+              <li>Live taps by class and gate</li>
+              <li>Late and absent children flagged</li>
+              <li>Termly reports in one click</li>
+            </ul>
+          </div>
+          <div className="f-console" data-ui>
+            <div className="f-console-top">TapIn  /  Dashboard<span>SAMPLE DATA</span></div>
+            <div className="f-console-body">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+                <div><h3>Today · Main campus</h3><p>Monday morning register</p></div>
+                <span className="f-live">●  Live</span>
+              </div>
+              <div className="f-metrics">
+                <div><p>Present</p><b><CountUp value={412} /></b></div>
+                <div><p>Absent</p><b><CountUp value={18} /></b></div>
+                <div><p>Late</p><b><CountUp value={9} /></b></div>
+                <div><p>Staff in</p><b><CountUp value={31} /></b></div>
+              </div>
+              <div className="f-act">
+                <div>
+                  <h4>Taps this morning</h4>
+                  <ChartArt />
+                  <div className="f-times"><span>07:00</span><span>07:30</span><span>08:00</span></div>
+                </div>
+                <div>
+                  <h4>Live taps</h4>
+                  {TAPS.map((t) => (
+                    <div key={t.name} className="f-event">
+                      <i className={t.late ? "late" : undefined}>{t.late ? "!" : "✓"}</i>
+                      <div><b>{t.name}</b><span>{t.cls} · {t.late ? "Late" : "In"} · {t.t}</span></div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* TRUST STRIP */}
-      <section className="trust" aria-label="Why schools choose TapIn">
-        <div className="wrap grid">
-          <div data-reveal><b>Seconds, not minutes</b><span>From card tap to the parent&apos;s message on a normal connection</span></div>
-          <div data-reveal style={d(1)}><b>No internet? No problem</b><span>Taps are saved on the kiosk and sent when the network returns</span></div>
-          <div data-reveal style={d(2)}><b>Any phone</b><span>Parents need no new app. Alerts arrive on WhatsApp</span></div>
-          <div data-reveal style={d(3)}><b>Data protected</b><span>Built to Nigeria Data Protection Act standards</span></div>
+      {/* 03 HOW IT WORKS */}
+      <section id="how" className="f-wrap f-sec" aria-labelledby="how-h" style={{ scrollMarginTop: 24 }}>
+        <div className="f-head" data-reveal>
+          <div>
+            <p className="f-kicker">{"03  /  How it works"}</p>
+            <h2 id="how-h">From setup to the first tap.</h2>
+          </div>
         </div>
-      </section>
-
-      {/* HOW IT WORKS */}
-      <section id="how" className="wrap section" aria-labelledby="how-h">
-        <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 640 }} data-reveal>
-          <p className="eyebrow">How it works</p>
-          <h2 id="how-h" className="big">One tap does the whole morning register.</h2>
-        </div>
-        <div className="grid3">
+        <div className="f-grid3">
           {[
             ["01", "Tap the ID card", "Each student and teacher gets a smart ID card. They tap it on the kiosk at the gate. No queues, no paper register."],
             ["02", "Greeted and recorded", "The screen shows their photo so the gate staff can check it, says good morning by name, and saves the exact time."],
@@ -176,117 +231,85 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* FEATURES */}
-      <section id="features" className="features" aria-labelledby="feat-h">
-        <div className="wrap section" style={{ paddingBottom: 112 }}>
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: 24 }} data-reveal>
-            <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 620 }}>
-              <p className="eyebrow">What you get</p>
-              <h2 id="feat-h" className="big">Everything a school needs to know who is in, and who is not.</h2>
+      {/* 04 WHAT YOU GET */}
+      <section id="features" className="f-wrap f-sec" style={{ paddingTop: 0 }} aria-labelledby="feat-h">
+        <div className="f-head" data-reveal>
+          <div>
+            <p className="f-kicker">{"04  /  What you get"}</p>
+            <h2 id="feat-h">Everything to know who is in, and who is not.</h2>
+          </div>
+          <p>Kiosk, cards, software, alerts and setup. One service, one bill.</p>
+        </div>
+        <div className="f-feats">
+          {FEATURES.map((f, i) => (
+            <div key={f.title} className="f-feat" data-reveal style={d(i % 4)}>
+              <div className={`ficon${f.warn ? " warn" : ""}`}>{f.icon}</div>
+              <h3>{f.title}</h3><p>{f.body}</p>
             </div>
-            <p style={{ margin: 0, maxWidth: 360, fontSize: 16, color: "var(--slate)" }}>Kiosk, cards, software, alerts and setup. One service, one bill.</p>
+          ))}
+        </div>
+      </section>
+
+      {/* 05 FOR PARENTS */}
+      <section id="parents" className="f-wrap f-sec" style={{ scrollMarginTop: 24 }} aria-labelledby="par-h">
+        <div className="f-split">
+          <div data-reveal>
+            <p className="f-kicker">{"05  /  For parents"}</p>
+            <h2 id="par-h">Peace of mind, every school day.</h2>
+            <p className="lead2">Parents know their child got to school safely, and when they left. No app to install. Just a WhatsApp message on the phone they already have.</p>
           </div>
-          <div className="feat-grid">
-            {FEATURES.map((f, i) => (
-              <div key={f.title} className="feat" data-reveal style={d(i % 4)}>
-                <div className={`ficon${f.warn ? " warn" : ""}`}>{f.icon}</div>
-                <h3>{f.title}</h3><p>{f.body}</p>
-              </div>
-            ))}
+          <div className="f-phone" data-reveal>
+            <div className="bubble"><small>TapIn · 7:42 AM</small>Chioma arrived at school at 7:42 AM.</div>
+            <div className="bubble"><small>TapIn · 2:10 PM</small>Chioma left school at 2:10 PM. Have a good evening.</div>
+            <div className="bubble warn"><small>TapIn · 8:15 AM</small>David has not arrived at school today. Please contact the school if you were not expecting this.</div>
           </div>
         </div>
       </section>
 
-      {/* DASHBOARD PREVIEW */}
-      <section className="wrap pad" style={{ paddingTop: 112, paddingBottom: 112, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 56 }} aria-labelledby="dash-h">
-        <div style={{ flex: "1 1 340px", minWidth: 0, display: "flex", flexDirection: "column", gap: 18 }} data-reveal>
-          <p className="eyebrow">For school leaders</p>
-          <h2 id="dash-h" className="big" style={{ fontSize: "clamp(32px, 3.6vw, 44px)" }}>Know your school&apos;s attendance before assembly starts.</h2>
-          <p style={{ margin: 0, fontSize: 17, color: "var(--slate)" }}>The dashboard updates with every tap. See late arrivals, chase absences, and print class registers without collecting a single paper sheet.</p>
-          <div style={{ marginTop: 8 }}><BookDemo label="See a live demo" className="btn btn-teal" /></div>
-        </div>
-        <div className="panel" style={{ flex: "1.4 1 520px", minWidth: 0 }} data-reveal data-ui>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <p className="jk" style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Today · Main campus</p>
-            <p className="chip">Sample data</p>
+      {/* 06 FOR OFFICES */}
+      <section id="offices" className="f-wrap f-sec" style={{ paddingTop: 0 }} aria-labelledby="off-h">
+        <div className="f-split">
+          <div className="panel" data-reveal data-ui>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <p className="jk" style={{ margin: 0, fontSize: 18, fontWeight: 700, letterSpacing: "-0.03em" }}>Staff check-in · Head office</p>
+              <p className="chip">Sample data</p>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              {OFFICE_TAPS.map((t, i) => (
+                <div key={t.name} className="tap-row" style={d(i)}>
+                  <span className="initials">{t.i}</span>
+                  <span style={{ flex: 1, fontSize: 15, fontWeight: 600 }}>{t.name} <span style={{ fontWeight: 400, color: "var(--slate-2)" }}>· {t.dept}</span></span>
+                  <span style={{ fontSize: 13, color: "var(--slate-2)" }}>{t.t}</span>
+                  <span className={`badge ${t.late ? "late" : "in"}`}>{t.late ? "Late" : "PIN ✓"}</span>
+                </div>
+              ))}
+            </div>
           </div>
-          <div className="kpis">
-            <div className="kpi green"><p>Present</p><b><CountUp value={412} /></b></div>
-            <div className="kpi red"><p>Absent</p><b><CountUp value={18} /></b></div>
-            <div className="kpi amber"><p>Late</p><b><CountUp value={9} /></b></div>
-            <div className="kpi teal"><p>Staff in</p><b><CountUp value={31} /></b></div>
-          </div>
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            <p style={{ margin: "0 0 6px", fontSize: 13, fontWeight: 700, color: "var(--slate-2)" }}>Live taps</p>
-            {TAPS.map((t, i) => (
-              <div key={t.name} className="tap-row" style={d(i)}>
-                <span className="initials" style={t.staff ? { background: "var(--badge-late)", color: "var(--ink-amber)" } : undefined}>{t.i}</span>
-                <span style={{ flex: 1, fontSize: 15, fontWeight: 600 }}>{t.name} <span style={{ fontWeight: 400, color: "var(--slate-2)" }}>· {t.cls}</span></span>
-                <span style={{ fontSize: 13, color: "var(--slate-2)" }}>{t.t}</span>
-                <span className={`badge ${t.late ? "late" : "in"}`}>{t.late ? "Late" : "In"}</span>
-              </div>
-            ))}
+          <div data-reveal>
+            <p className="f-kicker">{"06  /  For offices"}</p>
+            <h2 id="off-h">Know who is really at work.</h2>
+            <p className="lead2">The same kiosk works for any workplace. Staff tap their card and type their own PIN, and a photo is kept with every check-in, so nobody clocks in for a colleague.</p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+              <BookDemo label="Book a demo for your office" className="btn btn-teal" office />
+              <Link href="/pricing#offices" className="btn btn-line">Office plans</Link>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* PARENTS */}
-      <section id="parents" className="parents" aria-labelledby="par-h">
-        <div className="wrap pad" style={{ paddingTop: 112, paddingBottom: 112, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 56 }}>
-          <div style={{ flex: "1 1 380px", minWidth: 0, display: "flex", flexDirection: "column", gap: 14 }}>
-            <div className="bubble" data-reveal>TapIn: Chioma arrived at school at 7:42 AM.</div>
-            <div className="bubble" data-reveal style={d(3)}>TapIn: Chioma left school at 2:10 PM. Have a good evening.</div>
-            <div className="bubble warn" data-reveal style={d(6)}>TapIn: David has not arrived at school today. Please contact the school if you were not expecting this.</div>
+      {/* PRICING */}
+      <section className="f-wrap f-sec" style={{ paddingTop: 0 }} aria-labelledby="price-h">
+        <div className="f-head" data-reveal>
+          <div>
+            <p className="f-kicker">{"07  /  Pricing"}</p>
+            <h2 id="price-h">Simple monthly plans, by school size.</h2>
           </div>
-          <div style={{ flex: "1 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 20 }} data-reveal>
-            <p className="eyebrow" style={{ color: "#ccfbf1" }}>For parents</p>
-            <h2 id="par-h" className="big">Peace of mind, every school day.</h2>
-            <p style={{ margin: 0, fontSize: 18, color: "#D5F3EE" }}>You&apos;ll know your child got to school safely, and when they left. No app to install. Just a message on the phone you already have.</p>
-          </div>
-        </div>
-      </section>
-
-      {/* OFFICES AND COMPANIES */}
-      <section id="offices" className="wrap pad" style={{ paddingTop: 112, paddingBottom: 112, display: "flex", flexWrap: "wrap-reverse", alignItems: "center", gap: 56 }} aria-labelledby="off-h">
-        <div className="panel" style={{ flex: "1.4 1 520px", minWidth: 0 }} data-reveal data-ui>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <p className="jk" style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Staff check-in · Head office</p>
-            <p className="chip">Sample data</p>
-          </div>
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            {OFFICE_TAPS.map((t, i) => (
-              <div key={t.name} className="tap-row" style={d(i)}>
-                <span className="initials">{t.i}</span>
-                <span style={{ flex: 1, fontSize: 15, fontWeight: 600 }}>{t.name} <span style={{ fontWeight: 400, color: "var(--slate-2)" }}>· {t.dept}</span></span>
-                <span style={{ fontSize: 13, color: "var(--slate-2)" }}>{t.t}</span>
-                <span className={`badge ${t.late ? "late" : "in"}`}>{t.late ? "Late" : "PIN ✓"}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div style={{ flex: "1 1 340px", minWidth: 0, display: "flex", flexDirection: "column", gap: 18 }} data-reveal>
-          <p className="eyebrow">For offices and companies</p>
-          <h2 id="off-h" className="big" style={{ fontSize: "clamp(32px, 3.6vw, 44px)" }}>Know who is really at work.</h2>
-          <p style={{ margin: 0, fontSize: 17, color: "var(--slate)" }}>The same kiosk works for any workplace. Staff tap their card and type their own PIN, and a photo is kept with every check-in, so nobody clocks in for a colleague. Late arrivals and early leavers reach you as they happen.</p>
-          <div style={{ marginTop: 8, display: "flex", flexWrap: "wrap", gap: 12 }}>
-            <BookDemo label="Book a demo for your office" className="btn btn-teal" office />
-            <Link href="/pricing#offices" className="btn btn-line">Office plans</Link>
-          </div>
-        </div>
-      </section>
-
-      {/* PRICING TEASER */}
-      <section className="wrap section" style={{ gap: 48, paddingBottom: 112 }} aria-labelledby="price-h">
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, textAlign: "center" }} data-reveal>
-          <p className="eyebrow">Pricing</p>
-          <h2 id="price-h" className="big" style={{ maxWidth: 680 }}>Simple monthly plans, by school size.</h2>
+          <p>The school pays. Parents get every alert free.</p>
         </div>
         {plans.length === 0 && (
-          <div style={{ display: "flex", justifyContent: "center" }} data-reveal>
-            <Link href="/pricing" className="btn btn-gold">Ask for a quote</Link>
-          </div>
+          <div data-reveal><Link href="/pricing" className="btn btn-teal">Ask for a quote</Link></div>
         )}
-        <div className="grid3" style={{ alignItems: "stretch" }}>
+        <div className="f-grid3" style={{ alignItems: "stretch" }}>
           {plans.map((p, i) => (
             <div key={p.id} className={`plan${p.popular ? " featured" : ""}`} data-reveal style={d(i)}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -297,7 +320,7 @@ export default async function Home() {
                 {p.monthlyPrice === null ? "Price on request" : <>{naira(p.monthlyPrice)}<small>{p.perStudent ? " per student / month" : " / month"}</small></>}
               </p>
               <ul>{p.features.map((f) => <li key={f}>{f}</li>)}</ul>
-              <Link href={`/pricing?plan=${p.id}`} className={`btn ${p.popular ? "btn-gold" : "btn-line"}`} style={{ marginTop: "auto", padding: "14px 20px" }}>
+              <Link href={`/pricing?plan=${p.id}`} className={`btn ${p.popular ? "btn-gold" : "btn-line"}`} style={{ marginTop: "auto" }}>
                 {`Choose ${p.name}`}
               </Link>
             </div>
@@ -306,25 +329,30 @@ export default async function Home() {
       </section>
 
       {/* FAQ */}
-      <section style={{ background: "var(--card)", borderTop: "1px solid var(--line)" }} aria-labelledby="faq-h">
-        <div className="wrap pad" style={{ maxWidth: 820, paddingTop: 112, paddingBottom: 112, display: "flex", flexDirection: "column", gap: 32 }}>
-          <h2 id="faq-h" className="jk" style={{ margin: 0, textAlign: "center", fontSize: "clamp(30px, 3.2vw, 40px)", fontWeight: 800, letterSpacing: "-0.03em" }} data-reveal>Questions schools ask</h2>
+      <section id="faq" className="f-faq" aria-labelledby="faq-h" style={{ scrollMarginTop: 24 }}>
+        <div className="f-wrap">
           <div data-reveal>
-            {faqs(live).map((f) => <details key={f.q}><summary>{f.q}</summary><p>{f.a}</p></details>)}
+            <p className="f-kicker">{"08  /  FAQ"}</p>
+            <h2 id="faq-h">Good to know.</h2>
+            <p>Answers for principals, proprietors and parents planning to start with TapIn.</p>
           </div>
+          <ol data-reveal>
+            {faqs(live).map((f) => <li key={f.q}><div><h3>{f.q}</h3><p>{f.a}</p></div></li>)}
+          </ol>
         </div>
       </section>
 
-      {/* CTA */}
-      <section id="demo" className="wrap pad" style={{ paddingTop: 96, paddingBottom: 96 }} aria-labelledby="cta-h">
-        <div className="cta" data-reveal>
-          <div className="waves" aria-hidden><Ripple rings={4} durationMs={4800} still={3} /></div>
-          <div style={{ flex: "1 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 14 }}>
-            <h2 id="cta-h" className="jk" style={{ margin: 0, fontSize: "clamp(30px, 3.4vw, 44px)", lineHeight: 1.1, fontWeight: 800, letterSpacing: "-0.03em" }}>See TapIn at your school gate.</h2>
-            <p style={{ margin: 0, fontSize: 18, color: "var(--on-deep)" }}>We&apos;ll bring a kiosk and sample cards to your school for a free demo.</p>
+      {/* DEMO */}
+      <section id="demo" className="f-wrap" style={{ paddingTop: 59, paddingBottom: 59 }} aria-labelledby="cta-h">
+        <div className="f-demo" data-reveal>
+          <RingsArt />
+          <div style={{ maxWidth: 560 }}>
+            <p className="f-kicker">A free demo at your school</p>
+            <h2 id="cta-h">See the tap in action.</h2>
+            <p>We bring a kiosk and sample cards and walk you through a school day, from the first arrival to the last pick-up.</p>
           </div>
-          <div className="cta-actions" style={{ display: "flex", flexWrap: "wrap", gap: 14 }}>
-            <BookDemo />
+          <div className="cta-actions" style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+            <BookDemo label="Book a demo  ↗" className="btn btn-gold" />
             {pricing.contact.whatsapp && (
               <a href={`https://wa.me/${pricing.contact.whatsapp}`} className="btn btn-ghost" target="_blank" rel="noreferrer">Chat on WhatsApp</a>
             )}

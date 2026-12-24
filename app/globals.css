@@ -13,7 +13,7 @@
   --color-brand: var(--brand);
   --color-brand-dark: var(--brand-dark);
   --color-brand-light: var(--brand-light);
-  /* TapIn's royal blue: the second colour next to each school's own. */
+  /* TapIn's deep navy-blue: the second colour next to each school's own. */
   --color-royal: var(--royal);
   --color-royal-dark: var(--royal-dark);
   --color-royal-light: var(--royal-light);
@@ -66,103 +66,103 @@
 
 :root,
 .theme-light {
-  --brand: #0f766e;       /* deep teal: buttons, brand */
-  --brand-dark: #115e59;
-  --brand-light: #d3f4ec; /* mint: highlights */
-  --ink: #0b1716;         /* text */
+  --brand: #087455;       /* green: buttons, brand */
+  --brand-dark: #065c44;
+  --brand-light: #dbf3e8; /* mint: highlights */
+  --ink: #10263e;         /* deep navy: text */
   --warn: #f59e0b;        /* amber: late */
   --success: #16a34a;     /* signed in / present */
   --danger: #dc2626;      /* unknown card / absent */
 
-  --background: #f4f6f5;
-  --foreground: #0b1716;
+  --background: #f5f9f8;
+  --foreground: #10263e;
   --card: #ffffff;
-  --card-foreground: #0b1716;
+  --card-foreground: #10263e;
   --popover: #ffffff;
-  --popover-foreground: #0b1716;
-  --primary: #0f766e;
+  --popover-foreground: #10263e;
+  --primary: #087455;
   --primary-foreground: #ffffff;
-  --secondary: #eef2f1;
-  --secondary-foreground: #0b1716;
-  --muted: #eef2f1;
-  --muted-foreground: #5b6b68;
-  --accent: #ecf7f3;
-  --accent-foreground: #115e59;
+  --secondary: #eaf4f2;
+  --secondary-foreground: #10263e;
+  --muted: #eaf4f2;
+  --muted-foreground: #42596a;
+  --accent: #e5f1f0;
+  --accent-foreground: #065c44;
   --destructive: #dc2626;
-  --border: #e1e7e5;
-  --input: #cfd8d5;
-  --ring: #2952e3;
-  --chart-1: #0f766e;
-  --chart-2: #14b8a6;
+  --border: #d6e5e7;
+  --input: #cedfe3;
+  --ring: #14466a;
+  --chart-1: #087455;
+  --chart-2: #14466a;
   --chart-3: #f59e0b;
   --chart-4: #64748b;
   --chart-5: #dc2626;
   --radius: 0.625rem;
   --sidebar: #fbfcfc;
-  --sidebar-foreground: #0b1716;
-  --sidebar-primary: #0f766e;
+  --sidebar-foreground: #10263e;
+  --sidebar-primary: #087455;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #d3f4ec;
-  --sidebar-accent-foreground: #115e59;
-  --sidebar-border: #e1e7e5;
+  --sidebar-accent: #dbf3e8;
+  --sidebar-accent-foreground: #065c44;
+  --sidebar-border: #d6e5e7;
   --sidebar-ring: #f59e0b;
 
   /* Depth: a hairline plus a long, soft shadow tinted toward the brand. */
-  --shadow-card: 0 1px 2px rgb(11 23 22 / 0.04), 0 10px 28px -14px rgb(9 52 47 / 0.14);
-  --shadow-lift: 0 2px 4px rgb(11 23 22 / 0.05), 0 22px 44px -20px rgb(9 52 47 / 0.28);
+  --shadow-card: 0 1px 2px rgb(16 38 62 / 0.04), 0 10px 28px -14px rgb(16 38 62 / 0.14);
+  --shadow-lift: 0 2px 4px rgb(16 38 62 / 0.05), 0 22px 44px -20px rgb(16 38 62 / 0.28);
   --highlight: inset 0 1px 0 rgb(255 255 255 / 0.9);
   --glow: color-mix(in oklab, var(--brand) 11%, transparent);
-  --royal: #2952e3;
-  --royal-dark: #1d3fb8;
-  --royal-light: #e8eeff;
+  --royal: #14466a;
+  --royal-dark: #10263e;
+  --royal-light: #e5f0fa;
 }
 
 /* Something that must stay light inside dark mode (QR codes, ID cards): restore the real palette too. */
 .dark .theme-light {
-  --brand: #0f766e;       /* deep teal: buttons, brand */
-  --brand-dark: #115e59;
-  --brand-light: #d3f4ec; /* mint: highlights */
-  --ink: #0b1716;         /* text */
+  --brand: #087455;       /* green: buttons, brand */
+  --brand-dark: #065c44;
+  --brand-light: #dbf3e8; /* mint: highlights */
+  --ink: #10263e;         /* deep navy: text */
   --warn: #f59e0b;        /* amber: late */
   --success: #16a34a;     /* signed in / present */
   --danger: #dc2626;      /* unknown card / absent */
 
-  --background: #f4f6f5;
-  --foreground: #0b1716;
+  --background: #f5f9f8;
+  --foreground: #10263e;
   --card: #ffffff;
-  --card-foreground: #0b1716;
+  --card-foreground: #10263e;
   --popover: #ffffff;
-  --popover-foreground: #0b1716;
-  --primary: #0f766e;
+  --popover-foreground: #10263e;
+  --primary: #087455;
   --primary-foreground: #ffffff;
-  --secondary: #eef2f1;
-  --secondary-foreground: #0b1716;
-  --muted: #eef2f1;
-  --muted-foreground: #5b6b68;
-  --accent: #ecf7f3;
-  --accent-foreground: #115e59;
+  --secondary: #eaf4f2;
+  --secondary-foreground: #10263e;
+  --muted: #eaf4f2;
+  --muted-foreground: #42596a;
+  --accent: #e5f1f0;
+  --accent-foreground: #065c44;
   --destructive: #dc2626;
-  --border: #e1e7e5;
-  --input: #cfd8d5;
-  --ring: #2952e3;
-  --chart-1: #0f766e;
-  --chart-2: #14b8a6;
+  --border: #d6e5e7;
+  --input: #cedfe3;
+  --ring: #14466a;
+  --chart-1: #087455;
+  --chart-2: #14466a;
   --chart-3: #f59e0b;
   --chart-4: #64748b;
   --chart-5: #dc2626;
   --radius: 0.625rem;
   --sidebar: #fbfcfc;
-  --sidebar-foreground: #0b1716;
-  --sidebar-primary: #0f766e;
+  --sidebar-foreground: #10263e;
+  --sidebar-primary: #087455;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #d3f4ec;
-  --sidebar-accent-foreground: #115e59;
-  --sidebar-border: #e1e7e5;
+  --sidebar-accent: #dbf3e8;
+  --sidebar-accent-foreground: #065c44;
+  --sidebar-border: #d6e5e7;
   --sidebar-ring: #f59e0b;
 
   /* Depth: a hairline plus a long, soft shadow tinted toward the brand. */
-  --shadow-card: 0 1px 2px rgb(11 23 22 / 0.04), 0 10px 28px -14px rgb(9 52 47 / 0.14);
-  --shadow-lift: 0 2px 4px rgb(11 23 22 / 0.05), 0 22px 44px -20px rgb(9 52 47 / 0.28);
+  --shadow-card: 0 1px 2px rgb(16 38 62 / 0.04), 0 10px 28px -14px rgb(16 38 62 / 0.14);
+  --shadow-lift: 0 2px 4px rgb(16 38 62 / 0.05), 0 22px 44px -20px rgb(16 38 62 / 0.28);
   --highlight: inset 0 1px 0 rgb(255 255 255 / 0.9);
   --glow: color-mix(in oklab, var(--brand) 11%, transparent);
     --color-red-50: oklch(97.1% 0.013 17.38);
@@ -242,7 +242,7 @@
     --destructive: #f05252;
     --border: #1d2b29;
     --input: #2a3b38;
-    --ring: #6d8cff;
+    --ring: #5fa8d3;
     --chart-1: #2dd4bf;
     --chart-2: #5eead4;
     --chart-3: #f5a524;
@@ -261,9 +261,9 @@
     --shadow-lift: 0 0 0 1px rgb(255 255 255 / 0.03), 0 24px 48px -20px rgb(0 0 0 / 0.85);
     --highlight: inset 0 1px 0 rgb(255 255 255 / 0.04);
     --glow: color-mix(in oklab, var(--brand) 9%, transparent);
-    --royal: #6d8cff;
-    --royal-dark: #4a6cf0;
-    --royal-light: #1a2448;
+    --royal: #5fa8d3;
+    --royal-dark: #3d8bbd;
+    --royal-light: #12293d;
     --color-red-50: color-mix(in oklab, oklch(25.8% 0.092 26.042) 55%, var(--background));
     --color-red-100: color-mix(in oklab, oklch(25.8% 0.092 26.042) 75%, var(--background));
     --color-red-200: oklch(44.4% 0.177 26.899);
