@@ -78,3 +78,23 @@ export function RingsArt() {
     </div>
   );
 }
+
+/** The reader scene on its navy-to-teal card, with the parent's WhatsApp message arriving after each tap.
+ *  Used on the TapIn website, the sign-in panel and every school website. Motion lives in globals.css. */
+export function TapScene({ label, message = "Chioma arrived at school at 7:42 AM.", from = "TapIn", className = "" }: { label?: string; message?: string; from?: string; className?: string }) {
+  return (
+    <div className={`tap-scene relative aspect-[630/526] w-full overflow-hidden rounded-[22px] bg-[linear-gradient(124.6deg,#102843_9.8%,#1e6b70_91%)] ${className}`}>
+      <HeroArt />
+      {label && <p aria-hidden className="absolute left-[4%] top-[4.5%] m-0 whitespace-pre rounded-md bg-[#183f53] px-3 py-2 text-[10px] font-semibold leading-3 tracking-[0.09em] text-[#f8dc82]">{label}</p>}
+      <div aria-hidden className={`tap-toast absolute left-[4%] flex w-[min(280px,64%)] gap-3 rounded-[18px] bg-white p-3 text-[#10263e] shadow-[0_24px_48px_rgb(0_0_0/0.28)] sm:p-4 ${label ? "top-[12.5%]" : "top-[6%]"}`}>
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-[#087455] sm:size-9">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>
+        </span>
+        <span className="min-w-0">
+          <span className="block text-[11px] font-bold text-[#5d7385] sm:text-xs">WhatsApp · now</span>
+          <span className="mt-0.5 block text-[12px] font-medium leading-snug sm:text-sm">{from}: {message}</span>
+        </span>
+      </div>
+    </div>
+  );
+}

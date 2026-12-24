@@ -1,14 +1,14 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { Logo, TAGLINE, TapInWord } from "@/components/brand/logo";
-import { Ripple } from "@/components/brand/ripple";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ThemeToggle } from "@/components/theme/theme";
 import { LoginForm } from "./login-form";
 import { AuthCard, AuthFrame } from "@/components/auth/auth-ui";
 import { BrandStyle } from "@/components/brand/school-brand";
 import { SchoolLogo } from "@/components/brand/school-logo";
-import { brandColours, panelColour, type SchoolBrand } from "@/lib/brand";
+import { panelColour, type SchoolBrand } from "@/lib/brand";
+import { TapScene } from "@/components/site/figma-art";
 import { formatNgPhone } from "@/lib/phone";
 import { GROUP_TEXT, type SignInGroup } from "@/lib/auth/sign-in-pages";
 
@@ -43,38 +43,36 @@ const POINTS = [
 
 /** The sign-in page: TapIn's own, or a school's on its own address. */
 export function LoginView({ searchParams, brand = null, group }: { searchParams: SearchParams; brand?: SchoolBrand | null; group?: SignInGroup }) {
-  const tint = brand ? brandColours(brand.primary, brand.accent).dark : {};
-  const glow = tint["--brand"];
   return (
     <main id="main" className="grid min-h-dvh bg-background lg:grid-cols-[1.05fr_1fr]">
       <BrandStyle brand={brand} />
-      {/* Brand panel */}
-      <section aria-hidden className="relative hidden overflow-hidden bg-[#06302c] p-12 text-white lg:flex lg:flex-col lg:justify-between" style={glow ? { background: panelColour(brand!.primary) } : undefined}>
-        <div className="absolute inset-0 bg-[radial-gradient(800px_500px_at_100%_0%,rgb(45_212_191/0.28),transparent_60%),radial-gradient(600px_400px_at_0%_100%,rgb(245_158_11/0.14),transparent_60%)]"
-          style={glow ? { backgroundImage: `radial-gradient(800px 500px at 100% 0%, ${glow}47, transparent 60%), radial-gradient(600px 400px at 0% 100%, ${tint["--ring"] ?? "#f59e0b"}24, transparent 60%)` } : undefined} />
-        {/* NFC waves */}
-        <div className="absolute -right-28 top-1/2 size-[600px] -translate-y-1/2 text-teal-200/60" style={glow ? { color: `${glow}99` } : undefined}>
-          <Ripple rings={4} durationMs={4800} still={4} />
-          <span className="kiosk-breathe absolute left-1/2 top-1/2 size-40 -translate-x-1/2 -translate-y-1/2 rounded-full bg-teal-300/20 blur-3xl" style={glow ? { background: `${glow}33` } : undefined} />
-          <span className="absolute left-1/2 top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-teal-200 shadow-[0_0_24px_6px_rgb(94_234_212/0.5)]" style={glow ? { background: glow, boxShadow: `0 0 24px 6px ${glow}80` } : undefined} />
-        </div>
+      {/* Brand panel: the TapIn website design, with the reader scene tapping away */}
+      <section aria-hidden className="relative hidden overflow-hidden p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-12"
+        style={{ background: `linear-gradient(124.6deg, #102843 10%, ${brand ? panelColour(brand.primary) : "#1e6b70"} 95%)` }}>
+        <span className="pointer-events-none absolute -right-40 -top-40 size-[520px] rounded-full border border-white/5" />
+        <span className="pointer-events-none absolute -bottom-52 -left-32 size-[480px] rounded-full border-[40px] border-white/[0.03]" />
         <div className="relative flex items-center gap-3">
           {brand
             ? <><SchoolLogo brand={brand} className="ring-0" /><span className="max-w-sm font-heading text-xl font-semibold leading-tight">{brand.name}</span></>
             : <><Logo className="size-11" variant="inverse" title="" animated /><TapInWord onDark className="text-2xl" /></>}
         </div>
+        <div className="relative grid items-center gap-8 min-[1700px]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] min-[1700px]:gap-12">
+        <div className="relative w-full max-w-[460px] min-[1700px]:order-2 min-[1700px]:max-w-none">
+          <TapScene label={brand ? undefined : "FIG. 01  /  TAPIN GATE READER"} from={brand?.name ?? "TapIn"} className="shadow-[0_40px_80px_-30px_rgb(0_0_0/0.6)] ring-1 ring-white/10" />
+        </div>
         <div className="relative max-w-md">
-          <p className="font-heading text-4xl font-semibold leading-[1.1] tracking-tight">Every child.<br />Accounted for.</p>
-          <ul className="mt-10 space-y-6">
+          <p className="text-[40px] font-bold leading-[1.08] tracking-[-0.05em]">Every child.<br /><span className="text-[#8fe3c4]">Accounted for.</span></p>
+          <ul className="mt-6 space-y-4">
             {POINTS.map(([title, body], i) => (
-              <li key={title} className="motion-rise flex gap-4" style={{ "--d": `${200 + i * 90}ms` } as React.CSSProperties}>
-                <span className="mt-1.5 size-2 shrink-0 rounded-full bg-teal-300 shadow-[0_0_0_4px_rgb(94_234_212/0.15)]" style={glow ? { background: glow, boxShadow: `0 0 0 4px ${glow}26` } : undefined} />
-                <span><span className="block font-medium">{title}</span><span className="mt-0.5 block text-sm leading-6 text-white/65">{body}</span></span>
+              <li key={title} className="motion-rise flex gap-3" style={{ "--d": `${200 + i * 90}ms` } as React.CSSProperties}>
+                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[#b5e9da]/15 text-[11px] font-bold text-[#b5e9da]">✓</span>
+                <span><span className="block font-medium">{title}</span><span className="mt-0.5 block text-sm leading-6 text-white/65 [@media(max-height:960px)]:hidden">{body}</span></span>
               </li>
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-white/45">{brand?.motto ?? "NFC attendance for schools in Nigeria"}</p>
+        </div>
+        <p className="relative mt-6 text-xs text-white/50">{brand?.motto ?? "NFC attendance for schools in Nigeria"}</p>
       </section>
 
       {/* Form */}

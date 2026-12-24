@@ -10,6 +10,7 @@ import { formatNgPhone } from "@/lib/phone";
 import { NAV_LABEL, eventWhen, visibleSections, type IconKey, type Section } from "@/lib/website";
 import type { SiteData } from "@/lib/website-server";
 import { cn } from "@/lib/utils";
+import { TapScene } from "@/components/site/figma-art";
 
 const ICON: Record<IconKey, LucideIcon> = {
   book: BookOpen, shield: ShieldCheck, users: Users, trophy: Trophy, heart: Heart, star: Star, palette: Palette, globe: Globe,
@@ -204,6 +205,25 @@ export function SchoolSite({ brand, data, applyOpen, photo, preview = false }: P
             )}
           </section>
         )}
+
+        {/* Safe at the gate: every school on TapIn has the card tap and parent alerts, shown as the reader scene. */}
+        <section aria-labelledby="safe-h" className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+          <div className="grid items-center gap-8 overflow-hidden rounded-[2rem] bg-[#112e49] p-6 text-white sm:p-10 lg:grid-cols-[1fr_1.1fr]">
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-wide text-[#b5e9da]">Safe every day</p>
+              <h2 id="safe-h" className="mt-2 font-heading text-3xl font-bold tracking-tight sm:text-4xl">One tap at the gate. A message to every parent.</h2>
+              <p className="mt-4 max-w-md text-[16px] leading-relaxed text-[#c7dde8]">Each pupil taps their ID card at the gate. The guard sees their photo, and parents get a WhatsApp message the moment their child arrives and leaves.</p>
+              <ul className="mt-6 space-y-2.5 text-sm font-medium">
+                {["Arrivals and departures, on the record", "Absences flagged to parents the same morning", "Only people you approve can collect your child"].map((t) => (
+                  <li key={t} className="flex items-center gap-2.5"><span aria-hidden className="flex size-5 items-center justify-center rounded-full bg-[#b5e9da]/15 text-[11px] font-bold text-[#b5e9da]">✓</span>{t}</li>
+                ))}
+              </ul>
+            </div>
+            <div role="img" aria-label="A pupil taps their card on the gate reader and their parent gets a WhatsApp message">
+              <TapScene from={brand.name} message="Your child arrived at school at 7:42 AM." />
+            </div>
+          </div>
+        </section>
 
         {/* Programmes */}
         {has("programmes") && (

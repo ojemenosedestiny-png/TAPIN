@@ -217,44 +217,44 @@
 @media screen {
   .dark {
     color-scheme: dark;
-    --brand: #2dd4bf;
-    --brand-dark: #99f6e4;
-    --brand-light: #0f2f2b;
-    --ink: #e7eeec;
+    --brand: #3fc79b;
+    --brand-dark: #7ddbb8;
+    --brand-light: #0e3328;
+    --ink: #e6eef5;
     --warn: #f5a524;
     --success: #22c55e;
     --danger: #f05252;
   
-    --background: #080e0d;
-    --foreground: #e7eeec;
-    --card: #0f1817;
-    --card-foreground: #e7eeec;
-    --popover: #121d1c;
-    --popover-foreground: #e7eeec;
-    --primary: #2dd4bf;
-    --primary-foreground: #04201d;
-    --secondary: #16211f;
-    --secondary-foreground: #e7eeec;
-    --muted: #142020;
-    --muted-foreground: #8ea29e;
-    --accent: #12302c;
-    --accent-foreground: #99f6e4;
+    --background: #07111c;
+    --foreground: #e6eef5;
+    --card: #0c1a28;
+    --card-foreground: #e6eef5;
+    --popover: #102030;
+    --popover-foreground: #e6eef5;
+    --primary: #3fc79b;
+    --primary-foreground: #03140e;
+    --secondary: #112334;
+    --secondary-foreground: #e6eef5;
+    --muted: #0f2030;
+    --muted-foreground: #91a6b8;
+    --accent: #0e2c36;
+    --accent-foreground: #7ddbb8;
     --destructive: #f05252;
-    --border: #1d2b29;
-    --input: #2a3b38;
+    --border: #1a2d40;
+    --input: #26405a;
     --ring: #5fa8d3;
-    --chart-1: #2dd4bf;
-    --chart-2: #5eead4;
+    --chart-1: #3fc79b;
+    --chart-2: #5fa8d3;
     --chart-3: #f5a524;
     --chart-4: #94a3b8;
     --chart-5: #f05252;
-    --sidebar: #0b1312;
-    --sidebar-foreground: #e7eeec;
-    --sidebar-primary: #2dd4bf;
-    --sidebar-primary-foreground: #04201d;
-    --sidebar-accent: #0f2f2b;
-    --sidebar-accent-foreground: #99f6e4;
-    --sidebar-border: #1a2725;
+    --sidebar: #091726;
+    --sidebar-foreground: #e6eef5;
+    --sidebar-primary: #3fc79b;
+    --sidebar-primary-foreground: #03140e;
+    --sidebar-accent: #0e3328;
+    --sidebar-accent-foreground: #7ddbb8;
+    --sidebar-border: #172a3c;
     --sidebar-ring: #f5a524;
   
     --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.015), 0 14px 32px -16px rgb(0 0 0 / 0.7);
@@ -409,6 +409,7 @@
     box-shadow: 0 12px 26px -12px color-mix(in oklab, var(--royal) 70%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.25);
   }
   .btn-duo:hover { filter: brightness(1.06); }
+  .dark .btn-duo { background-image: linear-gradient(120deg, color-mix(in oklab, var(--brand) 62%, #021a12), color-mix(in oklab, var(--royal) 50%, #061426)); }
   /* Soft inputs on the sign-in pages. */
   .soft-input {
     height: 3.25rem; border-radius: 1rem; background-color: var(--card);
@@ -577,3 +578,42 @@
 
 /* ID cards and QR codes inside dark mode keep the light blue too. */
 .dark .theme-light { --royal: #2952e3; --royal-dark: #1d3fb8; --royal-light: #e8eeff; }
+
+/* ---------------------------------------------------------------- Tap scene motion (6 s loop): the reader drawing on the TapIn site, sign-in panel and school websites
+   0–15% rest · 15–28% the card moves in · 28–40% tap: screen lights, LED flashes, rings ripple
+   · 40–55% the card returns · 36% the WhatsApp message arrives and stays until 90%. */
+.tap-scene .f-tapcard { animation: f-tap 6s cubic-bezier(0.45, 0, 0.2, 1) infinite; will-change: transform; }
+.tap-scene .f-screen { animation: f-float 6s ease-in-out infinite, f-glow 6s ease-out infinite; }
+.tap-scene .f-float { animation: f-float 6s ease-in-out infinite; }
+.tap-scene .f-field { animation: f-field 6s ease-in-out infinite; }
+.tap-scene .f-ripple { position: absolute; left: 66%; top: 37%; width: 22%; aspect-ratio: 1; margin: -11% 0 0 -11%; border-radius: 999px;
+  border: 2px solid rgb(181 233 218 / 0.85); opacity: 0; transform: scale(0.3); pointer-events: none; animation: f-ripple 6s ease-out infinite; }
+.tap-scene .f-ripple:nth-of-type(2) { animation-delay: 0.18s; } .tap-scene .f-ripple:nth-of-type(3) { animation-delay: 0.36s; }
+.tap-scene .f-led { position: absolute; left: 73.6%; top: 19.4%; width: 1.3%; aspect-ratio: 1; border-radius: 999px; background: #a7f3d0; opacity: 0;
+  box-shadow: 0 0 10px 3px rgb(110 231 183 / 0.9); animation: f-led 6s linear infinite; }
+.tap-scene .tap-toast { animation: f-toast 6s cubic-bezier(0.2, 1.2, 0.4, 1) infinite; }
+@keyframes f-tap {
+  0%, 15% { transform: translate(0, 0) rotate(0deg); }
+  28%, 40% { transform: translate(16%, -24%) rotate(-3deg); }
+  55%, 100% { transform: translate(0, 0) rotate(0deg); }
+}
+@keyframes f-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -1.2%; } }
+@keyframes f-glow {
+  0%, 28% { filter: none; }
+  31% { filter: brightness(1.35) drop-shadow(0 0 18px rgb(181 233 218 / 0.65)); }
+  55%, 100% { filter: none; }
+}
+@keyframes f-field { 0%, 28%, 70%, 100% { opacity: 0.7; } 38% { opacity: 1; } }
+@keyframes f-ripple {
+  0%, 29% { opacity: 0; transform: scale(0.3); }
+  31% { opacity: 0.8; transform: scale(0.35); }
+  58%, 100% { opacity: 0; transform: scale(2.4); }
+}
+@keyframes f-led { 0%, 29% { opacity: 0; } 31%, 34% { opacity: 1; } 36% { opacity: 0.2; } 38%, 41% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes f-toast {
+  0%, 34% { opacity: 0; transform: translateY(-12px) scale(0.92); }
+  39%, 88% { opacity: 1; transform: none; }
+  96%, 100% { opacity: 0; transform: translateY(-6px) scale(0.98); }
+}
+@media (prefers-reduced-motion: reduce) { .tap-scene .f-ripple, .tap-scene .f-led { display: none; } }
+@media (prefers-reduced-motion: reduce) { .tap-scene, .tap-scene * { animation: none !important; } }

@@ -4,7 +4,7 @@ import { Reveal } from "@/components/home/reveal";
 import { SiteFooter, SiteHeader } from "@/components/site/chrome";
 import { BookDemo } from "@/components/site/book-demo";
 import { CountUp } from "@/components/site/count-up";
-import { ChartArt, DeviceArt, HeroArt, PassArt, RingsArt } from "@/components/site/figma-art";
+import { ChartArt, DeviceArt, PassArt, RingsArt, TapScene } from "@/components/site/figma-art";
 import { naira } from "@/lib/pricing";
 import { loadPricing } from "@/lib/pricing-data";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, SOCIAL } from "@/lib/site";
@@ -116,16 +116,8 @@ export default async function Home() {
           </div>
           <p className="f-note">One student ID. From the school gate to the parent&apos;s phone.</p>
         </div>
-        <div className="f-art" role="img" aria-label="A TapIn reader with a student ID card">
-          <HeroArt />
-          <p className="f-fig" aria-hidden>{"FIG. 01  /  TAPIN GATE READER"}</p>
-          <div className="sms-toast" aria-hidden>
-            <div className="sms-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg></div>
-            <div>
-              <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: "var(--slate-2)" }}>WhatsApp · now</p>
-              <p style={{ margin: "2px 0 0", fontSize: 14, fontWeight: 500, lineHeight: 1.4 }}>TapIn: Chioma arrived at school at 7:42 AM.</p>
-            </div>
-          </div>
+        <div role="img" aria-label="A student taps their TapIn card on the gate reader, and their parent gets a WhatsApp message">
+          <TapScene label={"FIG. 01  /  TAPIN GATE READER"} />
         </div>
       </section>
 
