@@ -58,6 +58,7 @@ export default async function SettingsPage() {
   const links = await linkStates(createAdminClient(), user.schoolId, team.map((m) => m.id));
   const notIn = new Set(team.filter((m) => links.get(m.id)?.state !== "active" && mayManageRole(user.role, m.role)).map((m) => m.id)).size;
   const photosOn = await schoolHas(createAdminClient(), user.schoolId, "photo_snap");
+  const portalOn = await schoolHas(createAdminClient(), user.schoolId, "portal_link");
   // The parent link switch (null before the sign-in update is on the database).
   const autoRow = await createAdminClient().from("schools").select("parent_links_auto").eq("id", user.schoolId).maybeSingle();
   const parentLinks = autoRow.error ? null : { on: !!autoRow.data?.parent_links_auto };
@@ -245,7 +246,7 @@ export default async function SettingsPage() {
           </section>
         )}
 
-        {!org && <PortalSection tz={school.timezone} />}
+        {!org && portalOn && <PortalSection tz={school.timezone} />}
 
         {!org && <section className="surface rounded-xl p-6 shadow-sm xl:col-span-2" aria-labelledby="privacy">
           <h2 id="privacy" className="text-lg font-semibold text-ink">Privacy and data</h2>

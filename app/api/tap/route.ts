@@ -339,6 +339,10 @@ export async function POST(req: NextRequest) {
       if (queued) await processPortalDeliveries(db, { limit: 5, schoolId: school.id });
     });
   }
+  // A sign-out: the database queued the departure (if the school sends them); send it now rather than at the next cron.
+  if (card.holder_type === "student" && action === "signed_out" && tapEventId !== null) {
+    runAfter("school portal", () => processPortalDeliveries(db, { limit: 5, schoolId: school.id }));
+  }
 
   // Drop-off: the parent has two minutes to tap their card. Their message waits for that tap (or for the window to close).
   let handover: TapResponse["handover"];

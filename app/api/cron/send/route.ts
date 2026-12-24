@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isCronRequest } from "@/lib/cron-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { processOutbox, type ProcessResult } from "@/lib/alerts";
-import { processPortalDeliveries } from "@/lib/portal-link";
+import { processPortalDeliveries, queuePortalAbsences } from "@/lib/portal-link";
 import { expireHandovers, latePickupSweep } from "@/lib/handover-server";
 import { sweepTopups } from "@/lib/topups-server";
 import { sweepFeePayments } from "@/lib/fees-server";
@@ -49,7 +49,9 @@ export async function GET(req: NextRequest) {
   // Handover windows whose time is up (drop-off with no parent → flagged, arrival message sent), and late pickups.
   const handovers = await expireHandovers(db).catch((e) => ({ error: (e as Error).message }));
   const latePickups = await latePickupSweep(db).catch((e) => ({ error: (e as Error).message }));
-  // Taps waiting for a school's own portal (retries after a network failure or portal downtime).
+  // Schools with their own portal: today's absences once the cut-off has passed (queued once each).
+  const portalAbsences = await queuePortalAbsences(db).catch((e) => ({ error: (e as Error).message }));
+  // Taps and events waiting for a school's own portal (retries after a network failure or portal downtime).
   const portal = await processPortalDeliveries(db, { limit: 100 }).catch((e) => ({ error: (e as Error).message }));
-  return NextResponse.json({ ...total, portal, handovers, latePickups, topups, fees, admissionFees, briefings, church, followups, classUpdates, helpEscalated, moments, gallery });
+  return NextResponse.json({ ...total, portal, portalAbsences, handovers, latePickups, topups, fees, admissionFees, briefings, church, followups, classUpdates, helpEscalated, moments, gallery });
 }

@@ -9,6 +9,7 @@ import { joinNames, pickupMessage, type PickupChild } from "@/lib/pickup";
 import { childrenFor, signed, type Picker } from "@/lib/pickup-server";
 import { processOutbox, queueTapAlerts } from "@/lib/alerts";
 import { runAfter } from "@/lib/background";
+import { processPortalDeliveries } from "@/lib/portal-link";
 import { schoolHas } from "@/lib/plans";
 import {
   codeCollectedMessage, dropoffByMessage, dropoffMessage, isOpen, latePickupMessage, noParentNotice, refusedNotice, windowExpiry,
@@ -250,6 +251,8 @@ export async function confirmWindow(db: Db, device: KioskDevice, windowId: strin
   await db.from("pickup_events").insert(kids.map((k) => ({
     school_id: school.id, kind: "picked_up", student_id: k.id, person_id: w.person_id, code_id: w.code_id, picker_name: who.picker.name, device_id: device.id, at: now.toISOString(),
   })));
+  // The database queued a pickup for the school's own portal (if it sends them): send it now.
+  runAfter("school portal", () => processPortalDeliveries(db, { limit: 10, schoolId: school.id }));
 
   const time = friendlyTime(now, school.timezone);
   runAfter("pickup messages", async () => {
