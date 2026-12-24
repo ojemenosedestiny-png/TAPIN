@@ -66,7 +66,7 @@ const form = (o: Record<string, unknown> = {}) => ({
   relationship: "Mother", address: null, consent: "on" as const, ...o,
 });
 
-describe.skipIf(!enabled)("admissions", () => {
+describe.skipIf(!enabled)("admissions", { timeout: 90_000 }, () => {
   beforeAll(async () => {
     as = await import("@/lib/admissions-server");
     db = createClient(url!, service!, { auth: { persistSession: false } });

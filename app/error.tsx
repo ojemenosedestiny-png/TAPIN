@@ -13,7 +13,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
   const detail = process.env.NODE_ENV === "development" ? error.message : null;
 
   return (
-    <main id="main" className="flex min-h-dvh items-center justify-center bg-background px-4">
+    <main id="main" className="app-theme flex min-h-dvh items-center justify-center bg-background px-4">
       <div className="w-full max-w-md surface rounded-xl p-8 text-center shadow-sm">
         <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-red-50 text-danger">
           <AlertTriangle className="size-7" aria-hidden />
