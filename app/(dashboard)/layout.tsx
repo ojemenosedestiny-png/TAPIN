@@ -14,6 +14,7 @@ import { PoweredBy } from "@/components/brand/powered-by";
 import { unreadCount } from "@/lib/messages-server";
 import { paySettings } from "@/lib/payroll-server";
 import { seesPay } from "@/lib/payroll";
+import { isGalleryEditor } from "@/lib/gallery-server";
 
 /** Reads the session at request time, so it lives inside the Suspense boundary below. */
 async function Shell({ children }: { children: React.ReactNode }) {
@@ -24,6 +25,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
   const safety = user.schoolId && access.features.child_safety ? (await safetyRoleOf(createAdminClient(), user.schoolId, user.id)) !== null : false;
   const pay = user.schoolId && access.features.payroll
     ? seesPay(user.role, user.role === "school_admin" ? (await paySettings(createAdminClient(), user.schoolId)).admins_see_pay : false) : false;
+  const gallery = user.schoolId && access.features.gallery ? await isGalleryEditor(createAdminClient(), { id: user.id, schoolId: user.schoolId, role: user.role }) : false;
   const [memberships, parentHere] = user.schoolId
     ? await Promise.all([myMemberships(createAdminClient(), user.id), access.features.parent_portal ? isParentAtSchool(createAdminClient(), user.id, user.schoolId) : Promise.resolve(false)])
     : [[], false];
@@ -36,7 +38,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="canvas min-h-dvh lg:flex">
       <BrandStyle brand={brand} />
-      <Sidebar role={user.role} name={user.name} schoolName={user.schoolName} kind={user.schoolKind} features={access.features} safety={safety} pay={pay} brand={brand} memberships={here} current={membershipKey(user.schoolId, user.role)} parentHere={parentHere} suspended={user.suspended} badges={unread ? { "/messages": unread } : {}} />
+      <Sidebar role={user.role} name={user.name} schoolName={user.schoolName} kind={user.schoolKind} features={access.features} safety={safety} pay={pay} gallery={gallery} brand={brand} memberships={here} current={membershipKey(user.schoolId, user.role)} parentHere={parentHere} suspended={user.suspended} badges={unread ? { "/messages": unread } : {}} />
       <main id="main" className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-12 lg:py-12">
         {children}
         <footer className="mt-16 flex justify-center pb-2">

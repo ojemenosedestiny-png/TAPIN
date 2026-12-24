@@ -166,6 +166,13 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "moments", order: "created_at" },
   { name: "moment_tags", order: "created_at" },
   { name: "moment_reports", order: "created_at" },
+  // The media gallery (the files stay in storage). Albums before their items; the cover is a plain reference.
+  { name: "gallery_settings", order: "school_id" },
+  { name: "gallery_team", order: "added_at" },
+  { name: "gallery_albums", order: "created_at" },
+  { name: "gallery_items", order: "created_at" },
+  { name: "gallery_tags", order: "created_at" },
+  { name: "gallery_reports", order: "created_at" },
   { name: "safety_audit", order: "id" },
   { name: "church_settings", order: "school_id" },
   { name: "family_signups", order: "id" },

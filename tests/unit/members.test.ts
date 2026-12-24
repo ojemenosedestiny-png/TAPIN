@@ -33,7 +33,8 @@ describe("Director", () => {
 });
 
 describe("accountant, cashier and transport officer", () => {
-  const sees = (r: Role) => navFor(r, "school").map((i) => i.area);
+  // (Albums show only to the media team, which the director chooses.)
+  const sees = (r: Role) => navFor(r, "school").filter((i) => !i.galleryOnly).map((i) => i.area);
   it("see only their own pages, and none of them is an admin", () => {
     // (Expenses and their own payslips show only when the school has payroll.)
     expect(sees("accountant")).toEqual(["wallet", "fees", "payroll", "expenses", "my-pay", "safety", "help"]);

@@ -205,7 +205,10 @@ export async function setMediaConsent(db: Db, o: { guardianIds: string[]; studen
   });
   const { error } = await db.from("media_consents").upsert(rows, { onConflict: "guardian_id,student_id" });
   if (error) { console.error("media consent", error.code); return false; }
-  if (o.answer === "no") await removeChildCopies(db, o.studentId);
+  if (o.answer === "no") {
+    await removeChildCopies(db, o.studentId);
+    await db.from("gallery_tags").delete().eq("student_id", o.studentId); // and untagged from every album
+  }
   return true;
 }
 

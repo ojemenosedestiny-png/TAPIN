@@ -38,7 +38,7 @@ import { unreadForParent } from "@/lib/parent-portal";
 import { announcementsFor, childTabs, parentThreads } from "@/lib/parent-portal-server";
 import { TileGrid, type Tile } from "@/components/portal/tiles";
 import { ChildrenCard, NoticeRow, ParentHeader, childTiles, messagesTile, type KidToday } from "@/components/parent/parent-home";
-import { Bell, KeyRound, ShieldCheck } from "lucide-react";
+import { Bell, Images, KeyRound, ShieldCheck } from "lucide-react";
 
 export const metadata: Metadata = { title: "My children" };
 
@@ -110,6 +110,9 @@ async function Portal() {
     createAdminClient().from("guardians").select("name").in("id", guardianIds).not("name", "is", null).limit(1).maybeSingle(),
   ]);
   const one = withDays.length === 1;
+  // School photos: when any child's school shares albums.
+  const albumsOn = (await Promise.all([...new Set(schoolOf.values())].map((s) => schoolHas(createAdminClient(), s, "gallery")))).some(Boolean);
+  const photosTile: Tile[] = albumsOn ? [{ href: "/parent/photos", label: "School photos", hint: "Event albums", icon: Images, tone: "pink" }] : [];
   const kidsToday: KidToday[] = withDays.map(({ child, today, days }) => ({
     id: child.student_id, name: `${child.first_name} ${child.last_name}`, className: child.class_name,
     photo: child.photo_url ? photo.get(child.photo_url) ?? null : null, status: days.find((d) => d.date === today)?.status ?? null,
@@ -117,9 +120,9 @@ async function Portal() {
   const schools = [...new Set(unique.map((c) => c.school_name))];
   const line = one ? todayLine(withDays[0]!.child, withDays[0]!.days.find((d) => d.date === withDays[0]!.today)) : `${unique.length} children · ${inSchoolCount(withDays)} in school right now`;
   const quick: Tile[] = one
-    ? [...childTiles(unique[0]!.student_id, tabsBy.get(unique[0]!.student_id) ?? []), messagesTile(unreadThreads)]
+    ? [...childTiles(unique[0]!.student_id, tabsBy.get(unique[0]!.student_id) ?? []), ...photosTile, messagesTile(unreadThreads)]
     : (() => {
-      const t: Tile[] = [messagesTile(unreadThreads),
+      const t: Tile[] = [messagesTile(unreadThreads), ...photosTile,
         ...(pickupKids.size ? [{ href: "#pickup-h", label: "Pick-up people", hint: "Who can collect", icon: ShieldCheck, tone: "teal" } as Tile] : []),
         { href: "#alerts-how", label: "Alerts", hint: "How we reach you", icon: Bell, tone: "amber" },
         { href: "#password-h", label: "Signing in", hint: "Your password", icon: KeyRound, tone: "violet" }];

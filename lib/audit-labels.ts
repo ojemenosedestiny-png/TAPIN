@@ -114,6 +114,15 @@ export const AUDIT_GROUPS: Record<string, { label: string; actions: Record<strin
       "website.post_remove": "Removed a website notice or event",
     },
   },
+  gallery: {
+    label: "Media gallery",
+    actions: {
+      "gallery.settings": "Changed the media gallery settings", "gallery.album_add": "Made an album", "gallery.album_edit": "Changed an album",
+      "gallery.publish": "Published an album", "gallery.unpublish": "Unpublished an album", "gallery.album_delete": "Deleted an album",
+      "gallery.item_add": "Added a photo or video to an album", "gallery.item_delete": "Deleted a photo or video from an album", "gallery.tags": "Tagged children in an album photo",
+      "gallery.report_restore": "Showed a reported album photo again", "gallery.report_delete": "Deleted a reported album photo",
+    },
+  },
   admissions: {
     label: "Admissions",
     actions: {

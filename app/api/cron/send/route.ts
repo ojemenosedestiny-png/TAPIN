@@ -12,6 +12,7 @@ import { churchAfterServices, churchFollowups } from "@/lib/church-alerts-server
 import { queueClassUpdates } from "@/lib/class-updates-server";
 import { escalateHelpRequests } from "@/lib/safety-server";
 import { cleanupMoments } from "@/lib/moments-server";
+import { cleanupGallery } from "@/lib/gallery-server";
 
 export const maxDuration = 60;
 
@@ -35,6 +36,8 @@ export async function GET(req: NextRequest) {
   const helpEscalated = await escalateHelpRequests(db).catch((e) => ({ error: (e as Error).message }));
   // Moments: originals after 24 hours, copies when their time is up or consent is withdrawn.
   const moments = await cleanupMoments(db).catch((e) => ({ error: (e as Error).message }));
+  // Albums whose time is up, and tags of children whose parents said no.
+  const gallery = await cleanupGallery(db).catch((e) => ({ error: (e as Error).message }));
   const total: ProcessResult = { sent: 0, failed: 0, retrying: 0, skipped: 0, held: 0, notConfigured: false };
   // Drain in batches, up to ~500 messages per run.
   for (let i = 0; i < 10; i++) {
@@ -48,5 +51,5 @@ export async function GET(req: NextRequest) {
   const latePickups = await latePickupSweep(db).catch((e) => ({ error: (e as Error).message }));
   // Taps waiting for a school's own portal (retries after a network failure or portal downtime).
   const portal = await processPortalDeliveries(db, { limit: 100 }).catch((e) => ({ error: (e as Error).message }));
-  return NextResponse.json({ ...total, portal, handovers, latePickups, topups, fees, admissionFees, briefings, church, followups, classUpdates, helpEscalated, moments });
+  return NextResponse.json({ ...total, portal, handovers, latePickups, topups, fees, admissionFees, briefings, church, followups, classUpdates, helpEscalated, moments, gallery });
 }

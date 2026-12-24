@@ -93,7 +93,7 @@ describe("the nurse", () => {
     expect(canAccess("school_admin", "sick-bay")).toBe(true);
     expect(canAccess("teacher", "sick-bay")).toBe(false);
     const { navFor } = await import("@/components/dashboard/nav");
-    // (Safety shows only if the nurse is one of the school's safety leads; expenses and payslips are about their own pay.)
-    expect(navFor("nurse", "school").filter((i) => !i.safetyOnly).map((i) => i.href).filter((h) => h !== "/help")).toEqual(["/expenses", "/my-pay", "/sick-bay"]);
+    // (Safety shows only if the nurse is one of the school's safety leads, Albums only if on the media team; expenses and payslips are about their own pay.)
+    expect(navFor("nurse", "school").filter((i) => !i.safetyOnly && !i.galleryOnly).map((i) => i.href).filter((h) => h !== "/help")).toEqual(["/expenses", "/my-pay", "/sick-bay"]);
   });
 });

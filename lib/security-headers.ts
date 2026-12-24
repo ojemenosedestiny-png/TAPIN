@@ -20,7 +20,7 @@ export function contentSecurityPolicy({ supabaseUrl, dev = false }: { supabaseUr
     "img-src": ["'self'", "data:", "blob:", supabase].filter(Boolean),
     "font-src": ["'self'", "data:"],
     "connect-src": ["'self'", supabase, supabaseWs, ...(dev ? ["ws:"] : [])].filter(Boolean),
-    "media-src": ["'self'", "data:", "blob:"],
+    "media-src": ["'self'", "data:", "blob:", supabase].filter(Boolean),
     "worker-src": ["'self'"],
     "manifest-src": ["'self'"],
     "frame-src": ["'none'"],

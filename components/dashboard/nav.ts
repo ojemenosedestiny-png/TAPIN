@@ -1,11 +1,11 @@
 import {
-  Banknote, Bell, BookOpen, History, ListChecks, LifeBuoy, Nfc, Wallet, CalendarCheck, CreditCard, FileBarChart, GraduationCap, Settings, Smartphone, Users, Building2, Presentation, UserRound, ShieldCheck, Siren, Tag, FileText, Repeat, ShoppingCart, Activity, Store, MessageSquareQuote, Receipt, HeartPulse, ShieldAlert as SafetyIcon, FileWarning, Camera, NotebookPen, MonitorPlay, CalendarDays, ClipboardCheck, ChartNoAxesColumn, Inbox, Megaphone, School, HousePlus, DoorOpen, Church, Baby, Award, Timer, Landmark, ReceiptText, WalletCards, Bus, FilePlus2, Globe,
+  Banknote, Bell, BookOpen, History, ListChecks, LifeBuoy, Nfc, Wallet, CalendarCheck, CreditCard, FileBarChart, GraduationCap, Settings, Smartphone, Users, Building2, Presentation, UserRound, ShieldCheck, Siren, Tag, FileText, Repeat, ShoppingCart, Activity, Store, MessageSquareQuote, Receipt, HeartPulse, ShieldAlert as SafetyIcon, FileWarning, Camera, NotebookPen, MonitorPlay, CalendarDays, ClipboardCheck, ChartNoAxesColumn, Inbox, Megaphone, School, HousePlus, DoorOpen, Church, Baby, Award, Timer, Landmark, ReceiptText, WalletCards, Bus, FilePlus2, Globe, Images,
   type LucideIcon,
 } from "lucide-react";
 import { canAccessAs, type Area, type OrgKind, type Role } from "@/lib/auth/roles";
 import type { Feature } from "@/lib/plans";
 
-export type NavItem = { area: Area; label: string; href: string; icon: LucideIcon; feature?: Feature; /** Only for the school's safety leads and principal. */ safetyOnly?: boolean; /** Only for those who may see pay. */ payOnly?: boolean };
+export type NavItem = { area: Area; label: string; href: string; icon: LucideIcon; feature?: Feature; /** Only for the school's safety leads and principal. */ safetyOnly?: boolean; /** Only for those who may see pay. */ payOnly?: boolean; /** Only for directors, admins and the media team. */ galleryOnly?: boolean };
 
 const ITEMS: NavItem[] = [
   { area: "platform", label: "Schools", href: "/platform", icon: Building2 },
@@ -45,6 +45,7 @@ const ITEMS: NavItem[] = [
   { area: "expenses", label: "Expenses", href: "/expenses", icon: ReceiptText, feature: "expenses" },
   { area: "my-pay", label: "My payslips", href: "/my-pay", icon: WalletCards, feature: "payroll" },
   { area: "moments", label: "Moments", href: "/moments", icon: Camera, feature: "moments" },
+  { area: "gallery", label: "Albums", href: "/gallery", icon: Images, feature: "gallery", galleryOnly: true },
   { area: "incident-report", label: "Report an incident", href: "/incident-report", icon: FileWarning, feature: "child_safety" },
   { area: "safety", label: "Safety", href: "/safety", icon: SafetyIcon, feature: "child_safety", safetyOnly: true },
   { area: "sick-bay", label: "Sick bay", href: "/sick-bay", icon: HeartPulse, feature: "class_mode" },
