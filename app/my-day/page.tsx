@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import Link from "next/link";
-import { ChevronRight, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { PoweredBy } from "@/components/brand/powered-by";
 import { BrandStyle } from "@/components/brand/school-brand";
 import { Button } from "@/components/ui/button";
@@ -18,8 +17,8 @@ import { LaptopTimeout } from "./laptop-timeout";
 import { isStudentTab, type StudentTab } from "@/lib/assignments";
 import { portalStudent } from "@/lib/teach-server";
 import { cbtStudent, studentTests, type StudentTest } from "@/lib/cbt-server";
-import { PortalTab, StudentTabs, TestList } from "./portal";
-import { BottomBar, HeaderCard, QuickTiles, StudentHeader } from "./home";
+import { PortalTab, StudentTabs } from "./portal";
+import { BottomBar, HeaderCard, QuickTiles, StudentHeader, Upcoming, type UpcomingItem } from "./home";
 
 export const metadata: Metadata = { title: "My day", robots: { index: false, follow: false } };
 
@@ -69,13 +68,13 @@ async function MyDay({ tab: asked, term }: { tab: string | undefined; term?: str
     <>
       <BrandStyle brand={brand} />
       <StudentHeader brand={brand} school={me.school_name} first={me.first_name} last={me.last_name}
-        line={t?.in ? `You arrived at ${friendlyTime(t.in, me.timezone)}${t.out ? `, left at ${friendlyTime(t.out, me.timezone)}` : ""}. Have a great day.` : "You haven't tapped in today."} />
+        line="Have a great day ahead!" />
       {tab === "today" ? (
         <HeaderCard>
           <dl className="grid grid-cols-3 gap-3 text-sm">
             <div className="min-w-0"><dt className="text-xs text-muted-foreground">Class</dt><dd className="truncate font-semibold text-ink">{me.class_name ?? "—"}</dd></div>
             <div className="min-w-0"><dt className="text-xs text-muted-foreground">Admission no.</dt><dd className="truncate font-semibold tabular-nums text-ink">{me.admission_no}</dd></div>
-            <div className="min-w-0"><dt className="text-xs text-muted-foreground">Today</dt><dd className={t?.in ? "font-semibold text-emerald-700 dark:text-emerald-400" : "font-semibold text-amber-700 dark:text-amber-400"}>{t?.in ? (late(t.in) ? "Late" : "In school") : "Not in yet"}</dd></div>
+            <div className="min-w-0"><dt className="text-xs text-muted-foreground">Today</dt><dd className={t?.in && !late(t.in) ? "truncate font-semibold text-emerald-700 dark:text-emerald-400" : "truncate font-semibold text-amber-700 dark:text-amber-400"}>{t?.in ? `${late(t.in) ? "Late" : "In"} · ${friendlyTime(t.in, me.timezone)}` : "Not in yet"}</dd></div>
           </dl>
         </HeaderCard>
       ) : <div className="h-6" />}
@@ -87,9 +86,7 @@ async function MyDay({ tab: asked, term }: { tab: string | undefined; term?: str
       {tab === "today" && <>
       <QuickTiles portal={!!portal} tests={!!cbt} quizzes={!!quizMe} />
 
-      {tests.length > 0 && <Tests tests={tests} timezone={me.timezone} more={!!portal} />}
-
-      {quizMe && <Quizzes quizzes={quizzes} timezone={me.timezone} />}
+      {(tests.length > 0 || quizMe) && <Upcoming items={upcoming(tests, quizzes, me.timezone)} tz={me.timezone} more={!!portal && !!cbt} />}
 
       <section className="surface mt-4 rounded-2xl p-5" aria-labelledby="days-h">
         <h2 id="days-h" className="font-semibold text-ink">My attendance</h2>
@@ -112,52 +109,32 @@ async function MyDay({ tab: asked, term }: { tab: string | undefined; term?: str
       </section>
       </>}
       <SignOut />
-      {portal && <><div aria-hidden className="h-16 sm:hidden" /><BottomBar tab={tab} tests={!!cbt} /></>}
+      {portal && <><div aria-hidden className="h-16 sm:hidden" /><BottomBar tab={tab} /></>}
       <LaptopTimeout />
     </>
   );
 }
 
-function Quizzes({ quizzes, timezone }: { quizzes: StudentQuizCard[]; timezone: string }) {
-  return (
-    <section className="surface mt-4 rounded-2xl p-5" aria-labelledby="quiz-h">
-      <h2 id="quiz-h" className="font-semibold text-ink">Today&apos;s quizzes</h2>
-      {quizzes.length === 0 ? (
-        <p className="mt-1 text-sm text-muted-foreground">No quizzes yet today. They arrive after your lessons.</p>
-      ) : (
-        <ul className="mt-3 space-y-2">
-          {quizzes.map((q) => (
-            <li key={q.id}>
-              <Link href={`/my-day/quiz/${q.id}`} className={`flex min-h-16 items-center gap-3 rounded-xl border-2 px-4 py-3 ${q.state === "open" ? "border-brand bg-brand/5" : "border-border"}`}>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-base font-semibold text-ink">{q.subject}</span>
-                  <span className="block truncate text-sm text-muted-foreground">
-                    {q.topic ?? "Today's lesson"} · {q.state === "open" ? `open until ${friendlyTime(q.closesAt, timezone)}` : q.state === "done" ? "done" : "closed"}
-                  </span>
-                </span>
-                {q.state === "open" ? <span className="rounded-full bg-brand px-3 py-1 text-sm font-semibold text-white">Start</span>
-                  : q.state === "done" ? <span className="text-base font-semibold tabular-nums text-ink">{q.score}/{q.total}</span>
-                  : <span className="text-sm text-muted-foreground">Missed</span>}
-                <ChevronRight className="size-5 text-muted-foreground" aria-hidden />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function Tests({ tests, timezone, more }: { tests: StudentTest[]; timezone: string; more: boolean }) {
-  return (
-    <section className="surface mt-4 rounded-2xl p-5" aria-labelledby="tests-h">
-      <div className="mb-3 flex items-baseline justify-between">
-        <h2 id="tests-h" className="font-semibold text-ink">Tests</h2>
-        {more && <Link href="/my-day?tab=tests" className="text-sm font-medium text-brand">All tests</Link>}
-      </div>
-      <TestList tests={tests} tz={timezone} />
-    </section>
-  );
+/** Tests and today's quizzes for the Upcoming list: live ones first, then by date. */
+function upcoming(tests: StudentTest[], quizzes: StudentQuizCard[], tz: string): UpcomingItem[] {
+  const hm = (iso: string) => friendlyTime(iso, tz);
+  const TEST: Record<StudentTest["state"], UpcomingItem["pill"]> = {
+    in_progress: { label: "In progress", tone: "live" }, open: { label: "Open now", tone: "live" }, upcoming: { label: "Opens later", tone: "soon" },
+    done: { label: "Done", tone: "done" }, missed: { label: "Missed", tone: "off" },
+  };
+  const t: (UpcomingItem & { rank: number; at: string })[] = tests.map((x) => ({
+    key: `t-${x.id}`, href: `/my-day/test/${x.id}`, title: x.title, subject: `${x.subject} · test`, day: x.opens_at,
+    time: `${hm(x.opens_at)} – ${hm(x.closes_at)} · ${x.minutes} min`,
+    pill: x.state === "done" && x.total ? { label: `${x.score}/${x.total}`, tone: "done" } : TEST[x.state],
+    rank: x.state === "in_progress" || x.state === "open" ? 0 : x.state === "upcoming" ? 1 : 2, at: x.opens_at,
+  }));
+  const q: (UpcomingItem & { rank: number; at: string })[] = quizzes.map((x) => ({
+    key: `q-${x.id}`, href: `/my-day/quiz/${x.id}`, title: x.topic ?? "Today's lesson", subject: `${x.subject} · quiz`, day: x.closesAt,
+    time: x.state === "open" ? `Open until ${hm(x.closesAt)}` : `Closed at ${hm(x.closesAt)}`,
+    pill: x.state === "open" ? { label: "Start", tone: "live" } : x.state === "done" ? { label: `${x.score}/${x.total}`, tone: "done" } : { label: "Missed", tone: "off" },
+    rank: x.state === "open" ? 0 : 2, at: x.closesAt,
+  }));
+  return [...t, ...q].sort((a, b) => a.rank - b.rank || a.at.localeCompare(b.at));
 }
 
 function SignOut() {

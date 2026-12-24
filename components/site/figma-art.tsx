@@ -1,26 +1,30 @@
 /* eslint-disable @next/next/no-img-element -- small static SVG drawings from the TapIn website design */
 /** Drawings from the TapIn website design (Figma), built from its own SVG parts so they stay sharp at any size. */
 
-/** The hero picture: a contactless reader with a student card, on the deep navy-to-teal card. */
+/** The hero picture: a contactless reader with a student card, on the deep navy-to-teal card.
+ *  Animated in a 6-second loop (site.css, "Hero motion"): the card taps the reader, the screen lights up,
+ *  rings ripple out and the parent's WhatsApp message arrives. Still under reduced motion. */
 export function HeroArt() {
   return (
     <div aria-hidden className="absolute inset-0 overflow-hidden">
-      <div className="absolute flex inset-[21.82%_2.43%_6.23%_2.43%] items-center justify-center" style={{ containerType: "size" }}>
+      <div className="f-field absolute flex inset-[21.82%_2.43%_6.23%_2.43%] items-center justify-center" style={{ containerType: "size" }}>
         <div className="-rotate-18 flex-none h-[hypot(11.1369cqw,54.2775cqh)] w-[hypot(88.8631cqw,-45.7225cqh)]">
           <div className="relative size-full"><div className="absolute inset-[-0.23%_0]"><img alt="" className="block max-w-none size-full" src="/site/signal-field.svg" /></div></div>
         </div>
       </div>
-      <div className="absolute flex inset-[8.9%_8.54%_19.13%_45.87%] items-center justify-center" style={{ containerType: "size" }}>
+      <div className="f-float absolute flex inset-[8.9%_8.54%_19.13%_45.87%] items-center justify-center" style={{ containerType: "size" }}>
         <div className="flex-none h-[hypot(19.8064cqw,80.1352cqh)] rotate-[-18.08deg] skew-x-[-7.46deg] w-[hypot(80.1936cqw,-19.8648cqh)]">
           <div className="relative size-full"><div className="absolute inset-[-0.24%_-0.17%_-0.13%_-0.31%]"><img alt="" className="block max-w-none size-full" src="/site/housing.svg" /></div></div>
         </div>
       </div>
-      <div className="absolute flex inset-[14.31%_16.59%_36.78%_49.03%] items-center justify-center" style={{ containerType: "size" }}>
+      <div className="f-float f-screen absolute flex inset-[14.31%_16.59%_36.78%_49.03%] items-center justify-center" style={{ containerType: "size" }}>
         <div className="flex-none h-[hypot(17.2022cqw,77.2388cqh)] rotate-[-18.08deg] skew-x-[-7.46deg] w-[hypot(82.7978cqw,-22.7612cqh)]">
           <div className="relative size-full"><img alt="" className="absolute block inset-0 max-w-none size-full" src="/site/reader-display.svg" /></div>
         </div>
       </div>
-      <div className="absolute flex inset-[54.05%_35.93%_8.91%_21.11%] items-center justify-center" style={{ containerType: "size" }}>
+      <span className="f-ripple" /><span className="f-ripple" /><span className="f-ripple" />
+      <span className="f-led" />
+      <div className="f-tapcard absolute flex inset-[54.05%_35.93%_8.91%_21.11%] items-center justify-center" style={{ containerType: "size" }}>
         <div className="flex-none h-[hypot(15.4153cqw,67.2962cqh)] rotate-[-15.55deg] skew-x-[2.1deg] w-[hypot(84.5847cqw,-32.7038cqh)]">
           <div className="relative size-full"><div className="absolute inset-[-0.51%_-0.16%_-0.28%_-0.29%]"><img alt="" className="block max-w-none size-full" src="/site/student-pass.svg" /></div></div>
         </div>

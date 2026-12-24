@@ -573,3 +573,41 @@
 .dark .site .theme-dot { color: var(--ink); background: var(--card); border-color: var(--line); }
 .dark .site footer { background: #040b13; }
 .site .site-head .wrap { max-width: 1296px; }
+
+/* ---------------------------------------------------------------- Hero motion (6 s loop)
+   0–15% rest · 15–28% the card moves in · 28–40% tap: screen lights, LED flashes, rings ripple
+   · 40–55% the card returns · 36% the WhatsApp message arrives and stays until 90%. */
+.site .f-tapcard { animation: f-tap 6s cubic-bezier(0.45, 0, 0.2, 1) infinite; will-change: transform; }
+.site .f-screen { animation: f-float 6s ease-in-out infinite, f-glow 6s ease-out infinite; }
+.site .f-float { animation: f-float 6s ease-in-out infinite; }
+.site .f-field { animation: f-field 6s ease-in-out infinite; }
+.site .f-ripple { position: absolute; left: 66%; top: 37%; width: 22%; aspect-ratio: 1; margin: -11% 0 0 -11%; border-radius: 999px;
+  border: 2px solid rgb(181 233 218 / 0.85); opacity: 0; transform: scale(0.3); pointer-events: none; animation: f-ripple 6s ease-out infinite; }
+.site .f-ripple:nth-of-type(2) { animation-delay: 0.18s; } .site .f-ripple:nth-of-type(3) { animation-delay: 0.36s; }
+.site .f-led { position: absolute; left: 73.6%; top: 19.4%; width: 1.3%; aspect-ratio: 1; border-radius: 999px; background: #a7f3d0; opacity: 0;
+  box-shadow: 0 0 10px 3px rgb(110 231 183 / 0.9); animation: f-led 6s linear infinite; }
+.site .f-art .sms-toast { animation: f-toast 6s cubic-bezier(0.2, 1.2, 0.4, 1) infinite; }
+@keyframes f-tap {
+  0%, 15% { transform: translate(0, 0) rotate(0deg); }
+  28%, 40% { transform: translate(16%, -24%) rotate(-3deg); }
+  55%, 100% { transform: translate(0, 0) rotate(0deg); }
+}
+@keyframes f-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -1.2%; } }
+@keyframes f-glow {
+  0%, 28% { filter: none; }
+  31% { filter: brightness(1.35) drop-shadow(0 0 18px rgb(181 233 218 / 0.65)); }
+  55%, 100% { filter: none; }
+}
+@keyframes f-field { 0%, 28%, 70%, 100% { opacity: 0.7; } 38% { opacity: 1; } }
+@keyframes f-ripple {
+  0%, 29% { opacity: 0; transform: scale(0.3); }
+  31% { opacity: 0.8; transform: scale(0.35); }
+  58%, 100% { opacity: 0; transform: scale(2.4); }
+}
+@keyframes f-led { 0%, 29% { opacity: 0; } 31%, 34% { opacity: 1; } 36% { opacity: 0.2; } 38%, 41% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes f-toast {
+  0%, 34% { opacity: 0; transform: translateY(-12px) scale(0.92); }
+  39%, 88% { opacity: 1; transform: none; }
+  96%, 100% { opacity: 0; transform: translateY(-6px) scale(0.98); }
+}
+@media (prefers-reduced-motion: reduce) { .site .f-ripple, .site .f-led { display: none; } }
