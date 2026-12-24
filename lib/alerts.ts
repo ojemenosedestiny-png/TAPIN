@@ -7,7 +7,7 @@ import { greetingForHour } from "@/lib/greeting";
 import { friendlyTime, localDate, localHour, localTime } from "@/lib/time";
 import { busDepartureMessage } from "@/lib/handover";
 import { messagingApi, sendSms, sendWhatsAppTemplate, termiiConfig, whatsappTemplateFor, whatsappReady, type SendResult } from "@/lib/termii";
-import { parseMetaTemplate, sendMetaPhotoTemplate, uploadMetaImage } from "@/lib/meta-whatsapp";
+import { parseMetaTemplate, sendMetaPhotoTemplate, templateUnavailable, uploadMetaImage } from "@/lib/meta-whatsapp";
 import { PHOTO_BUCKET } from "@/lib/photos";
 import { PHOTO_HOLD_MS, photoTemplateType } from "@/lib/tap-photos";
 import { schoolHas } from "@/lib/plans";
@@ -243,13 +243,24 @@ export async function processOutbox(db: Db, { limit = 50, send = sendSms, sendWa
       }
     }
     sent ??= channel === "whatsapp" ? await sendWa(api, row.phone, template!, data) : await send(cfg!, row.phone, row.message);
+    // The type's own template isn't usable at Meta (still in review, rejected, paused…): the general notice carries the
+    // message instead, so a parent still hears about a pickup while a new template waits for approval.
+    let viaNotice: string | null = null;
+    if (channel === "whatsapp" && own && !sent.ok && !sent.retryable && templateUnavailable(sent.error)) {
+      const notice = templateFor("notice");
+      if (notice && notice.templateId !== own.templateId) {
+        viaNotice = sent.error;
+        sent = await sendWa(api, row.phone, notice, noticeData(school.name, row.message));
+      }
+    }
     if (channel === "whatsapp" && !sent.ok && !sent.retryable && cfg) {
       channel = "sms";
       sent = await send(cfg, row.phone, row.message);
     }
     const attempts = row.attempts + 1;
     if (sent.ok) {
-      await update({ status: "sent", attempts, channel, sent_at: t.toISOString(), provider_message_id: sent.messageId, last_error: null });
+      // Sent, but through the general notice: keep why, so the school can see its own template still needs fixing.
+      await update({ status: "sent", attempts, channel, sent_at: t.toISOString(), provider_message_id: sent.messageId, last_error: viaNotice ? `Sent with the general notice template. Own template refused: ${viaNotice}`.slice(0, 300) : null });
       usedThisMonth.set(row.school_id, used + 1);
       result.sent++;
     } else if (sent.retryable && attempts < MAX_ATTEMPTS) {

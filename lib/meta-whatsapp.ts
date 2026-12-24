@@ -74,6 +74,17 @@ async function post(payload: Record<string, unknown>, fetchImpl: typeof fetch): 
   return { ok: false, error: `Meta ${res.status}: ${msg}`.slice(0, 300), retryable: res.status >= 500 || res.status === 429 || body.error?.code === 130429 };
 }
 
+/**
+ * Meta refused the template itself, not the message: it isn't approved yet (in review or rejected), doesn't exist in
+ * the language we ask for, is paused or disabled, or its blanks don't match what we send. Sending the same template
+ * again won't help; another template (the general notice) can still carry the message.
+ *   132000 wrong number of blanks · 132001 doesn't exist in this language / not approved · 132012 blank format
+ *   132015 paused · 132016 disabled
+ */
+export function templateUnavailable(error: string | null | undefined): boolean {
+  return /\(#(132000|132001|132012|132015|132016)[)/]/.test(error ?? "");
+}
+
 /** +2348031234567 → 2348031234567 */
 const digits = (e164: string) => e164.replace(/\D/g, "");
 
