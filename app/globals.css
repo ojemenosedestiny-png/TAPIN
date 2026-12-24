@@ -617,3 +617,151 @@
 }
 @media (prefers-reduced-motion: reduce) { .tap-scene .f-ripple, .tap-scene .f-led { display: none; } }
 @media (prefers-reduced-motion: reduce) { .tap-scene, .tap-scene * { animation: none !important; } }
+
+/* ---------------------------------------------------------------------------------------------------------------
+   The app theme (admin panel, teacher, parent and student portals): navy sidebar, royal blue, pale blue page.
+   Set on each portal's outer element, so it wins over the school colours set on :root (the school still shows
+   through its logo and name), and the public websites and kiosks keep their own look.
+   --------------------------------------------------------------------------------------------------------------- */
+@theme inline {
+  --color-navy: var(--navy);
+  --color-navy-2: var(--navy-2);
+}
+.app-theme {
+  --navy: #0f2958;        /* hero bands */
+  --navy-2: #101f38;      /* the sidebar */
+  --brand: #2358df;       /* royal blue: buttons, links, today */
+  --brand-dark: #1a45b8;
+  --brand-light: #eaf0ff;
+  --ink: #13233c;
+  --warn: #d99a1e;
+  --success: #2a936d;
+  --danger: #dc2626;
+
+  --background: #f4f7fb;
+  --foreground: #13233c;
+  --card: #ffffff;
+  --card-foreground: #13233c;
+  --popover: #ffffff;
+  --popover-foreground: #13233c;
+  --primary: #2358df;
+  --primary-foreground: #ffffff;
+  --secondary: #eef2f8;
+  --secondary-foreground: #13233c;
+  --muted: #f0f4fa;
+  --muted-foreground: #5b6b82;
+  --accent: #eaf0ff;
+  --accent-foreground: #1a45b8;
+  --destructive: #dc2626;
+  --border: #e2e8f1;
+  --input: #d5dde9;
+  --ring: #2358df;
+  --chart-1: #2358df;
+  --chart-2: #a9c2fa;
+  --chart-3: #e7b84c;
+  --chart-4: #8294ad;
+  --chart-5: #dc2626;
+  --sidebar: #101f38;
+  --sidebar-foreground: #b7c2d5;
+  --sidebar-primary: #2358df;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #23467f;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #1d3150;
+  --sidebar-ring: #6b93f5;
+
+  --shadow-card: 0 1px 2px rgb(19 35 60 / 0.04), 0 1px 3px rgb(19 35 60 / 0.03);
+  --shadow-lift: 0 2px 4px rgb(19 35 60 / 0.05), 0 16px 32px -18px rgb(19 35 60 / 0.22);
+  --highlight: inset 0 0 0 0 transparent;
+  --glow: transparent;
+  --royal: #2358df;
+  --royal-dark: #0f2958;
+  --royal-light: #eaf0ff;
+}
+@media screen {
+  .dark .app-theme {
+    --navy: #0f2958;
+    --navy-2: #0a1528;
+    --brand: #6b93f5;
+    --brand-dark: #9db8fa;
+    --brand-light: #15264a;
+    --ink: #e8eef8;
+    --warn: #f0b545;
+    --success: #34c08a;
+    --danger: #f05252;
+
+    --background: #08111f;
+    --foreground: #e8eef8;
+    --card: #0f1b30;
+    --card-foreground: #e8eef8;
+    --popover: #13213a;
+    --popover-foreground: #e8eef8;
+    --primary: #4f7cf0;
+    --primary-foreground: #ffffff;
+    --secondary: #14223a;
+    --secondary-foreground: #e8eef8;
+    --muted: #122038;
+    --muted-foreground: #95a5bd;
+    --accent: #15264a;
+    --accent-foreground: #9db8fa;
+    --destructive: #f05252;
+    --border: #1c2c46;
+    --input: #283b5c;
+    --ring: #6b93f5;
+    --chart-1: #6b93f5;
+    --chart-2: #2c4685;
+    --chart-3: #f0b545;
+    --chart-4: #95a5bd;
+    --chart-5: #f05252;
+    --sidebar: #0a1528;
+    --sidebar-foreground: #aebbd0;
+    --sidebar-primary: #4f7cf0;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #1b3463;
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: #182844;
+    --sidebar-ring: #6b93f5;
+
+    --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.015), 0 10px 24px -16px rgb(0 0 0 / 0.7);
+    --shadow-lift: 0 0 0 1px rgb(255 255 255 / 0.03), 0 20px 40px -20px rgb(0 0 0 / 0.85);
+    --royal: #6b93f5;
+    --royal-dark: #9db8fa;
+    --royal-light: #15264a;
+  }
+}
+/* Gradient buttons and headers become the design's solid blue and navy. */
+.app-theme .btn-duo { background-image: none; background-color: var(--primary); box-shadow: 0 1px 2px rgb(19 35 60 / 0.12); }
+.app-theme .btn-duo:hover { background-color: var(--brand-dark); filter: none; }
+.app-theme .bg-duo { background-image: none; background-color: var(--navy); }
+.app-theme .canvas, .app-theme.canvas { background-image: none; }
+/* Table header rows: the design's tinted band with small capitals. */
+.app-theme .table-head { background-color: var(--muted); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-foreground); }
+/* Inside the navy sidebar and phone header: the same pieces (wordmark, role switcher, theme toggle, name), in light ink. */
+.app-theme .side-scope {
+  --ink: #ffffff;
+  --foreground: #ffffff;
+  --card: #1b2e4b;
+  --card-foreground: #ffffff;
+  --popover: #13233c;
+  --popover-foreground: #ffffff;
+  --muted: rgb(255 255 255 / 0.06);
+  --muted-foreground: #b7c2d5;
+  --secondary: rgb(255 255 255 / 0.08);
+  --secondary-foreground: #ffffff;
+  --accent: rgb(255 255 255 / 0.08);
+  --accent-foreground: #ffffff;
+  --border: rgb(255 255 255 / 0.1);
+  --input: rgb(255 255 255 / 0.16);
+  --background: var(--sidebar);
+  --brand: #8fb0ff;
+  --royal: #8fb0ff;
+  --shadow-card: none;
+  color: var(--sidebar-foreground);
+}
+/* Every table's header row, as in the design: small capitals, spaced, muted. Screen only (print keeps its own). */
+@media screen {
+  .app-theme thead th { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-foreground); }
+  .app-theme tbody tr { transition: background-color 120ms ease; }
+}
+/* See-through cards read muddy over the navy bands: solid in the app theme. */
+.app-theme .glass { background-color: var(--card); backdrop-filter: none; border-color: var(--border); box-shadow: 0 1px 2px rgb(19 35 60 / 0.05), 0 18px 40px -24px rgb(19 35 60 / 0.35); }

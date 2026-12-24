@@ -4,22 +4,25 @@ import { niceTicks, xLabelEvery, type ArrivalBucket } from "@/lib/today";
 import { AnimatedNumber } from "./animated-number";
 import { PersonAvatar } from "./person-avatar";
 import { StatusPill, type PillTone } from "./status-pill";
-import { CreditCard } from "lucide-react";
+import { CreditCard, type LucideIcon } from "lucide-react";
 
 /* ---------------------------------------------------------------- KPI strip */
 
-export type Kpi = { label: string; value: number; of?: number; suffix?: string; caption: string; tone?: "negative" | "warn"; lead?: boolean };
+export type Kpi = { label: string; value: number; of?: number; suffix?: string; caption: string; tone?: "negative" | "warn"; lead?: boolean; icon?: LucideIcon };
 
-/** One container split by 1px dividers; the lead figure answers the screen's question. */
+/** One card per figure: the label with its icon, the figure, and a line under it. */
 export function KpiStrip({ items }: { items: Kpi[] }) {
   return (
-    <div className={cn("grid grid-cols-2 overflow-hidden surface rounded-xl", items.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
+    <div className={cn("grid grid-cols-2 gap-3 sm:gap-4", items.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
       {items.map((k, i) => (
-        <div key={k.label} className={cn("motion-rise border-border p-5", i % 2 === 1 && "border-l", i >= 2 && "border-t lg:border-t-0", i > 0 && "lg:border-l",
-          // An odd count on a phone: the last cell takes the full row instead of leaving half of it empty.
+        <div key={k.label} className={cn("motion-rise surface rounded-xl p-4 sm:p-5",
+          // An odd count on a phone: the last card takes the full row instead of leaving half of it empty.
           items.length % 2 === 1 && i === items.length - 1 && "col-span-2 lg:col-span-1")} style={{ "--d": `${i * 70}ms` } as React.CSSProperties}>
-          <p className="text-sm text-muted-foreground">{k.label}</p>
-          <p className={cn("mt-1 font-heading font-semibold tracking-tight text-ink", k.lead ? "text-[32px] leading-10" : "text-2xl leading-8",
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-sm font-medium text-ink/80">{k.label}</p>
+            {k.icon && <span aria-hidden className={cn("flex size-7 shrink-0 items-center justify-center rounded-md", k.tone === "negative" && k.value > 0 ? "bg-red-50 text-red-700" : k.tone === "warn" && k.value > 0 ? "bg-[#fff3d2] text-[#856626]" : "bg-brand-light text-brand")}><k.icon className="size-4" /></span>}
+          </div>
+          <p className={cn("mt-2 font-heading font-bold tracking-tight text-ink", k.lead ? "text-[30px] leading-9" : "text-[26px] leading-8",
             k.tone === "negative" && k.value > 0 && "text-red-700", k.tone === "warn" && k.value > 0 && "text-amber-700")}>
             <AnimatedNumber value={k.value} />
             {k.suffix && <span>{k.suffix}</span>}
@@ -42,6 +45,8 @@ export function ArrivalsChart({ buckets, resumption, total }: { buckets: Arrival
   const every = xLabelEvery(buckets.length);
   const lateFrom = buckets.findIndex((b) => b.late);
   const late = buckets.filter((b) => b.late).reduce((a, b) => a + b.count, 0);
+  // The busiest on-time slot stands out in full blue; the rest are light.
+  const peak = buckets.reduce((best, b, i) => (!b.late && b.count > (buckets[best]?.count ?? -1) ? i : best), -1);
 
   return (
     <figure>
@@ -68,7 +73,7 @@ export function ArrivalsChart({ buckets, resumption, total }: { buckets: Arrival
             {buckets.map((b, i) => (
               <li key={b.start} className="group relative flex h-full flex-1 items-end" aria-label={`${b.start}–${b.end}: ${b.count} arrival${b.count === 1 ? "" : "s"}${b.late ? ", late" : ""}`}>
                 <div
-                  className={cn("motion-grow-y w-full rounded-t-[3px]", b.late ? "bg-warn" : "bg-linear-to-t from-brand to-royal", b.count === 0 && "opacity-0")}
+                  className={cn("motion-grow-y w-full rounded-t-[3px]", b.late ? "bg-warn" : i === peak ? "bg-brand" : "bg-chart-2", b.count === 0 && "opacity-0")}
                   style={{ height: `${(b.count / top) * 100}%`, "--d": `${120 + i * 28}ms` } as React.CSSProperties}
                 />
                 {/* Labels near either end open inwards, so they never widen the page on a phone. */}
@@ -89,7 +94,8 @@ export function ArrivalsChart({ buckets, resumption, total }: { buckets: Arrival
       </div>
       <figcaption className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span><span className="font-medium text-ink tabular-nums">{total.toLocaleString()}</span> arrivals so far</span>
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-[2px] bg-brand" /> On time</span>
+        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-[2px] bg-chart-2" /> On time</span>
+        {peak >= 0 && <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-[2px] bg-brand" /> Busiest ({buckets[peak]!.start})</span>}
         <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-[2px] bg-warn" /> Late ({late})</span>
       </figcaption>
     </figure>

@@ -1,18 +1,18 @@
 import { cn } from "@/lib/utils";
 
 const TONES = {
-  green: "bg-green-50 text-green-800 ring-green-600/20",
-  amber: "bg-amber-50 text-amber-900 ring-amber-600/25",
-  red: "bg-red-50 text-red-800 ring-red-600/20",
-  slate: "bg-slate-100 text-slate-700 ring-slate-500/20",
-  teal: "bg-brand-light text-brand-dark ring-brand/20",
+  green: "bg-[#e3f6ec] text-[#2d7961] dark:bg-green-50 dark:text-green-800",
+  amber: "bg-[#fff3d2] text-[#856626] dark:bg-amber-50 dark:text-amber-900",
+  red: "bg-red-50 text-red-800",
+  slate: "bg-slate-100 text-slate-700",
+  teal: "bg-brand-light text-brand-dark",
 } as const;
 
 export type PillTone = keyof typeof TONES;
 
 export function StatusPill({ tone, children, dot = true }: { tone: PillTone; children: React.ReactNode; dot?: boolean }) {
   return (
-    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset", TONES[tone])}>
+    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium", TONES[tone])}>
       {dot && <span aria-hidden className="size-1.5 rounded-full bg-current" />}
       {children}
     </span>

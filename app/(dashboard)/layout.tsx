@@ -11,6 +11,7 @@ import { BrandStyle } from "@/components/brand/school-brand";
 import { WrongSchool } from "@/components/dashboard/wrong-school";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PoweredBy } from "@/components/brand/powered-by";
+import { TopBar } from "@/components/dashboard/top-bar";
 import { unreadCount } from "@/lib/messages-server";
 import { paySettings } from "@/lib/payroll-server";
 import { seesPay } from "@/lib/payroll";
@@ -36,22 +37,25 @@ async function Shell({ children }: { children: React.ReactNode }) {
   const here = site ? memberships.filter((m) => m.schoolId === site.id) : memberships;
   if (site && site.id !== user.schoolId) return <WrongSchool site={site} working={user.schoolName} here={here} />;
   return (
-    <div className="canvas min-h-dvh lg:flex">
+    <div className="app-theme canvas min-h-dvh lg:flex">
       <BrandStyle brand={brand} />
       <Sidebar role={user.role} name={user.name} schoolName={user.schoolName} kind={user.schoolKind} features={access.features} safety={safety} pay={pay} gallery={gallery} brand={brand} memberships={here} current={membershipKey(user.schoolId, user.role)} parentHere={parentHere} suspended={user.suspended} badges={unread ? { "/messages": unread } : {}} />
-      <main id="main" className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-12 lg:py-12">
-        {children}
-        <footer className="mt-16 flex justify-center pb-2">
-          <PoweredBy />
-        </footer>
-      </main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar role={user.role} kind={user.schoolKind} title={here.find((m) => membershipKey(m.schoolId, m.role) === membershipKey(user.schoolId, user.role))?.title ?? null} />
+        <main id="main" className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-12 lg:py-10">
+          {children}
+          <footer className="mt-16 flex justify-center pb-2">
+            <PoweredBy />
+          </footer>
+        </main>
+      </div>
     </div>
   );
 }
 
 function ShellSkeleton() {
   return (
-    <div className="min-h-dvh bg-background lg:flex" aria-busy="true" aria-label="Loading">
+    <div className="app-theme min-h-dvh bg-background lg:flex" aria-busy="true" aria-label="Loading">
       <div className="hidden h-dvh w-64 shrink-0 flex-col gap-3 border-r border-border bg-card p-6 lg:flex">
         <Skeleton className="mb-4 h-8 w-28" />
         {Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-8 w-full" />)}

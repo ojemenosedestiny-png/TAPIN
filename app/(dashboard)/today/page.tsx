@@ -1,7 +1,7 @@
 import { isAdminRole } from "@/lib/auth/roles";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, BellRing, CheckCircle2, FileBarChart, PhoneCall } from "lucide-react";
+import { AlertTriangle, ArrowRight, BadgeCheck, BellRing, CheckCircle2, Clock, FileBarChart, Hourglass, PhoneCall, ScanLine, UserX } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { signPhotos } from "@/lib/photos";
@@ -18,6 +18,7 @@ import { AttendancePill } from "@/components/dashboard/status-pill";
 import { HandoverBoard, NeedsAction, loadHandoverData } from "./handover";
 import { ChurchToday } from "./church-today";
 import { OrgToday } from "./org-today";
+import { TodayHero } from "./today-hero";
 import { CalledButton, MissingButtons } from "./chase-buttons";
 import { chaseStatusText, type ChaseReason, type ChaseStatus } from "@/lib/absence-chase";
 import { formatNgPhone } from "@/lib/phone";
@@ -70,8 +71,8 @@ export default async function TodayPage() {
   const title = (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="motion-rise">
-        <h1 className="font-heading text-[28px] font-semibold leading-tight text-ink sm:text-[34px]">Today</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{dateLine} · {school.name}</p>
+        <h1 className="font-heading text-[26px] font-bold leading-tight tracking-[-0.01em] text-ink sm:text-[30px]">Today</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">{dateLine} · {school.name}</p>
       </div>
       <div className="flex items-center gap-3">
         <LiveDot label="Live · updates every 20 s" />
@@ -177,13 +178,13 @@ export default async function TodayPage() {
     .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
 
   const kpis: Kpi[] = [
-    { label: "In school", value: inSchool, of: total, lead: true, caption: total ? `${Math.round((inSchool / total) * 100)}% of students, on time or late` : setup && setup.students === 0 ? "No students yet" : "Not a school day" },
-    { label: "Late", value: late, tone: "warn", caption: `Arrived after ${hhmm(school.resumption_time)}` },
+    { label: "In school", icon: ScanLine, value: inSchool, of: total, lead: true, caption: total ? `${Math.round((inSchool / total) * 100)}% of students, on time or late` : setup && setup.students === 0 ? "No students yet" : "Not a school day" },
+    { label: "Late", icon: Clock, value: late, tone: "warn", caption: `Arrived after ${hhmm(school.resumption_time)}` },
     afterCutoff
-      ? { label: "Absent", value: absent, tone: "negative", caption: excused ? `${excused} more excused` : "Not signed in, not excused" }
-      : { label: "Not in yet", value: pending, caption: `Absence alerts go at ${hhmm(school.absence_cutoff_time)}` },
+      ? { label: "Absent", icon: UserX, value: absent, tone: "negative", caption: excused ? `${excused} more excused` : "Not signed in, not excused" }
+      : { label: "Not in yet", icon: Hourglass, value: pending, caption: `Absence alerts go at ${hhmm(school.absence_cutoff_time)}` },
   ];
-  if (isAdmin) kpis.push({ label: "Staff in", value: staffIn.count ?? 0, of: staffTotal.count ?? 0, caption: "Signed in at the gate" });
+  if (isAdmin) kpis.push({ label: "Staff in", icon: BadgeCheck, value: staffIn.count ?? 0, of: staffTotal.count ?? 0, caption: "Signed in at the gate" });
 
   const handover = isAdmin ? await loadHandoverData(supabase, { today, tz, closing: school.closing_time }) : null;
   const buckets = bucketArrivals(arrivals.map((a) => localTime(a.sign_in_at, tz)), hhmm(school.resumption_time));
@@ -193,12 +194,12 @@ export default async function TodayPage() {
       <AutoRefresh seconds={20} />
       {title}
       {steps && <SetupBanner steps={steps} />}
+      <TodayHero arrivals={arrivals.length} inSchool={inSchool} total={total} alerts={isAdmin ? unread.count ?? 0 : 0} />
+      <div className="mb-6"><KpiStrip items={kpis} /></div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_384px]">
         {/* Main column */}
         <div className="space-y-6">
-          <KpiStrip items={kpis} />
-
           <section className="motion-rise surface rounded-xl p-5" style={{ "--d": "150ms" } as React.CSSProperties} aria-labelledby="gate">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
               <h2 id="gate" className="text-base font-semibold text-ink">The morning gate</h2>
