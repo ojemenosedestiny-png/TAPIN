@@ -63,11 +63,22 @@ describe.skipIf(!enabled)("modules", () => {
 
   it("each package has its modules, and a module that isn't built is never on", async () => {
     const safety = ["gate_tap", "safe_pickup", "whatsapp_assistant"];
-    const smart = [...safety, "class_tap", "fees_accounts", "parent_portal", "wallet"].sort();
-    expect(await on(ids.basic!)).toEqual(safety);
-    expect(await on(ids.standard!)).toEqual(smart);
-    expect(await on(ids.premium!)).toEqual([...smart, "director_report", "media_gallery"].sort());
-    expect((await flip(ids.premium!, "daily_quiz", true)).error?.message).toContain("module_not_built");
+    const smart = [...safety, "class_tap", "fees_accounts", "parent_portal", "wallet"];
+    // Each package gets exactly the built modules of its own package and the ones below it. Read from the
+    // catalogue, so a module that gets built later doesn't make this test stale.
+    const { data: catalogue, error } = await db.from("modules").select("key, package, built");
+    if (error) throw new Error(`modules: ${error.message}`);
+    const rank = { basic: 0, standard: 1, premium: 2 } as Record<string, number>;
+    const builtUpTo = (pkg: string) => (catalogue ?? []).filter((m) => m.built && rank[m.package as string]! <= rank[pkg]!).map((m) => m.key as string).sort();
+    expect(await on(ids.basic!)).toEqual(builtUpTo("basic"));
+    expect(builtUpTo("basic")).toEqual(expect.arrayContaining(safety));
+    expect(await on(ids.standard!)).toEqual(builtUpTo("standard"));
+    expect(builtUpTo("standard")).toEqual(expect.arrayContaining(smart));
+    expect(await on(ids.premium!)).toEqual(builtUpTo("premium"));
+    expect(builtUpTo("premium")).toEqual(expect.arrayContaining([...smart, "director_report", "media_gallery"]));
+    // A module that isn't built can't be switched on (when every module is built there is nothing to try).
+    const unbuilt = (catalogue ?? []).find((m) => !m.built);
+    if (unbuilt) expect((await flip(ids.premium!, unbuilt.key as string, true)).error?.message).toContain("module_not_built");
   });
 
   it("offices have no modules, and no wallet or fees", async () => {

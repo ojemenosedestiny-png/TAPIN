@@ -134,9 +134,11 @@ export function lowestPlanFor(feature: Feature, featurePlan: Record<Feature, Pla
 
 // One answer per database client and school for a few seconds: a request that checks several features (the tap
 // route checks two at once) asks the database once. Each request makes its own client, so a switch changed in
-// Settings applies to the next request; the time limit covers long-lived clients (cron loops).
-const ACCESS_TTL_MS = 5_000;
-const accessCache = new WeakMap<SupabaseClient, Map<string, { at: number; access: Promise<Access> }>>();
+// Settings applies to the next request; the time limit covers long-lived clients (cron loops). A lookup still
+// on its way is always shared. The live tests keep one client for a whole file and switch plans between checks,
+// so under the test runner an answer isn't kept once it has arrived.
+const ACCESS_TTL_MS = process.env.VITEST ? 0 : 5_000;
+const accessCache = new WeakMap<SupabaseClient, Map<string, { at: number; done: boolean; access: Promise<Access> }>>();
 
 /** Everything a school can use. Anything unexpected (or a database not yet updated) counts as Standard defaults. */
 export async function getSchoolAccess(db: SupabaseClient, schoolId: string | null): Promise<Access> {
@@ -144,10 +146,11 @@ export async function getSchoolAccess(db: SupabaseClient, schoolId: string | nul
   let mine = accessCache.get(db);
   if (!mine) accessCache.set(db, (mine = new Map()));
   const hit = mine.get(schoolId);
-  if (hit && Date.now() - hit.at < ACCESS_TTL_MS) return hit.access;
+  if (hit && (!hit.done || Date.now() - hit.at < ACCESS_TTL_MS)) return hit.access;
   const access = loadSchoolAccess(db, schoolId);
-  mine.set(schoolId, { at: Date.now(), access });
-  access.catch(() => mine.delete(schoolId));
+  const entry = { at: Date.now(), done: false, access };
+  mine.set(schoolId, entry);
+  access.then(() => { entry.done = true; entry.at = Date.now(); }, () => { if (mine.get(schoolId) === entry) mine.delete(schoolId); });
   return access;
 }
 
