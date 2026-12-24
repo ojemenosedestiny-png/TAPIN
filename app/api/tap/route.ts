@@ -11,7 +11,7 @@ import { greetingForHour } from "@/lib/greeting";
 import { friendlyTime, localDate, localHour } from "@/lib/time";
 import { termStart } from "@/lib/whatsapp-assistant";
 import { PHOTO_BUCKET } from "@/lib/photos";
-import { processOutbox, queueTapAlerts } from "@/lib/alerts";
+import { processOutbox, queueTapAlertsWithRetry } from "@/lib/alerts";
 import { processPortalDeliveries, queuePortalTap } from "@/lib/portal-link";
 import { pickupCardTap, type Picker } from "@/lib/pickup-server";
 import { childTapInWindow, openDropOff, openWindow } from "@/lib/handover-server";
@@ -110,11 +110,30 @@ const PLAIN_RESULTS: readonly TapAction[] = ["signed_in", "signed_out", "duplica
 const json = (body: TapResponse | { error: string }, status = 200) =>
   NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
+/** A lookup the tap depends on failed (the database is busy or unreachable): the kiosk keeps the tap and sends it again. */
+class DatabaseBusy extends Error {}
+function must<T>(r: { data: T; error: { code?: string; message: string } | null }, what: string): T {
+  if (r.error) throw new DatabaseBusy(what + ": " + (r.error.code ?? r.error.message));
+  return r.data;
+}
+
 /**
  * POST /api/tap — called by the kiosk with its device token (build plan §4).
  * The kiosk only ever learns the tapped person's name, photo, class and time.
+ * If the database can't answer a lookup, the kiosk gets 503 and sends the tap again later, rather than being told
+ * the child is blocked or the card is unknown.
  */
 export async function POST(req: NextRequest) {
+  try {
+    return await handleTap(req);
+  } catch (e) {
+    if (!(e instanceof DatabaseBusy)) throw e;
+    console.error("tap: database busy", e.message);
+    return json({ error: "Server busy. Taps are being saved." }, 503);
+  }
+}
+
+async function handleTap(req: NextRequest) {
   const auth = await authenticateKiosk(req);
   if (!auth.ok) return json({ error: auth.error }, auth.status);
   const { device } = auth;
@@ -143,14 +162,16 @@ export async function POST(req: NextRequest) {
   }
   const uid = noCard ? NO_CARD_UID : normaliseUid(parsed.data.uid);
   // Speed: every database call is a round trip, so independent lookups go out together.
-  const [{ data: prev }, { data: exact }] = await Promise.all([
+  const [prevRes, exactRes] = await Promise.all([
     parsed.data.client_id
       ? db.from("tap_events").select("result, late").eq("device_id", device.id).eq("client_id", parsed.data.client_id).maybeSingle()
-      : Promise.resolve({ data: null }),
+      : Promise.resolve({ data: null, error: null }),
     uid && !noCard
       ? db.from("cards").select("id, holder_type, holder_id, status").eq("uid", uid).eq("school_id", school.id).maybeSingle()
-      : Promise.resolve({ data: null }),
+      : Promise.resolve({ data: null, error: null }),
   ]);
+  const prev = must(prevRes, "replay lookup");
+  const exact = must(exactRes, "card lookup");
 
   // Replay of an offline tap we already processed → answer the same way, change nothing.
   if (prev) {
@@ -160,7 +181,7 @@ export async function POST(req: NextRequest) {
   // A misread (middle bytes wrong, see cardKey) still finds the card, when exactly one card here matches.
   const card = noCard
     ? { id: "", holder_type: "student", holder_id: noCard.studentId, status: "active" }
-    : exact ?? (uid ? await misreadCard(db, school.id, uid) : null);
+    : exact ?? (uid ? await misreadCard(db, school.id, uid).catch((e: Error) => { throw new DatabaseBusy(e.message); }) : null);
 
   // Set once a staff tap passes the school's check (PIN, photo): recorded on that person's taps.
   let staffCheck: { pinChecked: boolean | null; photoPath: string | null } | null = null;
@@ -352,7 +373,7 @@ export async function POST(req: NextRequest) {
   // Guardian SMS: saved to sms_logs first, then sent — after the kiosk already has its answer.
   if (card.holder_type === "student" && (action === "signed_in" || action === "signed_out")) {
     runAfter("tap alerts", async () => {
-      const queued = await queueTapAlerts(db, {
+      const queued = await queueTapAlertsWithRetry(db, {
         school: { id: school.id, name: school.name, timezone: school.timezone },
         student: { id: card.holder_id, firstName: person.firstName, fullName: person.name, classId: person.classId, className: person.className },
         action, late, tappedAt, early, reason: releaseReason, bus: mode === "bus", notifyOnly: deferArrival, tapId: tapEventId,
@@ -493,7 +514,7 @@ async function staffLessonTap(db: Db, device: KioskDevice, opts: {
 
 async function loadHolder(db: Db, type: string, id: string) {
   if (type === "student") {
-    const { data } = await db.from("students").select("first_name, last_name, admission_no, photo_url, status, class_id, transport, created_at, classes(name)").eq("id", id).maybeSingle();
+    const data = must(await db.from("students").select("first_name, last_name, admission_no, photo_url, status, class_id, transport, created_at, classes(name)").eq("id", id).maybeSingle(), "student lookup");
     if (!data) return null;
     return {
       added: data.created_at ? String(data.created_at).slice(0, 10) as string | null : null,
@@ -502,7 +523,7 @@ async function loadHolder(db: Db, type: string, id: string) {
       active: data.status === "active", transport: (data.transport as Transport | null) ?? "parent",
     };
   }
-  const { data } = await db.from("staff").select("name, photo_url, status").eq("id", id).maybeSingle();
+  const data = must(await db.from("staff").select("name, photo_url, status").eq("id", id).maybeSingle(), "staff lookup");
   if (!data) return null;
   return { added: null, name: data.name, firstName: data.name.split(" ")[0]!, photo: data.photo_url as string | null, className: "Staff", classId: null, idNo: null, active: data.status === "active", transport: null };
 }

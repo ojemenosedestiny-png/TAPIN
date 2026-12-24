@@ -15,10 +15,13 @@ import { cleanupMoments } from "@/lib/moments-server";
 import { cleanupGallery } from "@/lib/gallery-server";
 
 export const maxDuration = 60;
+/** Stop starting new message batches after this long, so the rest of the run finishes inside maxDuration. */
+const DRAIN_BUDGET_MS = 30_000;
 
 /** GET /api/cron/send — sends queued and retry-due SMS. Run every 2 minutes by pg_net / cron. */
 export async function GET(req: NextRequest) {
   if (!isCronRequest(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const started = Date.now();
   const db = createAdminClient();
   // Wallet top-ups whose OPay callback didn't arrive (their receipts then go out in the batch below).
   const topups = await sweepTopups(db).catch((e) => ({ error: (e as Error).message }));
@@ -39,8 +42,9 @@ export async function GET(req: NextRequest) {
   // Albums whose time is up, and tags of children whose parents said no.
   const gallery = await cleanupGallery(db).catch((e) => ({ error: (e as Error).message }));
   const total: ProcessResult = { sent: 0, failed: 0, retrying: 0, skipped: 0, held: 0, notConfigured: false };
-  // Drain in batches, up to ~500 messages per run.
-  for (let i = 0; i < 10; i++) {
+  // Drain in batches, up to ~500 messages per run, but leave time for the safety sweeps below (late pickups,
+  // drop-off windows): with a big backlog the run would otherwise hit the time limit before reaching them.
+  for (let i = 0; i < 10 && Date.now() - started < DRAIN_BUDGET_MS; i++) {
     const r = await processOutbox(db, { limit: 50 });
     for (const k of ["sent", "failed", "retrying", "skipped", "held"] as const) total[k] += r[k];
     total.notConfigured = r.notConfigured;

@@ -10,7 +10,9 @@ export type CardRow = { id: string; holder_type: string; holder_id: string; stat
 export async function misreadCard(db: SupabaseClient, schoolId: string, uid: string): Promise<CardRow | null> {
   const key = cardKey(uid);
   if (key === uid) return null;
-  const { data } = await db.from("cards").select("id, uid, holder_type, holder_id, status").eq("school_id", schoolId).like("uid", `%${key}`).limit(5);
+  const { data, error } = await db.from("cards").select("id, uid, holder_type, holder_id, status").eq("school_id", schoolId).like("uid", `%${key}`).limit(5);
+  // A failed lookup isn't "no such card": the tap route answers "busy" and the kiosk sends the tap again.
+  if (error) throw new Error(`misread lookup: ${error.code ?? error.message}`);
   const same = (data ?? []).filter((c) => c.uid.length === uid.length && c.uid.slice(0, 2) === uid.slice(0, 2));
   // A student's old, replaced card has the same ending as their new one: the one active card is the match.
   const active = same.filter((c) => c.status === "active");

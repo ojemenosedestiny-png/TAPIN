@@ -7,7 +7,7 @@ import type { KioskDevice } from "@/lib/kiosk-auth";
 import { friendlyTime, hhmm, localDate, localTime } from "@/lib/time";
 import { joinNames, pickupMessage, type PickupChild } from "@/lib/pickup";
 import { childrenFor, signed, type Picker } from "@/lib/pickup-server";
-import { processOutbox, queueTapAlerts } from "@/lib/alerts";
+import { processOutbox, queueTapAlertsWithRetry } from "@/lib/alerts";
 import { runAfter } from "@/lib/background";
 import { processPortalDeliveries } from "@/lib/portal-link";
 import { schoolHas } from "@/lib/plans";
@@ -308,12 +308,12 @@ export async function expireHandovers(db: Db, scope: { deviceId?: string; school
       const at = new Date(l.started_at as string);
       const fullName = `${s.first_name} ${s.last_name}`;
       const className = (s.classes as unknown as { name: string } | null)?.name ?? null;
-      await queueTapAlerts(db, {
+      await queueTapAlertsWithRetry(db, {
         school: { id: school.id, name: school.name, timezone: school.timezone },
         student: { id: s.id, firstName: s.first_name, fullName, classId: s.class_id, className },
         action: "signed_in", late: localTime(at, school.timezone) > hhmm(school.resumption_time), tappedAt: at,
         tapId: (l.child_tap_id as number | null) ?? null,
-      });
+      }).catch((e: Error) => console.error("handover arrival message", e.message)); // one failure mustn't stop the others
       await db.from("notifications").insert({
         school_id: school.id, kind: "handover_flag", class_id: s.class_id,
         message: noParentNotice({ child: fullName, className, time: friendlyTime(at, school.timezone) }),

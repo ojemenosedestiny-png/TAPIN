@@ -9,7 +9,7 @@ import { writeAudit } from "@/lib/audit";
 import { idSchema } from "@/lib/validation";
 import { NO_CARD_UID } from "@/lib/nfc";
 import { noCardNotes } from "@/lib/no-card";
-import { processOutbox, queueTapAlerts } from "@/lib/alerts";
+import { processOutbox, queueTapAlertsWithRetry } from "@/lib/alerts";
 import { friendlyTime, hhmm, localDate, localTime } from "@/lib/time";
 import type { ActionState } from "@/components/forms/field";
 
@@ -53,7 +53,7 @@ export async function signInWithoutCard(_prev: ActionState, formData: FormData):
   // The parents' message and the office note, after the answer.
   const className = (student.classes as unknown as { name: string } | null)?.name ?? null;
   after(async () => {
-    const queued = await queueTapAlerts(db, {
+    const queued = await queueTapAlertsWithRetry(db, {
       school: { id: school.id, name: school.name, timezone: school.timezone },
       student: { id: student.id, firstName: student.first_name, fullName: name, classId: student.class_id, className },
       action: "signed_in", late, tappedAt: now,

@@ -132,9 +132,26 @@ export function lowestPlanFor(feature: Feature, featurePlan: Record<Feature, Pla
   return featurePlan[feature];
 }
 
+// One answer per database client and school for a few seconds: a request that checks several features (the tap
+// route checks two at once) asks the database once. Each request makes its own client, so a switch changed in
+// Settings applies to the next request; the time limit covers long-lived clients (cron loops).
+const ACCESS_TTL_MS = 5_000;
+const accessCache = new WeakMap<SupabaseClient, Map<string, { at: number; access: Promise<Access> }>>();
+
 /** Everything a school can use. Anything unexpected (or a database not yet updated) counts as Standard defaults. */
 export async function getSchoolAccess(db: SupabaseClient, schoolId: string | null): Promise<Access> {
   if (!schoolId) return accessFor("basic");
+  let mine = accessCache.get(db);
+  if (!mine) accessCache.set(db, (mine = new Map()));
+  const hit = mine.get(schoolId);
+  if (hit && Date.now() - hit.at < ACCESS_TTL_MS) return hit.access;
+  const access = loadSchoolAccess(db, schoolId);
+  mine.set(schoolId, { at: Date.now(), access });
+  access.catch(() => mine.delete(schoolId));
+  return access;
+}
+
+async function loadSchoolAccess(db: SupabaseClient, schoolId: string): Promise<Access> {
   const { data, error } = await db.rpc("school_access", { p_school: schoolId });
   if (error || !data) {
     // Database not updated yet: fall back to the plan column and the built-in catalogue.

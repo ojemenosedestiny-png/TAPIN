@@ -46,7 +46,10 @@ export async function queueTapAlerts(db: Db, opts: {
   tapId?: number | null;
 }): Promise<number> {
   const { school, student, tappedAt } = opts;
-  const { data: settings } = await db.from("alert_settings").select("*").eq("school_id", school.id).maybeSingle();
+  // A failed read or write throws (it is not "nothing to send"): the caller tries again, and the dedupe key keeps
+  // a second try from making a second message.
+  const { data: settings, error: settingsErr } = await db.from("alert_settings").select("*").eq("school_id", school.id).maybeSingle();
+  if (settingsErr) throw new Error("alert settings: " + (settingsErr.code ?? settingsErr.message));
   if (!settings) return 0;
   const type = alertForTap(opts.action, opts.late, settings as AlertSettings, opts.early);
   const date = localDate(tappedAt, school.timezone);
@@ -63,7 +66,8 @@ export async function queueTapAlerts(db: Db, opts: {
   if (!type || opts.notifyOnly) return 0;
   const bus = !!opts.bus && opts.action === "signed_out" && type === "departure";
 
-  const { data: links } = await db.from("student_guardians").select("guardians(id, phone)").eq("student_id", student.id);
+  const { data: links, error: linksErr } = await db.from("student_guardians").select("guardians(id, phone)").eq("student_id", student.id);
+  if (linksErr) throw new Error("guardians: " + (linksErr.code ?? linksErr.message));
   const guardians = (links ?? []).map((l) => l.guardians as unknown as { id: string; phone: string }).filter(Boolean);
   if (!guardians.length) return 0;
 
@@ -91,8 +95,25 @@ export async function queueTapAlerts(db: Db, opts: {
     })),
     { onConflict: "dedupe_key", ignoreDuplicates: true },
   ).select("id");
-  if (error) console.error("queue sms", error);
+  if (error) throw new Error("queue sms: " + (error.code ?? error.message));
   return data?.length ?? 0;
+}
+
+/** queueTapAlerts, tried up to three times: a busy database for a second or two must not cost a parent their message. */
+export function queueTapAlertsWithRetry(db: Db, opts: Parameters<typeof queueTapAlerts>[1], waits: number[] = [1_000, 4_000]): Promise<number> {
+  return withRetries(() => queueTapAlerts(db, opts), waits);
+}
+
+/** Runs fn; on failure waits and tries again, once per entry in waits. The last failure is thrown. */
+export async function withRetries<T>(fn: () => Promise<T>, waits: number[], sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (attempt >= waits.length) throw e;
+      await sleep(waits[attempt]!);
+    }
+  }
 }
 
 /** Sending an alert with its tap photo: turn a stored photo into a WhatsApp media id, then send the photo template. */

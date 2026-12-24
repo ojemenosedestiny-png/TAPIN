@@ -7,7 +7,7 @@ import { requireSchoolArea, type SchoolUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
-import { processOutbox, queueTapAlerts } from "@/lib/alerts";
+import { processOutbox, queueTapAlertsWithRetry } from "@/lib/alerts";
 import { runAfter } from "@/lib/background";
 import { localDate } from "@/lib/time";
 import { fieldErrors } from "@/lib/validation";
@@ -69,7 +69,7 @@ export async function releaseEarly(_prev: ActionState, formData: FormData): Prom
     if (holder_type === "student") {
       const { data: st } = await db.from("students").select("first_name, last_name, class_id, classes(name)").eq("id", holder_id).single();
       runAfter("early release sms", async () => {
-        const queued = await queueTapAlerts(db, {
+        const queued = await queueTapAlertsWithRetry(db, {
           school, action: "signed_out", late: false, tappedAt: now, early: true, reason,
           student: {
             id: holder_id, firstName: st!.first_name, fullName: `${st!.first_name} ${st!.last_name}`,
