@@ -195,6 +195,28 @@ export function parseReceipts(body: unknown): { read: string[]; failed: string[]
 }
 
 /**
+ * Meta accepted these messages but then couldn't deliver them ("failed" receipts), each with Meta's reason, e.g.
+ * "This message was not delivered to maintain healthy ecosystem engagement (#131049)". Never the message text.
+ */
+export function parseDeliveryFailures(body: unknown): { id: string; reason: string }[] {
+  const out: { id: string; reason: string }[] = [];
+  const entries = body && typeof body === "object" ? (body as { entry?: unknown }).entry : null;
+  type Err = { code?: unknown; title?: unknown; message?: unknown; error_data?: { details?: unknown } };
+  for (const e of Array.isArray(entries) ? (entries as { changes?: { value?: { statuses?: { id?: unknown; status?: unknown; errors?: Err[] }[] } }[] }[]) : []) {
+    for (const s of (e?.changes ?? []).flatMap((c) => c?.value?.statuses ?? [])) {
+      if (typeof s?.id !== "string" || s.status !== "failed") continue;
+      const err = Array.isArray(s.errors) ? s.errors[0] : undefined;
+      const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+      const title = text(err?.title) ?? text(err?.message) ?? "Meta gave no reason";
+      const details = text(err?.error_data?.details);
+      const code = typeof err?.code === "number" || typeof err?.code === "string" ? ` (#${err.code})` : "";
+      out.push({ id: s.id, reason: `${title}${code}${details && details !== title ? `. ${details}` : ""}`.slice(0, 250) });
+    }
+  }
+  return out;
+}
+
+/**
  * Pulls the sender, text and message id out of a webhook body. Understands Meta's WhatsApp Cloud API
  * format and the flat formats used by Termii and similar providers.
  */

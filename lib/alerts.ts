@@ -146,6 +146,29 @@ export type ProcessResult = { sent: number; failed: number; retrying: number; sk
  * the monthly allowance and message expiry, then sends through Termii.
  * Failures retry up to 3 times, 2 minutes apart, then show as failed in the dashboard.
  */
+/**
+ * Meta accepted a message but couldn't deliver it after all (its webhook reports "failed" later): the log stops saying
+ * "sent", keeps Meta's reason, and the school is told, as for a message refused straight away.
+ */
+export async function recordDeliveryFailures(db: Db, failures: { id: string; reason: string }[]): Promise<number> {
+  let marked = 0;
+  for (const f of failures.slice(0, 50)) {
+    const { data, error } = await db.from("sms_logs")
+      .update({ status: "failed", last_error: `WhatsApp could not deliver it: ${f.reason}`.slice(0, 300) })
+      .eq("provider_message_id", f.id).eq("status", "sent").select("id, school_id, phone");
+    if (error) { console.error("delivery failure", error.code); continue; }
+    for (const row of (data ?? []) as { id: string; school_id: string; phone: string }[]) {
+      marked++;
+      await db.from("notifications").insert({
+        school_id: row.school_id, kind: "sms_failed",
+        message: `A message to ${row.phone} could not be delivered: ${f.reason}`,
+        dedupe_key: `smsfail:${row.id}`,
+      }).then(() => {});
+    }
+  }
+  return marked;
+}
+
 export async function processOutbox(db: Db, { limit = 50, send = sendSms, sendWa = sendWhatsAppTemplate, templateFor = whatsappTemplateFor, now = () => new Date(), schoolId = null, photo = metaPhotoSender(db) }: {
   limit?: number; send?: typeof sendSms; sendWa?: typeof sendWhatsAppTemplate; templateFor?: typeof whatsappTemplateFor; now?: () => Date; schoolId?: string | null; photo?: PhotoSender;
 } = {}): Promise<ProcessResult> {

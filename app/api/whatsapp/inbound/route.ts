@@ -2,7 +2,8 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { runAfter } from "@/lib/background";
-import { parseInbound, parseReceipts } from "@/lib/whatsapp-assistant";
+import { parseDeliveryFailures, parseInbound, parseReceipts } from "@/lib/whatsapp-assistant";
+import { recordDeliveryFailures } from "@/lib/alerts";
 import { handleInbound } from "@/lib/whatsapp-assistant-server";
 import { validMetaSignature } from "@/lib/meta-whatsapp";
 
@@ -63,6 +64,13 @@ export async function POST(req: NextRequest) {
     runAfter("whatsapp receipts", async () => {
       const { error } = await createAdminClient().rpc("church_call_receipts", { p_read: receipts.read, p_failed: receipts.failed });
       if (error) console.error("whatsapp receipts", error.code);
+    });
+  }
+  // Any message Meta took but couldn't deliver (e.g. a marketing limit): the log says so, with Meta's reason.
+  const undelivered = parseDeliveryFailures(body);
+  if (undelivered.length) {
+    runAfter("whatsapp delivery failures", async () => {
+      await recordDeliveryFailures(createAdminClient(), undelivered);
     });
   }
   if (messages.length) {
