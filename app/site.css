@@ -46,7 +46,7 @@
 .site .bar { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; padding-top: 22px; padding-bottom: 22px; }
 .site .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: #fff; }
 .site .brand:hover { color: #fff; }
-.site .brand-word { font-family: var(--font-jakarta), sans-serif; font-size: 24px; font-weight: 800; letter-spacing: -0.03em; }
+.site .brand-word { font-family: var(--font-poppins), var(--font-jakarta), sans-serif; font-size: 24px; font-weight: 600; letter-spacing: -0.01em; }
 .site .navlinks { display: flex; align-items: center; gap: 32px; font-size: 15px; font-weight: 500; }
 .site .navlinks a { color: var(--on-deep-2); text-decoration: none; position: relative; padding: 4px 0; }
 .site .navlinks a::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; background: var(--gold-2); transform: scaleX(0); transform-origin: left; transition: transform 220ms ease; }
@@ -390,7 +390,7 @@
 .site .site-dark::before, .site .hero-grid { display: none; }
 .site .bar { padding-top: 17px; padding-bottom: 17px; }
 .site .brand, .site .brand:hover { color: var(--ink); }
-.site .brand-word { font-family: var(--font-inter), sans-serif; font-weight: 700; letter-spacing: -0.06em; }
+.site .brand-word { font-family: var(--font-poppins), var(--font-jakarta), sans-serif; font-weight: 600; letter-spacing: -0.01em; }
 .site .navlinks { gap: 32px; font-size: 14px; }
 .site .navlinks a { color: var(--slate); }
 .site .navlinks a::after { background: var(--teal); }

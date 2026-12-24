@@ -10,8 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/kiosk",
     display: "fullscreen",
     orientation: "any",
-    background_color: "#0F766E",
-    theme_color: "#0F766E",
+    background_color: "#0B1B3F",
+    theme_color: "#0B1B3F",
     icons: [
       { src: "/pwa-icon/192", sizes: "192x192", type: "image/png" },
       { src: "/pwa-icon/512", sizes: "512x512", type: "image/png" },

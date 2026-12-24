@@ -8,6 +8,7 @@
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-wordmark: var(--font-poppins), var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
 
   /* Brand */
   --color-brand: var(--brand);
@@ -765,3 +766,7 @@
 }
 /* See-through cards read muddy over the navy bands: solid in the app theme. */
 .app-theme .glass { background-color: var(--card); backdrop-filter: none; border-color: var(--border); box-shadow: 0 1px 2px rgb(19 35 60 / 0.05), 0 18px 40px -24px rgb(19 35 60 / 0.35); }
+
+/* The TapIn wordmark: navy "Tap" and green "In" on light backgrounds; white and bright green on dark ones. */
+:root { --wordmark-tap: #0B1B3F; --wordmark-in: #16A34A; }
+@media screen { .dark, .side-scope { --wordmark-tap: #FFFFFF; --wordmark-in: #22C55E; } }

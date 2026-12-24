@@ -95,7 +95,7 @@ export function Sidebar({ role, name, schoolName, kind = "school", features, saf
   // On navy: TapIn's mark at the top, then the school in a card (its own logo and name when it has an address).
   const brand = (
     <div className="space-y-4 px-4 pb-3 pt-5">
-      <div className="px-2"><Wordmark className="text-base" /></div>
+      <div className="px-2"><Wordmark className="text-base" onDark /></div>
       {own ? (
         <div className="min-w-0 rounded-xl bg-white/[0.06] px-3 py-2.5 ring-1 ring-inset ring-white/10">
           <SchoolWordmark brand={{ ...own, motto: null }} logoClassName="size-8 rounded-lg text-sm" />
@@ -113,7 +113,7 @@ export function Sidebar({ role, name, schoolName, kind = "school", features, saf
     <>
       {/* Mobile top bar */}
       <header className="side-scope sticky top-0 z-30 flex items-center justify-between bg-sidebar px-4 py-3 lg:hidden">
-        {own ? <SchoolWordmark brand={{ ...own, motto: null }} className="pr-3" logoClassName="size-8 rounded-lg text-sm" /> : <Wordmark className="text-sm" markClassName="size-8" />}
+        {own ? <SchoolWordmark brand={{ ...own, motto: null }} className="pr-3" logoClassName="size-8 rounded-lg text-sm" /> : <Wordmark className="text-sm" markClassName="size-8" onDark />}
         <button
           type="button"
           onClick={() => setOpen(true)}

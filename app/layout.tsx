@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { Inter, Plus_Jakarta_Sans, Poppins } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { Toaster } from "@/components/ui/sonner";
@@ -8,6 +8,8 @@ import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", weight: ["500", "600", "700", "800"] });
+// The TapIn wordmark only (logo selection): one weight, so it costs little.
+const poppins = Poppins({ subsets: ["latin"], variable: "--font-poppins", weight: ["600"] });
 
 // Pages are hidden from search engines unless they say otherwise: only the public website opts in (home, pricing, privacy).
 export const metadata: Metadata = {
@@ -32,7 +34,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     // suppressHydrationWarning: the theme script sets the dark class before React loads.
-    <html lang="en" className={cn(inter.variable, jakarta.variable)} suppressHydrationWarning>
+    <html lang="en" className={cn(inter.variable, jakarta.variable, poppins.variable)} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
