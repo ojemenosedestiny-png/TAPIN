@@ -181,12 +181,12 @@ drop trigger if exists gallery_reports_refs on public.gallery_reports;
 create trigger gallery_reports_refs before insert or update of item_id, school_id on public.gallery_reports for each row execute function public.check_gallery_refs();
 
 create or replace function public.clear_gallery_cover() returns trigger
-language plpgsql security definer set search_path = '' as $
+language plpgsql security definer set search_path = '' as $$
 begin
   update public.gallery_albums set cover_item_id = null where id = old.album_id and cover_item_id = old.id;
   return old;
 end;
-$;
+$$;
 revoke execute on function public.clear_gallery_cover() from public, anon, authenticated;
 drop trigger if exists gallery_items_cover on public.gallery_items;
 create trigger gallery_items_cover after delete on public.gallery_items for each row execute function public.clear_gallery_cover();
