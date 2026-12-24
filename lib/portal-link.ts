@@ -159,11 +159,15 @@ export async function queuePortalAbsences(db: Db): Promise<number> {
 
 export type PortalRunResult = { sent: number; rejected: number; failed: number; retrying: number };
 
+// Events queued by the database are due at its own now(), which can run a little ahead of this server's clock.
+// Anything due within this window counts as due, so the send straight after a tap doesn't skip it.
+const CLOCK_GRACE_MS = 5_000;
+
 /** Sends due deliveries. Called right after a tap (for that school) and every 2 minutes by the cron. */
 export async function processPortalDeliveries(db: Db, opts: { limit?: number; schoolId?: string | null; now?: () => Date; fetchImpl?: typeof fetch } = {}): Promise<PortalRunResult> {
   const { limit = 50, schoolId = null, now = () => new Date(), fetchImpl = fetch } = opts;
   const out: PortalRunResult = { sent: 0, rejected: 0, failed: 0, retrying: 0 };
-  let q = db.from("portal_deliveries").select("id, school_id, event, payload, attempts, created_at").eq("status", "pending").lte("next_at", now().toISOString()).order("next_at").limit(limit);
+  let q = db.from("portal_deliveries").select("id, school_id, event, payload, attempts, created_at").eq("status", "pending").lte("next_at", new Date(now().getTime() + CLOCK_GRACE_MS).toISOString()).order("next_at").limit(limit);
   if (schoolId) q = q.eq("school_id", schoolId);
   const { data: due, error } = await q;
   if (error || !due?.length) return out;

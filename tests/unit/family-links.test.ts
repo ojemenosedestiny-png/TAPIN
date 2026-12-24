@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   deliverParentInvite, deliverStudentInvite, isStudentEmail, openFamilyInvite, parentLinkStates, spendInvite, studentEmail, studentPasswordProblem,
 } from "@/lib/family-invites";
@@ -6,6 +6,8 @@ import { inviteHash, openInvite } from "@/lib/invites";
 import { studentByAdmission, studentByCard } from "@/lib/student-signin";
 import { deviceSchema } from "@/lib/validation";
 
+// Env values set here must not leak into other test files that share the worker.
+afterEach(() => vi.unstubAllEnvs());
 const audits = vi.hoisted(() => [] as Record<string, unknown>[]);
 vi.mock("@/lib/audit", () => ({ writeAudit: async (a: Record<string, unknown>) => { audits.push(a); } }));
 
