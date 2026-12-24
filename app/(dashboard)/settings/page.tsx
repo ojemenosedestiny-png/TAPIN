@@ -42,61 +42,73 @@ export const metadata: Metadata = { title: "Settings" };
 export default async function SettingsPage() {
   const user = await requireSchoolArea("settings");
   const supabase = await createClient();
-  const { data: school } = await supabase
-    .from("schools").select("name, timezone, resumption_time, absence_cutoff_time, closing_time, sms_sender_name, retention_months, logo_url, handover_enabled, late_pickup_minutes, staff_pin_required, staff_photo, staff_alerts, staff_from, staff_until").eq("id", user.schoolId).single();
-  if (!school) throw new Error("School not found.");
-  const today = localDate(new Date(), school.timezone);
-  const [team, { data: holidays }, { data: invoices }, { data: staffList }, { data: mySub }, { data: pins }] = await Promise.all([
-    schoolTeam(createAdminClient(), user.schoolId),
-    supabase.from("school_calendar").select("date, note").eq("is_holiday", true).gte("date", today).order("date").limit(60),
+  // One admin client for the whole page, so the feature checks share one cached lookup.
+  const admin = createAdminClient();
+  const sid = user.schoolId;
+  type Feat = Parameters<typeof schoolHas>[2];
+  const when = <T,>(yes: boolean, load: () => Promise<T>): Promise<T | null> => (yes ? load() : Promise.resolve(null));
+  const admins = isAdminRole(user.role);
+  const church = user.schoolKind === "church";
+  const FEATS: Feat[] = ["photo_snap", "portal_link", "wallet", "briefing", "child_safety", "moments", "wristband_print", "church_checkin", "church_reports", "first_timer_followup", "hall_screen", "staff_breaks"];
+
+  // Round 1: everything that depends only on who is signed in.
+  const [{ data: school }, team, { data: invoices }, { data: staffList }, { data: mySub }, { data: pins }, autoRow, flags] = await Promise.all([
+    supabase.from("schools").select("name, timezone, resumption_time, absence_cutoff_time, closing_time, sms_sender_name, retention_months, logo_url, handover_enabled, late_pickup_minutes, staff_pin_required, staff_photo, staff_alerts, staff_from, staff_until").eq("id", sid).single(),
+    schoolTeam(admin, sid),
     supabase.from("invoices").select("id, number, period, total, status").order("period", { ascending: false }).limit(12),
     supabase.from("staff").select("id, name").eq("status", "active").order("name"),
     supabase.rpc("my_subscription"), // plan name, renewal date and status only: never a price
     supabase.rpc("staff_pin_status"), // who has a PIN: never the PIN
+    // The parent link switch (null before the sign-in update is on the database).
+    admin.from("schools").select("parent_links_auto").eq("id", sid).maybeSingle(),
+    Promise.all(FEATS.map(async (f) => [f, await schoolHas(admin, sid, f)] as const)).then((r) => new Map<Feat, boolean>(r)),
   ]);
-  // Who has signed in, and whose personal link is waiting or out of date.
-  const links = await linkStates(createAdminClient(), user.schoolId, team.map((m) => m.id));
-  const notIn = new Set(team.filter((m) => links.get(m.id)?.state !== "active" && mayManageRole(user.role, m.role)).map((m) => m.id)).size;
-  const photosOn = await schoolHas(createAdminClient(), user.schoolId, "photo_snap");
-  const portalOn = await schoolHas(createAdminClient(), user.schoolId, "portal_link");
-  // The parent link switch (null before the sign-in update is on the database).
-  const autoRow = await createAdminClient().from("schools").select("parent_links_auto").eq("id", user.schoolId).maybeSingle();
+  if (!school) throw new Error("School not found.");
+  const on = (f: Feat) => flags.get(f) === true;
+  const today = localDate(new Date(), school.timezone);
+  const photosOn = on("photo_snap");
+  const portalOn = on("portal_link");
   const parentLinks = autoRow.error ? null : { on: !!autoRow.data?.parent_links_auto };
-  const photos = photosOn ? await photoSettings(createAdminClient(), user.schoolId) : null;
-  const walletLimits = (await schoolHas(createAdminClient(), user.schoolId, "wallet")) ? await topupLimits(createAdminClient(), user.schoolId) : null;
-  const spending = walletLimits ? await spendingDefaults(createAdminClient(), user.schoolId) : null;
-  const briefing = (await schoolHas(createAdminClient(), user.schoolId, "briefing")) ? await briefingSettings(createAdminClient(), user.schoolId) : null;
-  const { data: lessonSet } = briefing ? await createAdminClient().from("lesson_settings").select("director_phone").eq("school_id", user.schoolId).maybeSingle() : { data: null };
-  const safetyOn = isAdminRole(user.role) && (await schoolHas(createAdminClient(), user.schoolId, "child_safety"));
-  const safety = safetyOn ? await (async () => {
-    const db = createAdminClient();
-    const [people, { data: s }] = await Promise.all([safetyPeople(db, user.schoolId), db.from("safety_settings").select("open_within_minutes, incident_affected_template, incident_involved_template, wellbeing_enabled, wellbeing_min_signs, wellbeing_drop_percent, wellbeing_note").eq("school_id", user.schoolId).maybeSingle()]);
-    return {
-      logins: [...new Map(team.map((m) => [m.id, { id: m.id, name: m.name, role: m.role as string }])).values()],
-      principal: people.find((p) => p.role === "principal") ?? null,
-      leads: people.filter((p) => p.role === "lead"),
-      openWithin: (s?.open_within_minutes as number | undefined) ?? 30,
-      wellbeing: {
-        enabled: (s?.wellbeing_enabled as boolean | undefined) ?? true, minSigns: (s?.wellbeing_min_signs as number | undefined) ?? 2,
-        dropPercent: (s?.wellbeing_drop_percent as number | undefined) ?? 50, note: (s?.wellbeing_note as string | undefined) ?? "{first_name}'s pattern has changed this week. Worth a check-in.",
-      },
-      affectedTemplate: (s?.incident_affected_template as string | undefined) ?? "There was an incident involving {first_name} at school today. Please contact the school office, or reply CALL and we'll ring you.",
-      involvedTemplate: (s?.incident_involved_template as string | undefined) ?? "We'd like to talk with you about something that happened at school today involving {first_name}. Please contact the school office, or reply CALL and we'll ring you.",
-    };
-  })() : null;
-  const moments = isAdminRole(user.role) && (await schoolHas(createAdminClient(), user.schoolId, "moments")) ? await momentsSettings(createAdminClient(), user.schoolId) : null;
-  const desk = user.schoolKind === "church" && (await schoolHas(createAdminClient(), user.schoolId, "wristband_print"))
-    ? { parentTag: (await supabase.from("church_desk_settings").select("parent_tag").eq("school_id", user.schoolId).maybeSingle()).data?.parent_tag === true } : null;
-  const afterService = user.schoolKind === "church" && (await schoolHas(createAdminClient(), user.schoolId, "church_checkin"))
-    ? { values: await churchAlertSettings(createAdminClient(), user.schoolId), reports: await schoolHas(createAdminClient(), user.schoolId, "church_reports") } : null;
-  const followup = afterService && (await schoolHas(createAdminClient(), user.schoolId, "first_timer_followup")) ? afterService.values : null;
-  const hall = afterService && (await schoolHas(createAdminClient(), user.schoolId, "hall_screen"))
-    ? { code: ((await supabase.from("church_hall_settings").select("code").eq("school_id", user.schoolId).maybeSingle()).data?.code as string | undefined) ?? null } : null;
-  const breaks = user.schoolKind === "organisation" && (await schoolHas(createAdminClient(), user.schoolId, "staff_breaks")) ? await breakSettings(createAdminClient(), user.schoolId) : null;
+  const churchOn = church && on("church_checkin");
+
+  // Round 2: the settings of each switched-on feature, side by side.
+  const [{ data: holidays }, links, photos, walletLimits, spending, briefing, lessonSet, safety, moments, desk, churchValues, hall, breaks, logo] = await Promise.all([
+    supabase.from("school_calendar").select("date, note").eq("is_holiday", true).gte("date", today).order("date").limit(60),
+    // Who has signed in, and whose personal link is waiting or out of date.
+    linkStates(admin, sid, team.map((m) => m.id)),
+    when(photosOn, () => photoSettings(admin, sid)),
+    when(on("wallet"), () => topupLimits(admin, sid)),
+    when(on("wallet"), () => spendingDefaults(admin, sid)),
+    when(on("briefing"), () => briefingSettings(admin, sid)),
+    when(on("briefing"), async () => (await admin.from("lesson_settings").select("director_phone").eq("school_id", sid).maybeSingle()).data),
+    when(admins && on("child_safety"), async () => {
+      const [people, { data: s }] = await Promise.all([safetyPeople(admin, sid), admin.from("safety_settings").select("open_within_minutes, incident_affected_template, incident_involved_template, wellbeing_enabled, wellbeing_min_signs, wellbeing_drop_percent, wellbeing_note").eq("school_id", sid).maybeSingle()]);
+      return {
+        logins: [...new Map(team.map((m) => [m.id, { id: m.id, name: m.name, role: m.role as string }])).values()],
+        principal: people.find((p) => p.role === "principal") ?? null,
+        leads: people.filter((p) => p.role === "lead"),
+        openWithin: (s?.open_within_minutes as number | undefined) ?? 30,
+        wellbeing: {
+          enabled: (s?.wellbeing_enabled as boolean | undefined) ?? true, minSigns: (s?.wellbeing_min_signs as number | undefined) ?? 2,
+          dropPercent: (s?.wellbeing_drop_percent as number | undefined) ?? 50, note: (s?.wellbeing_note as string | undefined) ?? "{first_name}'s pattern has changed this week. Worth a check-in.",
+        },
+        affectedTemplate: (s?.incident_affected_template as string | undefined) ?? "There was an incident involving {first_name} at school today. Please contact the school office, or reply CALL and we'll ring you.",
+        involvedTemplate: (s?.incident_involved_template as string | undefined) ?? "We'd like to talk with you about something that happened at school today involving {first_name}. Please contact the school office, or reply CALL and we'll ring you.",
+      };
+    }),
+    when(admins && on("moments"), () => momentsSettings(admin, sid)),
+    when(church && on("wristband_print"), async () => ({ parentTag: (await supabase.from("church_desk_settings").select("parent_tag").eq("school_id", sid).maybeSingle()).data?.parent_tag === true })),
+    when(churchOn, () => churchAlertSettings(admin, sid)),
+    when(churchOn && on("hall_screen"), async () => ({ code: ((await supabase.from("church_hall_settings").select("code").eq("school_id", sid).maybeSingle()).data?.code as string | undefined) ?? null })),
+    when(user.schoolKind === "organisation" && on("staff_breaks"), () => breakSettings(admin, sid)),
+    school.logo_url ? signPhotos(supabase, [school.logo_url]).then((m) => m.get(school.logo_url as string) ?? null) : Promise.resolve(null),
+  ]);
+  const notIn = new Set(team.filter((m) => links.get(m.id)?.state !== "active" && mayManageRole(user.role, m.role)).map((m) => m.id)).size;
+  const afterService = churchOn && churchValues ? { values: churchValues, reports: on("church_reports") } : null;
+  const followup = afterService && on("first_timer_followup") ? afterService.values : null;
   const withPin = new Set(((pins ?? []) as { staff_id: string }[]).map((p) => p.staff_id));
   const staffWithoutPin = (staffList ?? []).filter((s) => !withPin.has(s.id)).length;
   const plan = ((mySub ?? []) as { plan_name: string; renews_on: string; status: string }[])[0] ?? null;
-  const logo = school.logo_url ? (await signPhotos(supabase, [school.logo_url])).get(school.logo_url) ?? null : null;
   const fmt = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
   const org = user.schoolKind !== "school";

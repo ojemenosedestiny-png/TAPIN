@@ -18,25 +18,41 @@ const FILTERS = [
   { key: "replaced", label: "Replaced" },
 ] as const;
 
-export default async function CardsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const { status } = await searchParams;
+const PAGE_SIZE = 100;
+
+export default async function CardsPage({ searchParams }: { searchParams: Promise<{ status?: string; page?: string }> }) {
+  const { status, page: pageParam } = await searchParams;
+  const page = Math.max(1, Number.parseInt(pageParam ?? "1", 10) || 1);
   const user = await requireSchoolArea("cards");
   const pupils = user.schoolKind === "school"; // offices and churches have staff cards here only
   const supabase = await createClient();
 
-  let q = supabase.from("cards").select("id, uid, holder_type, holder_id, status, verified_at, created_at").order("created_at", { ascending: false }).limit(500);
+  let q = supabase.from("cards").select("id, uid, holder_type, holder_id, status, verified_at, created_at").order("created_at", { ascending: false }).order("id")
+    .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE); // one extra row tells us there is a next page
   if (status === "unverified") q = q.eq("status", "active").is("verified_at", null);
   else if (status === "blocked" || status === "replaced") q = q.eq("status", status);
-  const { data: cards } = await q;
+  const { data: found } = await q;
+  const hasNext = (found ?? []).length > PAGE_SIZE;
+  const cards = (found ?? []).slice(0, PAGE_SIZE);
+  const pageHref = (n: number) => {
+    const p = new URLSearchParams();
+    if (status) p.set("status", status);
+    if (n > 1) p.set("page", String(n));
+    const qs = p.toString();
+    return qs ? `/cards?${qs}` : "/cards";
+  };
 
   const studentIds = (cards ?? []).filter((c) => c.holder_type === "student").map((c) => c.holder_id);
   const staffIds = (cards ?? []).filter((c) => c.holder_type === "staff").map((c) => c.holder_id);
-  const [{ data: students }, { data: staff }] = await Promise.all([
-    studentIds.length ? supabase.from("student_overview").select("id, full_name, class_name").in("id", studentIds) : Promise.resolve({ data: [] }),
+  const [{ data: students }, { data: classes }, { data: staff }] = await Promise.all([
+    studentIds.length ? supabase.from("students").select("id, first_name, last_name, class_id").in("id", studentIds) : Promise.resolve({ data: [] }),
+    studentIds.length ? supabase.from("classes").select("id, name") : Promise.resolve({ data: [] }),
     staffIds.length ? supabase.from("staff").select("id, name").in("id", staffIds) : Promise.resolve({ data: [] }),
   ]);
+  const className = new Map(((classes ?? []) as { id: string; name: string }[]).map((c) => [c.id, c.name]));
   const holder = new Map<string, { name: string; sub: string; href: string }>();
-  for (const s of (students ?? []) as { id: string; full_name: string; class_name: string | null }[]) holder.set(s.id, { name: s.full_name, sub: s.class_name ?? "Student", href: `/students?student=${s.id}` });
+  for (const s of (students ?? []) as { id: string; first_name: string; last_name: string; class_id: string | null }[])
+    holder.set(s.id, { name: `${s.first_name} ${s.last_name}`, sub: (s.class_id && className.get(s.class_id)) || "Student", href: `/students?student=${s.id}` });
   for (const s of (staff ?? []) as { id: string; name: string }[]) holder.set(s.id, { name: s.name, sub: "Staff", href: `/staff?person=${s.id}` });
 
   return (
@@ -61,7 +77,7 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
         })}
       </nav>
 
-      {(cards ?? []).length === 0 ? (
+      {cards.length === 0 ? (
         <EmptyState icon={<CreditCard className="size-7" aria-hidden />} title={status ? "No cards match" : "No cards yet"}
           body={pupils ? "Link cards to students and staff from class enrollment or from a person's profile." : "Link a card to each staff member from their profile."}
           action={<Button asChild><Link href={pupils ? "/enroll" : "/staff"}>{pupils ? "Enrol cards" : "Go to staff"}</Link></Button>} />
@@ -78,7 +94,7 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
               </tr>
             </thead>
             <tbody>
-              {(cards ?? []).map((c) => {
+              {cards.map((c) => {
                 const h = holder.get(c.holder_id);
                 return (
                   <tr key={c.id} className="border-t border-border">
@@ -100,6 +116,20 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
             </tbody>
           </table>
         </div>
+      )}
+
+      {(page > 1 || hasNext) && (
+        <nav aria-label="Pages" className="mt-4 flex items-center justify-between text-sm">
+          <span className="text-muted-foreground">Page {page}</span>
+          <div className="flex gap-2">
+            <Button asChild variant="outline" size="sm" aria-disabled={page <= 1} className={page <= 1 ? "pointer-events-none opacity-50" : ""}>
+              <Link href={pageHref(page - 1)}>Previous</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm" aria-disabled={!hasNext} className={!hasNext ? "pointer-events-none opacity-50" : ""}>
+              <Link href={pageHref(page + 1)}>Next</Link>
+            </Button>
+          </div>
+        </nav>
       )}
     </>
   );

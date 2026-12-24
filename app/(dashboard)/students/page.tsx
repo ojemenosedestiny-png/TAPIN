@@ -43,7 +43,9 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
 
   let query = supabase
     .from("student_overview")
-    .select("id, admission_no, full_name, class_name, photo_url, status, card_state, guardian_phone, consent_at", { count: "exact" })
+    // The overview works out each child's card and guardian; counting through it at 5,000 students is slow.
+    // Without a name or card filter, the plain students table gives the same count in a few milliseconds.
+    .select("id, admission_no, full_name, class_name, photo_url, status, card_state, guardian_phone, consent_at", q || card ? { count: "exact" } : undefined)
     .eq("status", "active")
     .order("last_name")
     .order("first_name")
@@ -53,12 +55,17 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
   if (card) query = query.eq("card_state", card);
   const consentPending = sp.consent === "pending";
   if (consentPending) query = query.is("consent_at", null);
+  let countQuery = supabase.from("students").select("id", { count: "exact", head: true }).eq("status", "active");
+  if (classId) countQuery = countQuery.eq("class_id", classId);
+  if (consentPending) countQuery = countQuery.is("consent_at", null);
 
-  const [{ data: rows, count, error }, { data: classes }] = await Promise.all([
+  const [{ data: rows, count: viewCount, error }, { data: classes }, plain] = await Promise.all([
     query,
     supabase.from("classes").select("id, name").order("name"),
+    q || card ? Promise.resolve(null) : countQuery,
   ]);
-  if (error) throw new Error("Could not load students.");
+  if (error || plain?.error) throw new Error("Could not load students.");
+  const count = plain ? plain.count : viewCount;
 
   const photos = await signPhotos(supabase, (rows ?? []).map((r) => r.photo_url));
   const total = count ?? 0;
