@@ -8,22 +8,25 @@ import { AttendancePill } from "@/components/dashboard/status-pill";
 import type { DayStatus } from "@/lib/reports";
 import type { Tile } from "@/components/portal/tiles";
 
-/** The parent home's greeting: the school's colour running into blue, as on the student home. */
+/** The parent home's greeting: the school's colour running into navy, as on the student home. */
 export function ParentHeader({ brand, school, name, line }: { brand: SchoolBrand | null; school: string; name: string | null; line: string }) {
   const first = name?.trim().split(/\s+/)[0] ?? null;
   const initials = (name ?? "").trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join("").toUpperCase();
   return (
-    <header className="bg-duo relative -mx-4 -mt-6 overflow-hidden rounded-b-[2rem] px-5 pb-16 pt-7 text-white sm:mx-0 sm:mt-0 sm:rounded-[2rem] sm:px-8 print:hidden">
+    <header className="bg-duo relative -mx-4 -mt-6 overflow-hidden rounded-b-[2.25rem] px-5 pb-20 pt-7 text-white sm:mx-0 sm:mt-0 sm:rounded-[2rem] sm:px-8 print:hidden">
       <span aria-hidden className="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full bg-white/10 blur-2xl" />
       <span aria-hidden className="pointer-events-none absolute -bottom-24 -left-10 size-56 rounded-full border-[28px] border-white/5" />
       <div className="relative flex items-center gap-3">
         {brand && <SchoolLogo brand={brand} className="size-10 rounded-xl ring-0" />}
-        <p className="min-w-0 truncate text-sm font-medium text-white/85">{school}</p>
+        <span className="min-w-0">
+          <span className="block font-heading text-lg font-bold leading-tight">Parent Portal</span>
+          <span className="block truncate text-xs font-medium text-white/80">{school}</span>
+        </span>
         {initials && (
           <span aria-hidden className="ml-auto flex size-12 shrink-0 items-center justify-center rounded-full bg-white/95 font-heading text-base font-bold text-royal-dark shadow-lg ring-4 ring-white/25">{initials}</span>
         )}
       </div>
-      <h1 className="relative mt-5 font-heading text-[28px] font-bold leading-tight tracking-tight sm:text-[34px]">{first ? `Hello, ${first}` : "Hello"}</h1>
+      <h1 className="relative mt-7 font-heading text-[28px] font-bold leading-tight tracking-tight sm:text-[34px]">{first ? `Hello, ${first}` : "Hello"} <span aria-hidden>👋</span></h1>
       <p className="relative mt-1 text-[15px] text-white/85">{line}</p>
     </header>
   );
@@ -74,7 +77,24 @@ export function messagesTile(unread: number): Tile {
   return { href: "/parent/messages", label: "Messages", hint: unread ? `${unread} new ${unread === 1 ? "reply" : "replies"}` : "Write to the school", icon: MessageSquare, tone: "blue", badge: unread };
 }
 
-/** Whole rows only: drop Attendance when the count is odd (each child's card shows attendance anyway). */
-export function evenTiles(tiles: Tile[]): Tile[] {
-  return tiles.length % 2 ? tiles.filter((t) => t.label !== "Attendance") : tiles;
+/** A school notice with a date block, the same shape as the student's Upcoming list. */
+export function NoticeRow({ title, body, postedAt, open }: { title: string; body: string; postedAt: string; open: boolean }) {
+  const part = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { ...o, timeZone: "Africa/Lagos" }).format(new Date(postedAt));
+  return (
+    <details open={open} className="group rounded-2xl border border-border bg-card p-3 open:border-royal/30">
+      <summary className="flex cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden">
+        <span aria-hidden className="flex w-14 shrink-0 flex-col items-center rounded-xl bg-royal-light py-1.5 text-royal-dark dark:text-royal">
+          <span className="text-[10px] font-semibold uppercase tracking-wide">{part({ month: "short" })}</span>
+          <span className="font-heading text-xl font-bold leading-6 tabular-nums">{part({ day: "numeric" })}</span>
+          <span className="text-[10px] font-medium">{part({ weekday: "short" })}</span>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="mb-1 inline-block rounded-full bg-brand-light px-2 py-0.5 text-[11px] font-semibold text-brand">Notice</span>
+          <span className="line-clamp-2 block font-semibold leading-snug text-ink">{title}</span>
+        </span>
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
+      </summary>
+      <p className="mt-3 whitespace-pre-line px-1 text-sm leading-relaxed text-ink">{body}</p>
+    </details>
+  );
 }

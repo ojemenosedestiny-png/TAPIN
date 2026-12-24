@@ -37,7 +37,7 @@ import { ChevronRight, Megaphone } from "lucide-react";
 import { unreadForParent } from "@/lib/parent-portal";
 import { announcementsFor, childTabs, parentThreads } from "@/lib/parent-portal-server";
 import { TileGrid, type Tile } from "@/components/portal/tiles";
-import { ChildrenCard, ParentHeader, childTiles, evenTiles, messagesTile, type KidToday } from "@/components/parent/parent-home";
+import { ChildrenCard, NoticeRow, ParentHeader, childTiles, messagesTile, type KidToday } from "@/components/parent/parent-home";
 import { Bell, KeyRound, ShieldCheck } from "lucide-react";
 
 export const metadata: Metadata = { title: "My children" };
@@ -117,13 +117,13 @@ async function Portal() {
   const schools = [...new Set(unique.map((c) => c.school_name))];
   const line = one ? todayLine(withDays[0]!.child, withDays[0]!.days.find((d) => d.date === withDays[0]!.today)) : `${unique.length} children · ${inSchoolCount(withDays)} in school right now`;
   const quick: Tile[] = one
-    ? evenTiles([...childTiles(unique[0]!.student_id, tabsBy.get(unique[0]!.student_id) ?? []), messagesTile(unreadThreads)])
+    ? [...childTiles(unique[0]!.student_id, tabsBy.get(unique[0]!.student_id) ?? []), messagesTile(unreadThreads)]
     : (() => {
       const t: Tile[] = [messagesTile(unreadThreads),
         ...(pickupKids.size ? [{ href: "#pickup-h", label: "Pick-up people", hint: "Who can collect", icon: ShieldCheck, tone: "teal" } as Tile] : []),
         { href: "#alerts-how", label: "Alerts", hint: "How we reach you", icon: Bell, tone: "amber" },
         { href: "#password-h", label: "Signing in", hint: "Your password", icon: KeyRound, tone: "violet" }];
-      return t.length % 2 ? t.filter((x) => x.label !== "Signing in") : t;
+      return t;
     })();
   const bank = wallets.size ? (await createAdminClient().from("bank_accounts").select("bank_name, account_last4, account_name")
     .in("guardian_id", guardianIds).eq("status", "active").limit(1).maybeSingle()).data : null;
@@ -136,22 +136,14 @@ async function Portal() {
       </div>
       <section aria-labelledby="quick-h">
         <h2 id="quick-h" className="mb-3 font-heading text-lg font-semibold text-ink">Quick access</h2>
-        <TileGrid tiles={quick} cols="grid-cols-2 sm:grid-cols-4" />
+        <TileGrid tiles={quick} cols="grid-cols-3 sm:grid-cols-4" compact />
       </section>
       {notices.length > 0 && (
-        <section className="motion-rise rounded-2xl border border-border bg-card p-5" aria-labelledby="notices-h">
-          <h2 id="notices-h" className="flex items-center gap-2 font-semibold text-ink"><Megaphone className="size-4 text-brand" aria-hidden /> From the school</h2>
-          <ul className="mt-3 divide-y divide-border">
+        <section className="motion-rise surface rounded-2xl p-5" aria-labelledby="notices-h">
+          <h2 id="notices-h" className="flex items-center gap-2 font-heading text-lg font-semibold text-ink"><Megaphone className="size-4 text-brand" aria-hidden /> From the school</h2>
+          <ul className="mt-3 space-y-2.5">
             {notices.slice(0, 5).map((a, n) => (
-              <li key={a.id} className="py-3">
-                <details open={n === 0}>
-                  <summary className="flex cursor-pointer items-baseline justify-between gap-3">
-                    <span className="min-w-0 truncate text-sm font-medium text-ink">{a.title}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">{new Date(a.posted_at).toLocaleDateString("en-NG", { day: "numeric", month: "short", timeZone: "Africa/Lagos" })}</span>
-                  </summary>
-                  <p className="mt-2 whitespace-pre-line text-sm text-ink">{a.body}</p>
-                </details>
-              </li>
+              <li key={a.id}><NoticeRow title={a.title} body={a.body} postedAt={a.posted_at} open={n === 0} /></li>
             ))}
           </ul>
         </section>
@@ -177,7 +169,7 @@ async function Portal() {
             </div>
 
             {!one && (tabsBy.get(child.student_id)?.length ?? 0) > 2 && (
-              <div className="mt-5"><TileGrid compact cols="grid-cols-2 sm:grid-cols-3" tiles={evenTiles(childTiles(child.student_id, tabsBy.get(child.student_id)!))} /></div>
+              <div className="mt-5"><TileGrid compact cols="grid-cols-3" tiles={childTiles(child.student_id, tabsBy.get(child.student_id)!)} /></div>
             )}
             {timelines.has(child.student_id) && <DayTimeline days={timelines.get(child.student_id)!} first={child.first_name} />}
             <div className="mt-5 rounded-xl bg-muted/50 p-4">
