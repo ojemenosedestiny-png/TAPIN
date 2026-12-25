@@ -60,6 +60,7 @@ export async function sendCode(db: Db, o: { userId: string; phone: string; purpo
   }
   const sent = await sendWhatsAppTemplate(api, o.phone, template, { "1": code });
   if (!sent.ok) {
+    console.error("sign-in code whatsapp", sent.error.slice(0, 160)); // Meta's reason; never the code
     await db.from("sign_in_codes").delete().eq("user_id", o.userId);
     return { ok: false, error: "Couldn't send the code by WhatsApp. Try again in a minute." };
   }
@@ -75,7 +76,9 @@ export async function resendCode(db: Db, userId: string, phone: string): Promise
   const { data } = await db.from("sign_in_codes").update({ code_hash: codeHash(userId, code), attempts: 0, expires_at: new Date(Date.now() + CODE_MINUTES * 60_000).toISOString() })
     .eq("user_id", userId).select("user_id");
   if (!data?.length) return false;
-  return (await sendWhatsAppTemplate(api, phone, template, { "1": code })).ok;
+  const sent = await sendWhatsAppTemplate(api, phone, template, { "1": code });
+  if (!sent.ok) console.error("sign-in code whatsapp", sent.error.slice(0, 160));
+  return sent.ok;
 }
 
 export type Pending = { userId: string; purpose: "sign_in" | "enable"; landing: string | null; tail: string | null };

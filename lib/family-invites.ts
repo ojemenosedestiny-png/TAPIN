@@ -12,6 +12,7 @@ import { writeAudit } from "@/lib/audit";
 import { INVITE_DAYS, inviteHash, unusedPassword } from "@/lib/invites";
 import { metaReady, metaTemplateFor, sendMetaTemplate } from "@/lib/meta-whatsapp";
 import { SITE_URL } from "@/lib/site";
+import { sendLinkMessage } from "@/lib/invite-send";
 
 type Db = SupabaseClient;
 
@@ -77,16 +78,15 @@ async function deliver(db: Db, kind: "parent_invite" | "student_invite", t: Targ
   const link = `${SITE_URL}/welcome/${token}`;
   const template = metaReady() ? metaTemplateFor(kind) : null;
   let sent = false;
+  let viaNotice = false;
   if (template) {
-    const r = await send(o.phone, template, { 1: o.parentName, 2: o.childFirst, 3: o.school, button: token });
-    sent = r.ok;
-    if (!r.ok) console.error(`${kind} whatsapp`, r.error.slice(0, 160));
+    ({ ok: sent, viaNotice } = await sendLinkMessage(send, o.phone, template, { 1: o.parentName, 2: o.childFirst, 3: o.school, button: token }, o.school, o.text(link)));
   }
   // Ids only in the History: never a child's name, a phone number or the link.
   await writeAudit({
     schoolId: o.schoolId, actorId: o.actorId, action: kind === "parent_invite" ? "guardian.invite" : "student.invite",
     entity: "guardianId" in t ? "guardians" : "students", entityId: "guardianId" in t ? t.guardianId : t.studentId,
-    details: { sent: sent ? "by WhatsApp" : "link shown to send" },
+    details: { sent: sent ? (viaNotice ? "by WhatsApp (general notice)" : "by WhatsApp") : "link shown to send" },
   });
   return sent ? { status: "sent" } : { status: "share", invite: { link, name: o.parentName, phone: o.phone, message: o.text(link) } };
 }

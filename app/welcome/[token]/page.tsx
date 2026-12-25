@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { headers } from "next/headers";
+import { connection } from "next/server";
 import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { PoweredBy } from "@/components/brand/powered-by";
@@ -24,6 +25,7 @@ export const metadata: Metadata = { title: "Choose your password", robots: { ind
 type Params = Promise<{ token: string }>;
 
 async function Welcome({ params }: { params: Params }) {
+  await connection(); // opened per request: it checks the time (rate limit, the link's expiry)
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   const { token } = await params;
   const allowed = (await checkRateLimitShared(`invite-open:${ip}`, { max: 60, windowMs: 60 * 60_000 })).ok;

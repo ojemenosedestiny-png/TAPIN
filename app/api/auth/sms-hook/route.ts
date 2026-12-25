@@ -41,6 +41,7 @@ export async function POST(req: NextRequest) {
     if (chose) {
       const wa = await sendWhatsAppTemplate(api, phone, template, { "1": otp });
       if (wa.ok) return NextResponse.json({});
+      console.error("sign-in code whatsapp", wa.error.slice(0, 160)); // Meta's reason; never the code
       if (!cfg) return fail(503, "Could not send the code.");
     }
   }

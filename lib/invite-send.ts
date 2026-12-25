@@ -6,9 +6,34 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { writeAudit } from "@/lib/audit";
 import { createInvite, type Invite } from "@/lib/invites";
-import { metaReady, metaTemplateFor, sendMetaTemplate } from "@/lib/meta-whatsapp";
+import { noticeData } from "@/lib/alert-rules";
+import { metaReady, metaTemplateFor, sendMetaTemplate, templateUnavailable, type MetaTemplate } from "@/lib/meta-whatsapp";
 
 type Db = SupabaseClient;
+
+/** Meta refused the button's blank: the approved template has a fixed web address, so it can't carry the person's own link. */
+export function buttonRefused(error: string | null | undefined): boolean {
+  return /\(#132018[)/]/.test(error ?? "") && /does not require parameters/i.test(error ?? "");
+}
+
+/**
+ * Sends a personal link with its own template (the link's code in the button). If Meta refuses that template (a fixed
+ * button address, not approved, paused), the same message goes in the general school notice, with the link written out.
+ * Never logs the link.
+ */
+export async function sendLinkMessage(
+  send: typeof sendMetaTemplate, phone: string, own: MetaTemplate, data: Record<string, string>, school: string, text: string,
+): Promise<{ ok: boolean; viaNotice: boolean }> {
+  const r = await send(phone, own, data);
+  if (r.ok) return { ok: true, viaNotice: false };
+  console.error("link whatsapp", r.error.slice(0, 160));
+  if (r.retryable || !(templateUnavailable(r.error) || buttonRefused(r.error))) return { ok: false, viaNotice: false };
+  const notice = metaTemplateFor("notice");
+  if (!notice || notice.name === own.name) return { ok: false, viaNotice: false };
+  const n = await send(phone, notice, noticeData(school, text));
+  if (!n.ok) console.error("link whatsapp notice", n.error.slice(0, 160));
+  return { ok: n.ok, viaNotice: n.ok };
+}
 
 export type Delivery =
   | { status: "sent"; invite: Invite }
@@ -32,13 +57,12 @@ export async function deliverInvite(
   if (!invite) return { status: "error" };
   const template = metaReady() ? metaTemplateFor("account_invite") : null;
   let sent = false;
+  let viaNotice = false;
   if (template && invite.phone) {
     // "Welcome {{1}}, set up your TapIn {{2}} account at {{3}}…" with a "Set up account" button ending in the code.
-    const r = await send(invite.phone, template, { 1: o.name, 2: o.role, 3: o.school, button: invite.token });
-    sent = r.ok;
-    if (!r.ok) console.error("invite whatsapp", r.error.slice(0, 160));
+    ({ ok: sent, viaNotice } = await sendLinkMessage(send, invite.phone, template, { 1: o.name, 2: o.role, 3: o.school, button: invite.token }, o.school, invite.message));
   }
-  await writeAudit({ schoolId: o.schoolId, actorId: o.actorId, action: "user.invite", entity: "users", entityId: o.userId, details: { name: o.name, role: o.role, sent: sent ? "by WhatsApp" : "link shown to send" } });
+  await writeAudit({ schoolId: o.schoolId, actorId: o.actorId, action: "user.invite", entity: "users", entityId: o.userId, details: { name: o.name, role: o.role, sent: sent ? (viaNotice ? "by WhatsApp (general notice)" : "by WhatsApp") : "link shown to send" } });
   return { status: sent ? "sent" : "share", invite };
 }
 
