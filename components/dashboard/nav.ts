@@ -34,6 +34,7 @@ const ITEMS: NavItem[] = [
   { area: "messages", label: "Messages", href: "/messages", icon: Inbox, feature: "parent_portal" },
   { area: "announcements", label: "Announcements", href: "/announcements", icon: Megaphone, feature: "parent_portal" },
   { area: "timetable", label: "Timetable", href: "/timetable", icon: CalendarDays, feature: "lesson_loop" },
+  { area: "documents", label: "Documents", href: "/documents", icon: FileText, feature: "teacher_portal" },
   { area: "admissions", label: "Admissions", href: "/admissions", icon: FilePlus2, feature: "admissions" },
   { area: "website", label: "Website", href: "/website", icon: Globe, feature: "website" },
   { area: "transport", label: "Transport", href: "/transport", icon: Bus, feature: "transport" },

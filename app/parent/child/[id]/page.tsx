@@ -22,6 +22,8 @@ import { clockTime } from "@/lib/transport";
 import { brandById } from "@/lib/brand-server";
 import { localDate } from "@/lib/time";
 import { ReportCard } from "@/components/results/report-card";
+import { DocumentList } from "@/components/documents/document-list";
+import { documentsForClass } from "@/lib/class-documents-server";
 import { TermPicker } from "@/components/results/term-picker";
 import { PrintButton } from "@/app/(dashboard)/reports/print-button";
 import { PortalFrame } from "@/components/parent/portal-frame";
@@ -126,8 +128,14 @@ async function LearningTab({ kid }: { kid: Kid }) {
     childAssignments(db, { id: kid.student_id, schoolId: kid.school_id, classId: kid.class_id }, { limit: 20 }),
   ]);
   const teachOn = await schoolHas(db, kid.school_id, "teacher_portal");
+  const docs = teachOn ? await documentsForClass(db, kid.school_id, kid.class_id) : [];
   return (
     <div className="space-y-4">
+      {docs.length > 0 && (
+        <Card title="Timetables and documents" note={`From ${kid.school_name}, for ${kid.class_name ?? "the whole school"}.`}>
+          <DocumentList docs={docs} tz={kid.timezone} />
+        </Card>
+      )}
       {teachOn && <ChildAssignments work={work} kid={kid} />}
       {quizOn && <QuizScores kid={kid} />}
     </div>

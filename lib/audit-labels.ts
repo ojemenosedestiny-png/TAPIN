@@ -54,7 +54,7 @@ export const AUDIT_GROUPS: Record<string, { label: string; actions: Record<strin
       "term.create": "Added a term", "term.update": "Changed a term", "term.delete": "Deleted a term",
       "scheme.create": "Started a scheme of work", "scheme.delete": "Deleted a scheme of work", "scheme.submit": "Sent a scheme for approval",
       "scheme.approve": "Approved a scheme of work", "scheme.reopen": "Sent a scheme back to draft", "scheme.import": "Imported a term's weeks",
-      "scheme.copy": "Copied a scheme of work", "scheme.resource_add": "Added a lesson resource", "scheme.resource_remove": "Removed a lesson resource",
+      "scheme.copy": "Copied a scheme of work", "scheme.resource_add": "Added a lesson resource", "scheme.resource_remove": "Removed a lesson resource", "document.add": "Uploaded a document", "document.remove": "Removed a document",
     },
   },
   quiz: {

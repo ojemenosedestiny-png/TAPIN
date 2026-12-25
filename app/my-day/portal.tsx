@@ -11,6 +11,9 @@ import { studentTests, type CbtStudent, type StudentTest } from "@/lib/cbt-serve
 import { childCards } from "@/lib/results-server";
 import { brandById } from "@/lib/brand-server";
 import { WeekGrid } from "@/components/teach/week-grid";
+import { DocumentList } from "@/components/documents/document-list";
+import { documentsForClass } from "@/lib/class-documents-server";
+import { schoolHas } from "@/lib/plans";
 import { ReportCard } from "@/components/results/report-card";
 import { TermPicker } from "@/components/results/term-picker";
 import { PrintButton } from "@/app/(dashboard)/reports/print-button";
@@ -112,9 +115,23 @@ async function TermCard({ s, term }: { s: PortalStudent; term?: string }) {
 
 async function Timetable({ s }: { s: PortalStudent }) {
   const today = localDate(new Date(), s.timezone);
-  const week = s.classId ? await weekTimetable(createAdminClient(), s.schoolId, { classId: s.classId, date: today }) : null;
-  if (!week) return <Empty icon={<BookOpen className="size-5" />} title="No timetable yet" body="Your school hasn't put the timetable in TapIn yet." />;
-  return <WeekGrid week={week} today={today} show="teacher" />;
+  const db = createAdminClient();
+  const [week, docs] = await Promise.all([
+    s.classId ? weekTimetable(db, s.schoolId, { classId: s.classId, date: today }) : Promise.resolve(null),
+    schoolHas(db, s.schoolId, "teacher_portal").then((on) => (on ? documentsForClass(db, s.schoolId, s.classId) : [])),
+  ]);
+  if (!week && !docs.length) return <Empty icon={<BookOpen className="size-5" />} title="No timetable yet" body="Your school hasn't put the timetable in TapIn yet." />;
+  return (
+    <div className="space-y-6">
+      {week && <WeekGrid week={week} today={today} show="teacher" />}
+      {docs.length > 0 && (
+        <section aria-labelledby="class-docs-h" className="space-y-3">
+          <h2 id="class-docs-h" className="text-sm font-semibold text-muted-foreground">Timetables and documents from your school</h2>
+          <DocumentList docs={docs} tz={s.timezone} />
+        </section>
+      )}
+    </div>
+  );
 }
 
 async function Lessons({ s }: { s: PortalStudent }) {

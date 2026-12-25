@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarRange, ChevronRight, NotebookPen } from "lucide-react";
+import { CalendarRange, ChevronRight, NotebookPen, Upload } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { isAdminRole } from "@/lib/auth/roles";
 import { requireFeature } from "@/lib/feature-guard";
@@ -68,7 +68,10 @@ export default async function SchemePage({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader title="Scheme of work" description={`${term.name}${weekNow ? ` · this is week ${weekNow} of ${totalWeeks}` : ""}`}>
-        {admin && <Button asChild variant="outline"><Link href="/scheme/terms"><CalendarRange className="size-4" aria-hidden /> Terms</Link></Button>}
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline"><Link href="/documents?kind=scheme"><Upload className="size-4" aria-hidden /> Upload as PDF or photo</Link></Button>
+          {admin && <Button asChild variant="outline"><Link href="/scheme/terms"><CalendarRange className="size-4" aria-hidden /> Terms</Link></Button>}
+        </div>
       </PageHeader>
 
       {terms.length > 1 && (

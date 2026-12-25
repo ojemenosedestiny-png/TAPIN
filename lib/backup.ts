@@ -55,6 +55,8 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   // The timetable (lessons point at its slots).
   { name: "periods", order: "id" },
   { name: "timetable_slots", order: "id" },
+  // Uploaded timetables, schemes of work and other documents (the files in school-documents are not in the backup).
+  { name: "class_documents", order: "created_at" },
   { name: "lessons", order: "id", recent: { column: "date", days: 30 } },
   { name: "board_state", order: "classroom_id" },
   { name: "missed_lessons", order: "id", recent: { column: "date", days: 30 } },

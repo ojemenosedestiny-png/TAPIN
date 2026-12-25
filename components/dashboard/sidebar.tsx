@@ -22,7 +22,7 @@ const GROUPS = ["Workspace", "People", "Teaching", "Safety", "Money", "Communica
 const GROUP_OF: Record<string, (typeof GROUPS)[number]> = {
   "/students": "People", "/staff": "People", "/families": "People", "/classes": "People", "/cards": "People", "/enroll": "People", "/rooms": "People", "/services": "People",
   "/lessons": "Teaching", "/teach": "Teaching", "/scheme": "Teaching", "/lesson": "Teaching", "/quiz": "Teaching", "/results": "Teaching", "/tests": "Teaching",
-  "/timetable": "Teaching", "/notes": "Teaching", "/room": "Teaching", "/my-report": "Teaching",
+  "/timetable": "Teaching", "/documents": "Teaching", "/notes": "Teaching", "/room": "Teaching", "/my-report": "Teaching",
   "/pickup": "Safety", "/emergency": "Safety", "/safety": "Safety", "/sick-bay": "Safety", "/incident-report": "Safety", "/transport": "Safety", "/devices": "Safety", "/alerts": "Safety",
   "/wallet": "Money", "/fees": "Money", "/expenses": "Money", "/payroll": "Money", "/my-pay": "Money", "/orders": "Money",
   "/messages": "Communication", "/announcements": "Communication", "/moments": "Communication", "/gallery": "Communication", "/website": "Communication", "/admissions": "Communication",

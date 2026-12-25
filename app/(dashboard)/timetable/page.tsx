@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Upload } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { requireFeature } from "@/lib/feature-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -64,7 +64,9 @@ export default async function TimetablePage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader title="Timetable" description="Which class has which subject, teacher and room in each period. A week you don't change keeps the last week's timetable." />
+      <PageHeader title="Timetable" description="Which class has which subject, teacher and room in each period. A week you don't change keeps the last week's timetable.">
+        <Button asChild variant="outline"><Link href="/documents?kind=timetable"><Upload className="size-4" aria-hidden /> Upload as PDF or photo</Link></Button>
+      </PageHeader>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Button asChild variant="outline" size="sm"><Link href={link(addDays(week, -7))} aria-label="Previous week"><ChevronLeft className="size-4" /></Link></Button>

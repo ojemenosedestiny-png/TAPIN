@@ -81,6 +81,7 @@ export type Area =
   | "lessons"
   | "scheme" // the scheme of work: admins and teachers
   | "timetable" // periods and the weekly timetable (admins)
+  | "documents" // timetables, schemes of work and other documents uploaded as PDFs or pictures (admins and teachers)
   | "lesson" // lesson mode: the teacher's running lesson and its board
   | "quiz" // the daily quiz: results for admins and teachers, settings for admins
   | "messages" // parents' messages to the school (admins: all; a class teacher: their own class's)
@@ -112,14 +113,14 @@ export type Area =
   | "website" // the school's own public website: words, photos, notices and events, publishing
   | "safety"; // help requests and incidents: only the school's safety leads and principal (checked on each page)
 
-const SCHOOL_ADMIN: readonly Area[] = ["today", "setup", "students", "staff", "lessons", "scheme", "timetable", "lesson", "quiz", "teach", "results", "tests", "director-report", "messages", "announcements", "pickup", "emergency", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "orders", "wallet", "notes", "fees", "payroll", "expenses", "my-pay", "transport", "admissions", "website", "sick-bay", "safety", "incident-report", "moments", "gallery", "families", "rooms", "room", "services"];
+const SCHOOL_ADMIN: readonly Area[] = ["today", "setup", "students", "staff", "lessons", "scheme", "timetable", "documents", "lesson", "quiz", "teach", "results", "tests", "director-report", "messages", "announcements", "pickup", "emergency", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "orders", "wallet", "notes", "fees", "payroll", "expenses", "my-pay", "transport", "admissions", "website", "sick-bay", "safety", "incident-report", "moments", "gallery", "families", "rooms", "room", "services"];
 
 const ACCESS: Record<Role, readonly Area[]> = {
   // No routine access to student records.
   super_admin: ["platform", "help", "account", "invoices", "activity"],
   director: SCHOOL_ADMIN,
   school_admin: SCHOOL_ADMIN,
-  teacher: ["today", "room", "students", "scheme", "lesson", "quiz", "teach", "results", "tests", "messages", "reports", "my-report", "expenses", "my-pay", "emergency", "help", "account", "safety", "incident-report", "moments", "gallery"],
+  teacher: ["today", "room", "students", "scheme", "documents", "lesson", "quiz", "teach", "results", "tests", "messages", "reports", "my-report", "expenses", "my-pay", "emergency", "help", "account", "safety", "incident-report", "moments", "gallery"],
   // The nurse sees the sick bay list and nothing else about the children.
   nurse: ["sick-bay", "expenses", "my-pay", "help", "account", "safety", "gallery"],
   // Fees, the tuck shop's money, payroll, expenses and TapIn's invoices. Changing the school's bank account or asking for a payout stays with admins.
@@ -138,7 +139,7 @@ export function canAccess(role: Role, area: Area): boolean {
 export type OrgKind = "school" | "organisation" | "church";
 
 /** What an organisation never uses: everything about pupils, classes, lessons and parents' pickup. */
-export const ORG_HIDDEN: readonly Area[] = ["students", "classes", "lessons", "scheme", "timetable", "lesson", "quiz", "teach", "results", "tests", "director-report", "messages", "announcements", "pickup", "my-report", "enroll", "wallet", "notes", "fees", "payroll", "expenses", "my-pay", "transport", "admissions", "website", "sick-bay", "safety", "incident-report", "moments", "gallery"];
+export const ORG_HIDDEN: readonly Area[] = ["students", "classes", "lessons", "scheme", "timetable", "documents", "lesson", "quiz", "teach", "results", "tests", "director-report", "messages", "announcements", "pickup", "my-report", "enroll", "wallet", "notes", "fees", "payroll", "expenses", "my-pay", "transport", "admissions", "website", "sick-bay", "safety", "incident-report", "moments", "gallery"];
 
 /** Only a church has these. */
 export const CHURCH_ONLY: readonly Area[] = ["families", "rooms", "room", "services"];
@@ -180,7 +181,7 @@ export function homePath(role: Role, kind?: OrgKind | null): string {
 export function areaForPath(pathname: string): Area | null {
   const first = pathname.split("/").filter(Boolean)[0] ?? "";
   const areas: readonly string[] = [
-    "platform", "today", "setup", "students", "staff", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "lessons", "scheme", "timetable", "lesson", "quiz", "teach", "results", "tests", "director-report", "messages", "announcements", "my-report", "pickup", "emergency", "orders", "wallet", "notes", "fees", "payroll", "expenses", "my-pay", "transport", "admissions", "website", "sick-bay", "safety", "incident-report", "moments", "gallery", "families", "rooms", "room", "services",
+    "platform", "today", "setup", "students", "staff", "classes", "cards", "devices", "alerts", "reports", "settings", "enroll", "help", "account", "invoices", "activity", "lessons", "scheme", "timetable", "documents", "lesson", "quiz", "teach", "results", "tests", "director-report", "messages", "announcements", "my-report", "pickup", "emergency", "orders", "wallet", "notes", "fees", "payroll", "expenses", "my-pay", "transport", "admissions", "website", "sick-bay", "safety", "incident-report", "moments", "gallery", "families", "rooms", "room", "services",
   ];
   return areas.includes(first) ? (first as Area) : null;
 }
