@@ -147,7 +147,7 @@ export const AUDIT_GROUPS: Record<string, { label: string; actions: Record<strin
     label: "Timetable and boards",
     actions: {
       "period.create": "Added a period", "period.update": "Changed a period", "period.delete": "Deleted a period", "period.copy": "Copied Monday's periods",
-      "timetable.update": "Changed the timetable", "timetable.copy": "Copied last week's timetable",
+      "timetable.update": "Changed the timetable", "timetable.copy": "Copied last week's timetable", "timetable.import": "Filled the timetable from a spreadsheet",
       "classroom.create": "Added a classroom", "classroom.update": "Changed a classroom", "classroom.delete": "Deleted a classroom",
     },
   },

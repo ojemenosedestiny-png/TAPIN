@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { parseCsv } from "@/lib/scheme";
 import { IMPORT_COLUMNS, MAX_IMPORT_ROWS, headerToKey, type ImportKey } from "@/lib/import";
 
 /** Server only. Reads the first worksheet of an .xlsx into header-keyed rows. */
@@ -99,4 +100,22 @@ export async function buildSheet(name: string, headers: string[], rows: (string 
   ws.getRow(1).font = { bold: true };
   for (const r of rows) ws.addRow(r);
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+}
+
+/** Server only. A CSV or the first sheet of an .xlsx as rows of trimmed text; a string says why it can't be read. */
+export async function readSheetGrid(file: File): Promise<string[][] | string> {
+  const name = file.name.toLowerCase();
+  if (name.endsWith(".csv")) return parseCsv(await file.text());
+  if (!name.endsWith(".xlsx")) return "Upload a CSV file or an Excel (.xlsx) workbook.";
+  const wb = new ExcelJS.Workbook();
+  try { await wb.xlsx.load(await file.arrayBuffer()); } catch { return "That file isn't a readable Excel (.xlsx) workbook."; }
+  const ws = wb.worksheets[0];
+  if (!ws) return "The workbook is empty.";
+  const grid: string[][] = [];
+  ws.eachRow({ includeEmpty: true }, (row) => {
+    const cells: string[] = [];
+    row.eachCell({ includeEmpty: true }, (c, col) => { cells[col - 1] = c.text?.trim() ?? ""; });
+    grid.push(Array.from(cells, (c) => c ?? ""));
+  });
+  return grid;
 }

@@ -12,6 +12,7 @@ import { ConfirmDelete } from "@/components/forms/confirm-delete";
 import { cn } from "@/lib/utils";
 import { CopyMondayButton, CopyWeekButton, PeriodForm, SlotCell } from "./forms";
 import { deletePeriod } from "./actions";
+import { SheetImport } from "./sheet-import";
 
 export const metadata: Metadata = { title: "Timetable" };
 
@@ -125,6 +126,9 @@ export default async function TimetablePage({ searchParams }: { searchParams: Pr
               </div>
             )}
           </section>
+          {classId && periods.length > 0 && (
+            <SheetImport classId={classId} className={className} week={week} weekLabel={nice(week)} subjects={subjects ?? []} />
+          )}
         </>
       )}
 

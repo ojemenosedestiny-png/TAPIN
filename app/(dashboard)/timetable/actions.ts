@@ -9,6 +9,9 @@ import { writeAudit } from "@/lib/audit";
 import { fieldErrors } from "@/lib/validation";
 import type { ActionState } from "@/components/forms/field";
 import { addDays, isoDay } from "@/lib/lesson-loop";
+import { readSheetGrid } from "@/lib/excel";
+import { readTimetableSheet, sheetLayout, unknownNames, type CellChoice, type ReadCell, type SheetPeriod } from "@/lib/timetable-sheet";
+import { currentChoices, effectiveRows } from "@/lib/timetable-sheet-server";
 
 const uuid = z.uuid();
 const monday = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => isoDay(d) === 1, "Pick a Monday.");
@@ -83,17 +86,6 @@ export async function copyMondayPeriods(): Promise<ActionState> {
 
 // ------------------------------------------------------------------ the week's timetable
 
-type SlotRow = { period_id: string; subject_id: string | null; staff_id: string | null; classroom_id: string | null };
-
-/** The class's rows in force for a week: its own, or its latest earlier week's. */
-async function effectiveRows(db: Db, schoolId: string, classId: string, week: string): Promise<{ week: string | null; rows: SlotRow[] }> {
-  const { data: latest } = await db.from("timetable_slots").select("week_start").eq("school_id", schoolId).eq("class_id", classId)
-    .lte("week_start", week).order("week_start", { ascending: false }).limit(1).maybeSingle();
-  if (!latest) return { week: null, rows: [] };
-  const { data } = await db.from("timetable_slots").select("period_id, subject_id, staff_id, classroom_id").eq("class_id", classId).eq("week_start", latest.week_start);
-  return { week: latest.week_start as string, rows: (data ?? []) as SlotRow[] };
-}
-
 /** Gives a class its own rows for the week (a copy of the ones in force) before one is changed. */
 async function ownWeek(db: Db, user: SchoolUser, classId: string, week: string): Promise<boolean> {
   const eff = await effectiveRows(db, user.schoolId, classId, week);
@@ -167,6 +159,101 @@ export async function copyLastWeek(week: string): Promise<ActionState> {
   await audit(user, "timetable.copy", "timetable_slots", null, { week, classes: copied });
   revalidatePath("/timetable");
   return { ok: `Copied last week for ${copied} class${copied === 1 ? "" : "es"}.` };
+}
+
+// ------------------------------------------------------------------ a class's week from a spreadsheet
+
+export type SheetCheck =
+  | { ok: true; cells: ReadCell[]; notes: string[]; unknown: { text: string; count: number }[]; current: Record<string, CellChoice> }
+  | { ok: false; error: string };
+
+/** Reads an uploaded sheet for one class and returns what it would change. Nothing is saved. */
+export async function checkTimetableSheet(fd: FormData): Promise<SheetCheck> {
+  const user = await requireTimetable();
+  const classId = String(fd.get("class_id") ?? "");
+  const week = String(fd.get("week") ?? "");
+  if (!uuid.safeParse(classId).success || !monday.safeParse(week).success) return { ok: false, error: "Could not read that. Please try again." };
+  const file = fd.get("file");
+  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose the filled-in file." };
+  if (file.size > 2 * 1024 * 1024) return { ok: false, error: "Keep the file under 2 MB." };
+  const db = createAdminClient();
+  const [{ data: cls }, { data: periods }, { data: subjects }, eff] = await Promise.all([
+    db.from("classes").select("id").eq("id", classId).eq("school_id", user.schoolId).maybeSingle(),
+    db.from("periods").select("id, day, name, starts_at, ends_at, kind").eq("school_id", user.schoolId),
+    db.from("subjects").select("id, name").eq("school_id", user.schoolId),
+    effectiveRows(db, user.schoolId, classId, week),
+  ]);
+  if (!cls) return { ok: false, error: "Could not read that. Please try again." };
+  if (!periods?.length) return { ok: false, error: "Add the school's periods first." };
+  const grid = await readSheetGrid(file);
+  if (typeof grid === "string") return { ok: false, error: grid };
+  const read = readTimetableSheet(grid, sheetLayout(periods as SheetPeriod[]), (subjects ?? []) as { id: string; name: string }[]);
+  if (typeof read === "string") return { ok: false, error: read };
+  return { ok: true, cells: read.cells, notes: read.notes, unknown: unknownNames(read.cells), current: Object.fromEntries(currentChoices(eff.rows)) };
+}
+
+const sheetSchema = z.object({
+  week: monday, class_id: uuid,
+  cells: z.array(z.object({ period_id: uuid, choice: z.union([z.literal(""), z.literal("free"), uuid]) })).min(1).max(200),
+});
+
+/**
+ * Saves a checked sheet for one class from the week on: the same rules as changing cells one by one (this school's
+ * periods and subjects only; the teacher of the subject filled in; a lesson whose subject stays keeps its teacher and room).
+ */
+export async function applyTimetableSheet(input: z.input<typeof sheetSchema>): Promise<ActionState> {
+  const user = await requireTimetable();
+  const parsed = sheetSchema.safeParse(input);
+  if (!parsed.success) return FAIL;
+  const v = parsed.data;
+  const periodIds = [...new Set(v.cells.map((c) => c.period_id))];
+  const subjectIds = [...new Set(v.cells.map((c) => c.choice).filter((c) => c && c !== "free"))];
+  const db = createAdminClient();
+  const [{ data: cls }, { data: periods }, { data: subjects }] = await Promise.all([
+    db.from("classes").select("id").eq("id", v.class_id).eq("school_id", user.schoolId).maybeSingle(),
+    db.from("periods").select("id").eq("school_id", user.schoolId).eq("kind", "lesson").in("id", periodIds),
+    subjectIds.length ? db.from("subjects").select("id").eq("school_id", user.schoolId).in("id", subjectIds) : Promise.resolve({ data: [] as { id: string }[] }),
+  ]);
+  if (!cls || (periods ?? []).length !== periodIds.length || (subjects ?? []).length !== subjectIds.length) {
+    return { errors: { _form: "Choose from this school's subjects and periods." } };
+  }
+  if (!(await ownWeek(db, user, v.class_id, v.week))) return FAIL;
+  const [{ data: now }, { data: assigned }] = await Promise.all([
+    db.from("timetable_slots").select("period_id, subject_id, staff_id, classroom_id").eq("class_id", v.class_id).eq("week_start", v.week),
+    db.from("teacher_assignments").select("subject_id, staff_id").eq("class_id", v.class_id),
+  ]);
+  const current = new Map((now ?? []).map((r) => [r.period_id as string, r]));
+  const teacherOf = new Map<string, string>();
+  for (const t of assigned ?? []) if (!teacherOf.has(t.subject_id as string)) teacherOf.set(t.subject_id as string, t.staff_id as string);
+
+  const upserts: Record<string, unknown>[] = [];
+  const clears: string[] = [];
+  for (const c of v.cells) {
+    const had = current.get(c.period_id);
+    if (c.choice === "") { if (had) clears.push(c.period_id); continue; }
+    const subjectId = c.choice === "free" ? null : c.choice;
+    if (had && (had.subject_id ?? null) === subjectId) continue;
+    upserts.push({
+      school_id: user.schoolId, week_start: v.week, period_id: c.period_id, class_id: v.class_id, subject_id: subjectId,
+      staff_id: subjectId ? teacherOf.get(subjectId) ?? null : null, classroom_id: (had?.classroom_id as string | null | undefined) ?? null, created_by: user.id,
+    });
+  }
+  if (!upserts.length && !clears.length) return { ok: "Nothing to change: the timetable already matches the file." };
+  if (upserts.length) {
+    const { error } = await db.from("timetable_slots").upsert(upserts, { onConflict: "class_id,week_start,period_id" });
+    if (error) {
+      console.error("timetable import", error.code);
+      return error.code === "23503" || error.code === "P0001" ? { errors: { _form: "Choose from this school's subjects, teachers and rooms." } } : FAIL;
+    }
+  }
+  if (clears.length) {
+    const { error } = await db.from("timetable_slots").delete().eq("class_id", v.class_id).eq("week_start", v.week).in("period_id", clears);
+    if (error) return FAIL;
+  }
+  await audit(user, "timetable.import", "timetable_slots", null, { class_id: v.class_id, week: v.week, changed: upserts.length, cleared: clears.length });
+  revalidatePath("/timetable");
+  const n = upserts.length + clears.length;
+  return { ok: `Saved: ${n} lesson${n === 1 ? "" : "s"} changed.` };
 }
 
 // ------------------------------------------------------------------ classrooms (shown on the Devices page)

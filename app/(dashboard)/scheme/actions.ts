@@ -4,16 +4,16 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import ExcelJS from "exceljs";
 import { requireSchoolArea, type SchoolUser } from "@/lib/auth/session";
 import { isAdminRole } from "@/lib/auth/roles";
 import { requireFeature } from "@/lib/feature-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
 import { fieldErrors } from "@/lib/validation";
+import { readSheetGrid } from "@/lib/excel";
 import type { ActionState } from "@/components/forms/field";
 import {
-  MAX_NOTES, MAX_RESOURCE_BYTES, MAX_WEEKS, cleanLink, parseCsv, parseObjectives, parseSchemeSheet, resourceMime, weeksInTerm, type Term,
+  MAX_NOTES, MAX_RESOURCE_BYTES, MAX_WEEKS, cleanLink, parseObjectives, parseSchemeSheet, resourceMime, weeksInTerm, type Term,
 } from "@/lib/scheme";
 import { RESOURCE_BUCKET, canEditScheme, schemeById, schemeRights, touchScheme, weekById, type SchemeRights, type SchemeRow } from "@/lib/scheme-server";
 
@@ -299,23 +299,6 @@ export async function removeResource(_prev: ActionState, fd: FormData): Promise<
 
 // ------------------------------------------------------------------ a whole term from a spreadsheet
 
-async function sheetRows(file: File): Promise<string[][] | string> {
-  const name = file.name.toLowerCase();
-  if (name.endsWith(".csv")) return parseCsv(await file.text());
-  if (!name.endsWith(".xlsx")) return "Upload a CSV file or an Excel (.xlsx) workbook.";
-  const wb = new ExcelJS.Workbook();
-  try { await wb.xlsx.load(await file.arrayBuffer()); } catch { return "That file isn't a readable Excel (.xlsx) workbook."; }
-  const ws = wb.worksheets[0];
-  if (!ws) return "The workbook is empty.";
-  const grid: string[][] = [];
-  ws.eachRow({ includeEmpty: true }, (row) => {
-    const cells: string[] = [];
-    row.eachCell({ includeEmpty: true }, (c, col) => { cells[col - 1] = c.text?.trim() ?? ""; });
-    grid.push(Array.from(cells, (c) => c ?? ""));
-  });
-  return grid;
-}
-
 export async function importWeeks(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const ctx = await editable(String(fd.get("scheme_id") ?? ""));
   if (!ctx) return NOT_YOURS;
@@ -323,7 +306,7 @@ export async function importWeeks(_prev: ActionState, fd: FormData): Promise<Act
   const file = fd.get("file");
   if (!(file instanceof File) || file.size === 0) return { errors: { file: "Choose a file." } };
   if (file.size > 2 * 1024 * 1024) return { errors: { file: "Keep the file under 2 MB." } };
-  const grid = await sheetRows(file);
+  const grid = await readSheetGrid(file);
   if (typeof grid === "string") return { errors: { file: grid } };
   if (grid.length > 60) return { errors: { file: "That's more rows than a term has weeks." } };
   const { data: term } = await db.from("academic_terms").select("starts_on, ends_on, break_starts, break_ends").eq("id", scheme.term_id).single();
