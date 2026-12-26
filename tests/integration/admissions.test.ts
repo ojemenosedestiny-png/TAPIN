@@ -1,13 +1,13 @@
 /**
  * Step 8 part F, admissions, against the real database: two throwaway schools, deleted after (with their files).
- * Nothing is sent to anyone (messages are only queued, to made-up numbers, and deleted with the schools). OPay is faked.
+ * Nothing is sent to anyone (messages are only queued, to made-up numbers, and deleted with the schools). Flutterwave is faked.
  *
  *   RUN_RLS_TESTS=1 npx vitest run tests/integration/admissions.test.ts
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
-import type { OpayConfig, OpayStatus } from "@/lib/opay";
+import type { CheckoutConfig, CheckoutStatus } from "@/lib/flutterwave";
 import type { PayDeps } from "@/lib/admissions-server";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -27,15 +27,15 @@ const codes: Record<string, string> = {};
 const logins: string[] = [];
 const clients: Record<string, SupabaseClient> = {};
 
-const opay = new Map<string, OpayStatus>();
-const cfg: OpayConfig = { merchantId: "test", publicKey: "test", secretKey: "test", base: "https://sandbox.invalid", live: false };
+const opay = new Map<string, CheckoutStatus>();
+const cfg: CheckoutConfig = { key: "test" };
 const deps: PayDeps = {
   config: () => cfg,
-  create: async (_c, o) => ({ ok: true, url: `https://sandbox.invalid/pay/${o.reference}`, orderNo: `ORD-${o.reference.slice(-6)}` }),
+  create: async (_c, o) => ({ ok: true, url: `https://sandbox.invalid/pay/${o.reference}`, orderNo: null }),
   query: async (_c, reference) => opay.get(reference) ?? null,
   send: false,
 };
-const paid = (reference: string, naira: number): NonNullable<OpayStatus> => ({ status: "SUCCESS", amountNaira: naira, currency: "NGN", reference, orderNo: "ORD-1" });
+const paid = (reference: string, naira: number): NonNullable<CheckoutStatus> => ({ status: "SUCCESS", flutterwave: "successful", amountNaira: naira, currency: "NGN", reference, orderNo: "1001" });
 const pdf = (name = "birth.pdf") => new File([new TextEncoder().encode("%PDF-1.4\n%test\n")], name, { type: "application/pdf" });
 
 async function ins(table: string, row: Record<string, unknown>) {

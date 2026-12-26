@@ -1,11 +1,11 @@
 /**
  * Fees online (9b) against a real Supabase project: a throwaway school, cleaned up afterwards.
- * OPay is faked (no money moves) and WhatsApp messages are only queued, never sent.
+ * Flutterwave is faked (no money moves) and WhatsApp messages are only queued, never sent.
  *   RUN_RLS_TESTS=1 npx vitest run tests/integration/fees-online.test.ts
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { OpayConfig, OpayStatus } from "@/lib/opay";
+import type { CheckoutConfig, CheckoutStatus } from "@/lib/flutterwave";
 import type { FeeDeps } from "@/lib/fees-server";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -19,15 +19,15 @@ let db: SupabaseClient;
 let mod: typeof import("@/lib/fees-server");
 let answer: typeof import("@/lib/whatsapp-assistant-server").answer;
 
-const opay = new Map<string, OpayStatus>();
-const cfg: OpayConfig = { merchantId: "test", publicKey: "test", secretKey: "test", base: "https://sandbox.invalid", live: false };
+const opay = new Map<string, CheckoutStatus>();
+const cfg: CheckoutConfig = { key: "test" };
 const deps: FeeDeps = {
   config: () => cfg,
-  create: async (_c, o) => ({ ok: true, url: `https://sandbox.invalid/pay/${o.reference}`, orderNo: `ORD-${o.reference.slice(-6)}` }),
+  create: async (_c, o) => ({ ok: true, url: `https://sandbox.invalid/pay/${o.reference}`, orderNo: null }),
   query: async (_c, reference) => opay.get(reference) ?? null,
   sendNow: false,
 };
-const paid = (reference: string, naira: number): NonNullable<OpayStatus> => ({ status: "SUCCESS", amountNaira: naira, currency: "NGN", reference, orderNo: "ORD-1" });
+const paid = (reference: string, naira: number): NonNullable<CheckoutStatus> => ({ status: "SUCCESS", flutterwave: "successful", amountNaira: naira, currency: "NGN", reference, orderNo: "1001" });
 
 async function ins(table: string, row: Record<string, unknown>) {
   const { data, error } = await db.from(table).insert(row).select("id").single();
@@ -115,10 +115,10 @@ describe.skipIf(!enabled)("fees: paying online", () => {
     expect(receipts[0]!.vars).toEqual({ 1: "Ada", 2: "₦40,000", 3: "₦60,000", 4: expect.stringContaining("fees-online-test") });
   });
 
-  it("the rest of the bill paid makes it paid; a wrong amount from OPay is never credited", async () => {
+  it("the rest of the bill paid makes it paid; a wrong amount is never credited", async () => {
     const { code } = await bill(ids.ada);
     const short = await start(code, 6_000_000);
-    opay.set(short, paid(short, 5_000)); // OPay says less was paid than asked: not credited
+    opay.set(short, paid(short, 5_000)); // Flutterwave says less was paid than asked: not credited
     expect((await mod.settleFeePayment(db, short, deps)).status).toBe("pending");
     const ref = await start(code, 6_000_000);
     opay.set(ref, paid(ref, 60_000));

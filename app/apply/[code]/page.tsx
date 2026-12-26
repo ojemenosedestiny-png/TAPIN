@@ -20,10 +20,10 @@ export const metadata: Metadata = { title: "Your application", robots: { index: 
 type Params = Promise<{ code: string }>;
 type Search = Promise<{ ref?: string }>;
 
-// After OPay sends the parent back here with ?ref=.
+// After the payment page sends the parent back here with ?ref=.
 const AFTER: Partial<Record<PayStatus, { title: string; body: string }>> = {
   paid: { title: "Form fee received", body: "Thank you. The school has your application, and a confirmation is on its way to your WhatsApp." },
-  pending: { title: "Waiting for OPay", body: "OPay hasn't confirmed the payment yet. A transfer can take a few minutes. This page updates when it arrives." },
+  pending: { title: "Waiting for the payment", body: "The payment hasn't been confirmed yet. A transfer can take a few minutes. This page updates when it arrives." },
   failed: { title: "Payment didn't go through", body: "No money was taken. You can try again below." },
   cancelled: { title: "Payment cancelled", body: "No money was taken. You can try again below." },
   expired: { title: "That payment link expired", body: "No money was taken. You can start again below." },

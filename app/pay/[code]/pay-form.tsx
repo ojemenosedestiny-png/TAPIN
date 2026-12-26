@@ -16,8 +16,8 @@ export function PayForm({ code, owingNaira, minText }: { code: string; owingNair
         name="amount" label="Amount to pay (₦)" inputMode="decimal" autoComplete="off" defaultValue={owingNaira}
         hint={`Pay it all, or part now and the rest later. ${minText}`} error={state.errors?.amount} required
       />
-      <Button type="submit" className="motion-press h-11 w-full" disabled={pending}>{pending ? "Opening OPay…" : "Pay with OPay"}</Button>
-      <p className="text-center text-xs text-muted-foreground">Card, bank transfer or USSD on OPay&apos;s secure page. TapIn never sees your card.</p>
+      <Button type="submit" className="motion-press h-11 w-full" disabled={pending}>{pending ? "Opening the payment page…" : "Pay now"}</Button>
+      <p className="text-center text-xs text-muted-foreground">Card, bank transfer or USSD on Flutterwave&apos;s secure page. TapIn never sees your card.</p>
     </form>
   );
 }

@@ -10,7 +10,7 @@ import { Wordmark } from "@/components/brand/logo";
 import { StatusPill } from "@/components/dashboard/status-pill";
 import { PrintButton } from "@/app/(dashboard)/reports/print-button";
 import { settleInvoicePayment } from "@/lib/invoice-payments";
-import { opayConfig } from "@/lib/opay";
+import { checkoutConfig } from "@/lib/flutterwave";
 import { PayOnlineButton } from "./pay-button";
 
 export const metadata: Metadata = { title: "Invoice" };
@@ -21,9 +21,9 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const { paid: returned } = await searchParams;
   const user = await requireArea("invoices");
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  // Back from OPay: ask OPay how it went (never trust the address alone), before showing the invoice.
+  // Back from Flutterwave: ask Flutterwave how it went (never trust the address alone), before showing the invoice.
   const settled = returned ? await settleInvoicePayment(returned) : null;
-  const online = !!opayConfig();
+  const online = !!checkoutConfig();
   const supabase = await createClient();
   const [{ data: inv }, { data: seller }] = await Promise.all([
     supabase.from("invoices").select("id, school_id, number, period, lines, total, status, issued_at, paid_at, kind").eq("id", id).maybeSingle(),
@@ -46,7 +46,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
       {settled && settled.invoiceId === inv.id && (
         <p role="status" className={`mx-auto mb-4 max-w-3xl rounded-xl px-4 py-3 text-sm print:hidden ${settled.status === "paid" ? "bg-green-50 text-green-900" : settled.status === "pending" ? "bg-amber-50 text-amber-950" : "bg-red-50 text-red-900"}`}>
           {settled.status === "paid" ? "Payment received. Thank you: this invoice is paid."
-            : settled.status === "pending" ? "OPay hasn't confirmed the payment yet. This page will show it as paid once they do; refresh in a minute."
+            : settled.status === "pending" ? "Flutterwave hasn't confirmed the payment yet. This page will show it as paid once they do; refresh in a minute."
             : "The payment didn't go through. You can try again, or pay by bank transfer."}
         </p>
       )}

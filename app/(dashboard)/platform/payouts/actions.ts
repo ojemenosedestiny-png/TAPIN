@@ -12,7 +12,7 @@ import { processOutbox } from "@/lib/alerts";
 import { fieldErrors, idSchema } from "@/lib/validation";
 import type { ActionState } from "@/components/forms/field";
 
-/** TapIn marks an approved payout as sent (with the OPay / bank transfer reference) or failed. */
+/** TapIn marks an approved payout as sent (with the bank transfer reference) or failed. */
 export async function markPayout(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const actor = await requireArea("platform");
   const id = idSchema.safeParse(fd.get("payout_id"));
@@ -20,7 +20,7 @@ export async function markPayout(_prev: ActionState, fd: FormData): Promise<Acti
   if (!id.success || !action) return { errors: { _form: "Invalid payout." } };
   const reference = String(fd.get("reference") ?? "").trim();
   const note = String(fd.get("note") ?? "").trim().slice(0, 300) || null;
-  if (action === "paid" && !/^[A-Za-z0-9_\-/.:]{3,100}$/.test(reference)) return { errors: { reference: "Enter the transfer reference from OPay or the bank." } };
+  if (action === "paid" && !/^[A-Za-z0-9_\-/.:]{3,100}$/.test(reference)) return { errors: { reference: "Enter the transfer reference from the bank or Flutterwave." } };
   if (action === "failed" && !note) return { errors: { note: "Say why it failed (the school and parent will see it)." } };
   const db = createAdminClient();
   const r = await decidePayout(db, id.data, action, actor.id, action === "paid" ? reference : null, note);
@@ -50,12 +50,12 @@ export async function revealAccount(payoutId: string): Promise<{ number?: string
   }
 }
 
-/** TapIn types in the OPay pooled balance; the ledger is checked against it at once. */
+/** TapIn types in the pooled balance (Flutterwave); the ledger is checked against it at once. */
 export async function recordOpayBalance(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const actor = await requireArea("platform");
   const raw = String(fd.get("balance") ?? "").trim();
   const kobo = /^0+(\.0+)?$/.test(raw) ? 0 : parseNairaToKobo(raw);
-  if (kobo === null) return { errors: { balance: "Enter the OPay balance in naira, e.g. 1250000.50" } };
+  if (kobo === null) return { errors: { balance: "Enter the Flutterwave balance in naira, e.g. 1250000.50" } };
   const note = String(fd.get("note") ?? "").trim().slice(0, 300) || null;
   const r = await reconcile(createAdminClient(), { source: "manual", opayBalanceKobo: kobo, enteredBy: actor.id, note });
   revalidatePath("/platform/payouts");

@@ -60,7 +60,7 @@ export function SettingsForm({ s, classes }: { s: Settings; classes: { id: strin
             <span className="block text-muted-foreground">Families can apply on your TapIn address, and the front page shows &quot;Apply for admission&quot;.</span></span>
         </label>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field name="form_fee" label="Form fee (₦)" inputMode="decimal" defaultValue={s.feeNaira} error={e.form_fee} hint="0 for free. Paid with OPay into the school fees wallet." />
+          <Field name="form_fee" label="Form fee (₦)" inputMode="decimal" defaultValue={s.feeNaira} error={e.form_fee} hint="0 for free. Paid online into the school fees wallet." />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="intro">Words at the top of the form (optional)</Label>

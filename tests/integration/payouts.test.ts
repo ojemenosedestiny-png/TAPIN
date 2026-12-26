@@ -139,7 +139,7 @@ describe.skipIf(!enabled)("payouts, withdrawals, refunds", () => {
     expect(st?.csv).toMatch(/,payout,"Paid ₦1,850 to bank \(ref OPAY-T-1\); fees ₦150",-2000\.00,0\.00/);
   });
 
-  it("the books check: balanced ledger; a wrong OPay balance alerts TapIn", async () => {
+  it("the books check: balanced ledger; a wrong Flutterwave balance alerts TapIn", async () => {
     const alerts: string[] = [];
     const alert = async (t: string) => { alerts.push(t); return true; };
     const pool = Number((await db.rpc("ledger_pool")).data);

@@ -58,7 +58,7 @@ export async function deleteDocument(_prev: ActionState, form: FormData): Promis
   return { ok: "Removed." };
 }
 
-/** Opens OPay's checkout for the form fee. */
+/** Opens the Flutterwave checkout for the form fee. */
 export async function payFormFee(_prev: ActionState, form: FormData): Promise<ActionState> {
   const code = String(form.get("code") ?? "");
   if (!APPLICATION_CODE.test(code)) return { errors: { _form: "This application wasn't found." } };

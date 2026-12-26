@@ -3,14 +3,14 @@
  * who is asking: the office pages check the role, the feature and the school; the public form and status page go by
  * the school's address and the family's private code.
  *
- * The form fee goes through OPay like school fees: TapIn asks OPay how a payment stands (signed; never trusts who
+ * The form fee goes through Flutterwave like school fees: TapIn asks Flutterwave how a payment stands (signed; never trusts who
  * called), then the ledger moves the money from the school's clearing wallet to its school_fees wallet under
  * "adm:<reference>", so it counts once, and it is paid out with the school's fees.
  * Children's names never go into logs or error messages.
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createCashier, opayConfig, opayPaid, queryCashier, type OpayConfig } from "@/lib/opay";
+import { createCheckout, checkoutConfig, checkoutPaid, queryCheckout, type CheckoutConfig } from "@/lib/flutterwave";
 import { ensureWallet, post, transfer } from "@/lib/wallet";
 import { processOutbox } from "@/lib/alerts";
 import { schoolHas } from "@/lib/plans";
@@ -215,12 +215,12 @@ export async function removeDocument(db: Db, code: string, documentId: string): 
 
 // ------------------------------------------------------------------ the form fee
 
-export type PayDeps = { config?: () => OpayConfig | null; create?: typeof createCashier; query?: typeof queryCashier; send?: boolean };
+export type PayDeps = { config?: () => CheckoutConfig | null; create?: typeof createCheckout; query?: typeof queryCheckout; send?: boolean };
 export type PayStatus = "pending" | "paid" | "failed" | "cancelled" | "expired" | "unknown";
 
-/** A pending form-fee payment and the OPay link to pay it. */
+/** A pending form-fee payment and the Flutterwave link to pay it. */
 export async function startAdmissionPayment(db: Db, code: string, o: { clientIp?: string } = {}, deps: PayDeps = {}): Promise<Result<{ url: string; reference: string }>> {
-  const cfg = (deps.config ?? opayConfig)();
+  const cfg = (deps.config ?? checkoutConfig)();
   if (!cfg) return { ok: false, error: "Online payment isn't switched on yet. Please pay the form fee at the school office." };
   const a = await applicationByCode(db, code);
   if (!a) return { ok: false, error: "This application wasn't found." };
@@ -231,38 +231,38 @@ export async function startAdmissionPayment(db: Db, code: string, o: { clientIp?
   const { data: row, error } = await db.from("admission_payments").insert({ school_id: a.schoolId, application_id: a.id, reference, amount_kobo: a.feeKobo }).select("id").single();
   if (error || !row) { console.error("admission payment insert", error?.code); return { ok: false, error: "Sorry, the payment couldn't be started just now. Please try again in a minute." }; }
   const back = `${SITE_URL}/apply/${a.code}?ref=${reference}`;
-  const r = await (deps.create ?? createCashier)(cfg, {
-    reference, amountNaira: a.feeKobo / 100, returnUrl: back, cancelUrl: back, callbackUrl: `${SITE_URL}/api/opay/callback`,
-    description: `Application form fee, ${a.school}`.slice(0, 100), user: { id: a.id, name: "Applicant" }, clientIp: o.clientIp,
+  const r = await (deps.create ?? createCheckout)(cfg, {
+    reference, amountNaira: a.feeKobo / 100, returnUrl: back,
+    description: `Application form fee, ${a.school}`.slice(0, 100), user: { id: a.id, name: "Applicant" },
   });
   if (!r.ok) {
     await db.from("admission_payments").update({ status: "failed", provider_status: { error: r.error.slice(0, 200) } }).eq("id", row.id);
-    return { ok: false, error: "Sorry, OPay didn't answer just now. Please try again in a few minutes." };
+    return { ok: false, error: "Sorry, the payment page didn't open just now. Please try again in a few minutes." };
   }
   if (r.orderNo) await db.from("admission_payments").update({ provider_order: r.orderNo.slice(0, 100) }).eq("id", row.id);
   return { ok: true, url: r.url, reference };
 }
 
-/** How a form-fee payment stands, after asking OPay if it's still pending. Counts the money once when paid. */
+/** How a form-fee payment stands, after asking Flutterwave if it's still pending. Counts the money once when paid. */
 export async function settleAdmissionPayment(db: Db, reference: string, deps: PayDeps = {}): Promise<{ status: PayStatus; code?: string }> {
   if (!ADM_PAY_REF.test(reference)) return { status: "unknown" };
   const { data } = await db.from("admission_payments").select("id, school_id, application_id, reference, amount_kobo, status, admission_applications(code)").eq("reference", reference).maybeSingle();
   if (!data) return { status: "unknown" };
   const code = (data.admission_applications as unknown as { code: string } | null)?.code;
   if (data.status !== "pending") return { status: data.status as PayStatus, code };
-  const cfg = (deps.config ?? opayConfig)();
+  const cfg = (deps.config ?? checkoutConfig)();
   if (!cfg) return { status: "pending", code };
-  const s = await (deps.query ?? queryCashier)(cfg, reference);
+  const s = await (deps.query ?? queryCheckout)(cfg, reference);
   const now = new Date().toISOString();
   const seen = s ? { status: s.status, amount_naira: s.amountNaira, currency: s.currency, order: s.orderNo } : null;
   const amountKobo = Number(data.amount_kobo);
 
-  if (opayPaid(s, reference, amountKobo / 100)) {
+  if (checkoutPaid(s, reference, amountKobo / 100)) {
     const school = data.school_id as string;
     const [clearing, fees] = await Promise.all([ensureWallet(school, "clearing", {}, db), ensureWallet(school, "school_fees", {}, db)]);
     const posted = await post({
       school, reference: admissionLedgerReference(reference), kind: "admission_fee", lines: transfer(clearing, fees, amountKobo),
-      description: "Application form fee paid online", meta: { admission_payment_id: data.id, opay_order: s!.orderNo },
+      description: "Application form fee paid online", meta: { admission_payment_id: data.id, flutterwave_id: s!.orderNo },
     }, db);
     if (!posted.ok) throw new Error(`admission fee ledger: ${posted.reason}`); // a system wallet can't refuse: try again next sweep
     const { data: moved } = await db.from("admission_payments").update({
@@ -271,7 +271,7 @@ export async function settleAdmissionPayment(db: Db, reference: string, deps: Pa
     if (moved?.length) {
       await db.from("audit_logs").insert({
         school_id: school, actor_id: null, action: "admissions.fee_paid", entity: "admission_payments", entity_id: data.id,
-        details: { reference, amount_kobo: amountKobo, provider: "opay" },
+        details: { reference, amount_kobo: amountKobo, provider: "flutterwave" },
       }).then(({ error }) => error && console.error("admission fee audit", error.code));
       const { data: app } = await db.from("admission_applications").update({ status: "new", paid_at: now })
         .eq("id", data.application_id).eq("status", "unpaid").select(APP_COLS).maybeSingle();
@@ -279,19 +279,14 @@ export async function settleAdmissionPayment(db: Db, reference: string, deps: Pa
     }
     return { status: "paid", code };
   }
-  if (s && (s.status === "FAIL" || s.status === "CLOSE")) {
-    const status = s.status === "FAIL" ? "failed" : "cancelled";
-    await db.from("admission_payments").update({ status, checked_at: now, provider_status: seen }).eq("id", data.id).eq("status", "pending");
-    return { status, code };
-  }
   await db.from("admission_payments").update({ checked_at: now }).eq("id", data.id).eq("status", "pending");
   return { status: "pending", code };
 }
 
-/** Every 2 minutes: pending form-fee payments are checked with OPay, and links nobody paid are expired. */
+/** Every 2 minutes: pending form-fee payments are checked with Flutterwave, and links nobody paid are expired. */
 export async function sweepAdmissionPayments(db: Db, deps: PayDeps = {}, now = new Date()): Promise<{ checked: number; paid: number; expired: number }> {
   const out = { checked: 0, paid: 0, expired: 0 };
-  if (!(deps.config ?? opayConfig)()) return out;
+  if (!(deps.config ?? checkoutConfig)()) return out;
   const { data } = await db.from("admission_payments").select("reference, created_at").eq("status", "pending")
     .lt("created_at", new Date(now.getTime() - 60_000).toISOString()).order("checked_at", { ascending: true, nullsFirst: true }).limit(20);
   for (const t of data ?? []) {

@@ -15,7 +15,7 @@ export const TEST_LABEL: Record<TestKind, string> = { test: "entrance test", int
 
 export const APPLICATION_CODE = /^[0-9a-f]{16}$/;
 export const ADM_PAY_REF = /^TAPIN-ADM-[0-9A-F]{12}$/;
-/** A link nobody paid is given up after 6 hours (OPay's checkout has long closed by then). */
+/** A link nobody paid is given up after 6 hours (the checkout closed after 30 minutes). */
 export const ADM_PAYMENT_EXPIRE_MS = 6 * 60 * 60_000;
 /** Unpaid applications are deleted after 7 days; a declined family's documents after 6 months. */
 export const UNPAID_KEEP_DAYS = 7;

@@ -167,7 +167,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                   <li key={p.reference} className="flex items-center justify-between gap-3 py-2.5">
                     <span className="min-w-0">
                       <span className="block tabular-nums text-ink">{formatKobo(p.amountKobo)}</span>
-                      <span className="block text-xs text-muted-foreground">{stamp(p.paidAt ?? p.createdAt)} · OPay</span>
+                      <span className="block text-xs text-muted-foreground">{stamp(p.paidAt ?? p.createdAt)} · Online</span>
                     </span>
                     <StatusPill tone={p.status === "paid" ? "green" : p.status === "pending" ? "amber" : "slate"}>{PAY_LABEL[p.status] ?? p.status}</StatusPill>
                   </li>

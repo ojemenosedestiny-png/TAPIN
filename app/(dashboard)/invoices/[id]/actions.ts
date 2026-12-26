@@ -9,16 +9,16 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAudit } from "@/lib/audit";
 import { idSchema } from "@/lib/validation";
 import { checkRateLimitShared } from "@/lib/rate-limit-shared";
-import { createCashier, newInvoiceReference, opayConfig } from "@/lib/opay";
+import { createCheckout, newInvoiceReference, checkoutConfig } from "@/lib/flutterwave";
 import type { ActionState } from "@/components/forms/field";
 
-/** Pays an unpaid invoice with OPay (card, bank transfer or USSD): opens OPay's payment page. School admins only. */
+/** Pays an unpaid invoice with Flutterwave (card, bank transfer or USSD): opens Flutterwave's payment page. School admins only. */
 export async function payInvoiceOnline(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireArea("invoices");
   if (!isAdminRole(user.role) || !user.schoolId) return { errors: { _form: "Only the school's admin can pay its invoices." } };
   const id = idSchema.safeParse(formData.get("id"));
   if (!id.success) return { errors: { _form: "Invalid invoice." } };
-  const cfg = opayConfig();
+  const cfg = checkoutConfig();
   if (!cfg) return { errors: { _form: "Online payment isn't switched on yet. Please pay by bank transfer." } };
   if (!(await checkRateLimitShared(`invpay:${user.id}`, { max: 10, windowMs: 60 * 60_000 })).ok) return { errors: { _form: "Too many tries. Please wait a little." } };
 
@@ -35,10 +35,10 @@ export async function payInvoiceOnline(_prev: ActionState, formData: FormData): 
   const { error } = await db.from("invoice_payments").insert({ invoice_id: inv.id, school_id: inv.school_id, reference, amount: Number(inv.total), started_by: user.id });
   if (error) return { errors: { _form: "Could not start the payment. Please try again." } };
 
-  const r = await createCashier(cfg, {
+  const r = await createCheckout(cfg, {
     reference, amountNaira: Number(inv.total), description: `Invoice ${inv.number}`,
-    returnUrl: `${origin}/invoices/${inv.id}?paid=${reference}`, cancelUrl: `${origin}/invoices/${inv.id}`, callbackUrl: `${origin}/api/opay/callback`,
-    user: { id: user.id, name: user.name, email: user.email }, clientIp: h.get("x-forwarded-for")?.split(",")[0]?.trim(),
+    returnUrl: `${origin}/invoices/${inv.id}?paid=${reference}`,
+    user: { id: user.id, name: user.name, email: user.email },
   });
   if (!r.ok) {
     await db.from("invoice_payments").update({ status: "failed" }).eq("reference", reference);

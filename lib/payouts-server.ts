@@ -80,7 +80,7 @@ export async function requestFeesPayout(db: Db, schoolId: string, actor: string 
   const r = await rpc(db, "payout_settle_fees", { p_school: schoolId, p_actor: actor });
   if (r.ok) {
     const { data: school } = await db.from("schools").select("name").eq("id", schoolId).maybeSingle();
-    await alert(`${school?.name ?? "A school"} asked for a school-fees payout of ${formatKobo(Number(r.net_kobo))} to ${String(r.bank_name)} ****${String(r.account_last4)}. Send it from the OPay pool, then mark it paid on the Payouts page.`).catch(() => false);
+    await alert(`${school?.name ?? "A school"} asked for a school-fees payout of ${formatKobo(Number(r.net_kobo))} to ${String(r.bank_name)} ****${String(r.account_last4)}. Send it from the Flutterwave account, then mark it paid on the Payouts page.`).catch(() => false);
   }
   return r;
 }
@@ -276,7 +276,7 @@ export async function alertOwner(text: string): Promise<boolean> {
 export type ReconcileStatus = "ok" | "mismatch" | "no_balance" | "books_broken";
 
 /**
- * Compare the ledger's pooled money with the OPay balance. A manual check records the balance TapIn typed in;
+ * Compare the ledger's pooled money with the Flutterwave balance. A manual check records the balance TapIn typed in;
  * the daily check uses the latest balance entered in the last 24 hours. Anything but OK alerts TapIn.
  */
 export async function reconcile(db: Db, o: { source: "manual" | "cron"; opayBalanceKobo?: number | null; enteredBy?: string | null; note?: string | null; alert?: (text: string) => Promise<boolean> }) {

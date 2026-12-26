@@ -113,7 +113,7 @@ export async function recordPayment(_prev: ActionState, fd: FormData): Promise<A
   return done(`${formatKobo(parsed.data.amount)} recorded.`);
 }
 
-/** Undo a payment recorded by mistake (office payments only; OPay payments are refunded, not voided). */
+/** Undo a payment recorded by mistake (office payments only; online payments are refunded, not voided). */
 export async function voidPayment(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const { user, db } = await feeAdmin();
   const id = idSchema.safeParse(fd.get("id"));

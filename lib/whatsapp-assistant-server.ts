@@ -343,7 +343,7 @@ async function balances(db: Db, kids: Child[]): Promise<string> {
   return ["Wallet balance:", ...kids.map((k) => balanceLine(k.first, b.get(k.id)?.balanceKobo ?? 0, b.get(k.id)?.frozen))].join("\n");
 }
 
-/** An OPay link to add money to one child's wallet. An amount outside the school's limits asks again. */
+/** A Flutterwave link to add money to one child's wallet. An amount outside the school's limits asks again. */
 async function topupLink(db: Db, phone: string, parentFull: string | null, kid: Child, amountKobo: number, deps: TopupDeps, now: Date): Promise<string> {
   const limits = await topupLimits(db, kid.schoolId);
   const problem = topupAmountProblem(amountKobo, limits);

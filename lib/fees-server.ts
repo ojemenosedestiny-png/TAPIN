@@ -1,10 +1,10 @@
 /**
  * School fees online (9b), server only.
  *
- * startFeePayment: a pending fee payment and an OPay checkout link, for any amount up to what's owed.
- * settleFeePayment: asks OPay how the payment stands (signed; never trusts who called) and, when it's paid in full,
+ * startFeePayment: a pending fee payment and an Flutterwave checkout link, for any amount up to what's owed.
+ * settleFeePayment: asks Flutterwave how the payment stands (signed; never trusts who called) and, when it's paid in full,
  *   moves the money from the school's clearing wallet to its school_fees wallet through the ledger. The ledger
- *   reference is "fee:<reference>", so however often OPay calls back, the payment counts once. The bill updates
+ *   reference is "fee:<reference>", so however often Flutterwave calls back, the payment counts once. The bill updates
  *   itself (a trigger), and the receipt goes to the child's parents on WhatsApp.
  * sweepFeePayments: catches payments whose callback never came, and expires abandoned links.
  * sendBills / sendFeeReminders: the bill message, and reminders 7 days before the due date, on the day, then weekly.
@@ -12,7 +12,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { PAUSED_MONEY, isSuspended } from "@/lib/suspension";
 import { SITE_URL } from "@/lib/site";
-import { createCashier, opayConfig, opayPaid, queryCashier, type OpayConfig } from "@/lib/opay";
+import { createCheckout, checkoutConfig, checkoutPaid, queryCheckout, type CheckoutConfig } from "@/lib/flutterwave";
 import { ensureWallet, post, transfer } from "@/lib/wallet";
 import { formatKobo } from "@/lib/money";
 import { processOutbox } from "@/lib/alerts";
@@ -27,9 +27,9 @@ type Db = SupabaseClient;
 export type FeePaymentStatus = "pending" | "paid" | "failed" | "cancelled" | "expired" | "unknown";
 
 export type FeeDeps = {
-  config?: () => OpayConfig | null;
-  create?: typeof createCashier;
-  query?: typeof queryCashier;
+  config?: () => CheckoutConfig | null;
+  create?: typeof createCheckout;
+  query?: typeof queryCheckout;
   /** Send the receipt straight away (the 2-minute cron would otherwise). Off in tests. */
   sendNow?: boolean;
 };
@@ -68,9 +68,9 @@ export async function billByCode(db: Db, code: string): Promise<PublicBill | nul
 
 export type StartResult = { ok: true; url: string; reference: string } | { ok: false; error: string };
 
-/** A pending online payment on a bill and the OPay link to pay it. */
+/** A pending online payment on a bill and the Flutterwave link to pay it. */
 export async function startFeePayment(db: Db, o: { code: string; amountKobo: number; source?: "link" | "whatsapp"; clientIp?: string }, deps: FeeDeps = {}): Promise<StartResult> {
-  const cfg = (deps.config ?? opayConfig)();
+  const cfg = (deps.config ?? checkoutConfig)();
   if (!cfg) return { ok: false, error: "Online payment isn't switched on yet. Please pay at the school office." };
   const bill = await billByCode(db, o.code);
   if (!bill) return { ok: false, error: "This bill wasn't found. Please check the link with the school." };
@@ -89,13 +89,13 @@ export async function startFeePayment(db: Db, o: { code: string; amountKobo: num
     return { ok: false, error: "Sorry, the payment couldn't be started just now. Please try again in a minute." };
   }
   const back = `${SITE_URL}/pay/${bill.code}?ref=${reference}`;
-  const r = await (deps.create ?? createCashier)(cfg, {
-    reference, amountNaira: o.amountKobo / 100, returnUrl: back, cancelUrl: back, callbackUrl: `${SITE_URL}/api/opay/callback`,
-    description: `${bill.term} fees for ${bill.first}`, user: { id: bill.studentId, name: `Parent of ${bill.first}` }, clientIp: o.clientIp,
+  const r = await (deps.create ?? createCheckout)(cfg, {
+    reference, amountNaira: o.amountKobo / 100, returnUrl: back,
+    description: `${bill.term} fees for ${bill.first}`, user: { id: bill.studentId, name: `Parent of ${bill.first}` },
   });
   if (!r.ok) {
     await db.from("fee_payments").update({ status: "failed", provider_status: { error: r.error.slice(0, 200) } }).eq("id", row.id);
-    return { ok: false, error: "Sorry, OPay didn't answer just now. Please try again in a few minutes." };
+    return { ok: false, error: "Sorry, the payment page didn't open just now. Please try again in a few minutes." };
   }
   if (r.orderNo) await db.from("fee_payments").update({ provider_order: r.orderNo.slice(0, 100) }).eq("id", row.id);
   return { ok: true, url: r.url, reference };
@@ -106,7 +106,7 @@ type PaymentRow = {
   fee_bills: { code: string; status: string } | null;
 };
 
-/** How an online payment stands, after asking OPay if it's still pending. Counts the money once when paid. */
+/** How an online payment stands, after asking Flutterwave if it's still pending. Counts the money once when paid. */
 export async function settleFeePayment(db: Db, reference: string, deps: FeeDeps = {}): Promise<{ status: FeePaymentStatus; code?: string }> {
   if (!FEE_PAY_REF.test(reference)) return { status: "unknown" };
   const { data } = await db.from("fee_payments").select("id, school_id, bill_id, student_id, reference, amount_kobo, status, method, fee_bills(code, status)")
@@ -115,19 +115,19 @@ export async function settleFeePayment(db: Db, reference: string, deps: FeeDeps 
   if (!p) return { status: "unknown" };
   const code = p.fee_bills?.code;
   if (p.status !== "pending") return { status: p.status as FeePaymentStatus, code };
-  const cfg = (deps.config ?? opayConfig)();
+  const cfg = (deps.config ?? checkoutConfig)();
   if (!cfg) return { status: "pending", code };
 
-  const s = await (deps.query ?? queryCashier)(cfg, reference);
+  const s = await (deps.query ?? queryCheckout)(cfg, reference);
   const now = new Date().toISOString();
   const seen = s ? { status: s.status, amount_naira: s.amountNaira, currency: s.currency, order: s.orderNo } : null;
   const amountKobo = Number(p.amount_kobo);
 
-  if (opayPaid(s, reference, amountKobo / 100)) {
+  if (checkoutPaid(s, reference, amountKobo / 100)) {
     const [clearing, fees] = await Promise.all([ensureWallet(p.school_id, "clearing", {}, db), ensureWallet(p.school_id, "school_fees", {}, db)]);
     const posted = await post({
       school: p.school_id, reference: feeLedgerReference(reference), kind: "fee_payment", lines: transfer(clearing, fees, amountKobo),
-      description: "School fees paid online", meta: { fee_payment_id: p.id, bill_id: p.bill_id, opay_order: s!.orderNo },
+      description: "School fees paid online", meta: { fee_payment_id: p.id, bill_id: p.bill_id, flutterwave_id: s!.orderNo },
     }, db);
     if (!posted.ok) throw new Error(`fee payment ledger: ${posted.reason}`); // a system wallet can't refuse: try again next sweep
     const { data: moved } = await db.from("fee_payments").update({
@@ -136,22 +136,17 @@ export async function settleFeePayment(db: Db, reference: string, deps: FeeDeps 
     if (moved?.length) {
       await db.from("audit_logs").insert({
         school_id: p.school_id, actor_id: null, action: "fees.paid_online", entity: "fee_payments", entity_id: p.id,
-        details: { reference, amount_kobo: amountKobo, provider: "opay" },
+        details: { reference, amount_kobo: amountKobo, provider: "flutterwave" },
       }).then(({ error }) => error && console.error("fee payment audit", error));
       if (p.fee_bills?.status === "cancelled") {
         await db.from("notifications").insert({
           school_id: p.school_id, kind: "fees", dedupe_key: `fee-cancelled-paid:${reference}`,
-          message: `A parent paid ${formatKobo(amountKobo)} online on a fee bill that was cancelled. Please refund them or record it elsewhere (OPay reference ${reference}).`,
+          message: `A parent paid ${formatKobo(amountKobo)} online on a fee bill that was cancelled. Please refund them or record it elsewhere (payment reference ${reference}).`,
         }).then(({ error }) => error && error.code !== "23505" && console.error("fee notice", error));
       }
       await queueReceipt(db, p, deps.sendNow ?? true);
     }
     return { status: "paid", code };
-  }
-  if (s && (s.status === "FAIL" || s.status === "CLOSE")) {
-    const status = s.status === "FAIL" ? "failed" : "cancelled";
-    await db.from("fee_payments").update({ status, checked_at: now, provider_status: seen }).eq("id", p.id).eq("status", "pending");
-    return { status, code };
   }
   await db.from("fee_payments").update({ checked_at: now }).eq("id", p.id).eq("status", "pending");
   return { status: "pending", code };
@@ -182,10 +177,10 @@ async function queueReceipt(db: Db, p: PaymentRow, sendNow: boolean) {
   else if (sendNow) await processOutbox(db, { schoolId: p.school_id, limit: 10 }).catch((e) => console.error("fee receipt send", e));
 }
 
-/** Every 2 minutes: pending online payments are checked with OPay, and links nobody paid are expired. */
+/** Every 2 minutes: pending online payments are checked with Flutterwave, and links nobody paid are expired. */
 export async function sweepFeePayments(db: Db, deps: FeeDeps = {}, now = new Date()): Promise<{ checked: number; paid: number; expired: number }> {
   const out = { checked: 0, paid: 0, expired: 0 };
-  if (!(deps.config ?? opayConfig)()) return out;
+  if (!(deps.config ?? checkoutConfig)()) return out;
   const { data } = await db.from("fee_payments").select("reference, created_at").eq("status", "pending").eq("method", "opay")
     .lt("created_at", new Date(now.getTime() - 60_000).toISOString())
     .order("checked_at", { ascending: true, nullsFirst: true }).limit(20);

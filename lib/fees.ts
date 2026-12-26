@@ -10,7 +10,7 @@ export const FEE_PAY_REF = /^TAPIN-FEE-[0-9A-F]{12}$/;
 export const BILL_CODE = /^[0-9a-f]{16}$/;
 /** The smallest online part payment (unless less than that is owed). */
 export const FEE_MIN_PAYMENT_KOBO = 100_000; // ₦1,000
-/** Pending online payments are checked with OPay until this old, then marked expired (the checkout lasts 30 minutes). */
+/** Pending online payments are checked with Flutterwave until this old, then marked expired (the checkout lasts 30 minutes). */
 export const FEE_PAYMENT_EXPIRE_MS = 6 * 60 * 60_000;
 
 /** TAPIN-FEE-1A2B3C4D5E6F */
@@ -18,7 +18,7 @@ export function newFeePaymentReference(): string {
   return `TAPIN-FEE-${randomBytes(6).toString("hex").toUpperCase()}`;
 }
 
-/** The ledger reference for an online fee payment: one per OPay payment, so it can only ever count once. */
+/** The ledger reference for an online fee payment: one per online payment, so it can only ever count once. */
 export function feeLedgerReference(reference: string): string {
   return `fee:${reference}`;
 }

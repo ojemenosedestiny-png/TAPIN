@@ -5,7 +5,7 @@ import {
 } from "@/lib/fees";
 
 describe("online fee payments", () => {
-  it("makes a reference OPay and the ledger can't confuse with anything else", () => {
+  it("makes a reference Flutterwave and the ledger can't confuse with anything else", () => {
     const ref = newFeePaymentReference();
     expect(ref).toMatch(FEE_PAY_REF);
     expect(newFeePaymentReference()).not.toBe(ref);

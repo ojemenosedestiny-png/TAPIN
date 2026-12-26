@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   if (!isCronRequest(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const started = Date.now();
   const db = createAdminClient();
-  // Wallet top-ups whose OPay callback didn't arrive (their receipts then go out in the batch below).
+  // Wallet top-ups whose Flutterwave webhook didn't arrive (their receipts then go out in the batch below).
   const topups = await sweepTopups(db).catch((e) => ({ error: (e as Error).message }));
   const fees = await sweepFeePayments(db).catch((e) => ({ error: (e as Error).message }));
   const admissionFees = await sweepAdmissionPayments(db).catch((e) => ({ error: (e as Error).message }));

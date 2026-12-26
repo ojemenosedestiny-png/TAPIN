@@ -5,7 +5,7 @@
  */
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
-/** Nigerian banks (CBN / NIBSS codes). OPay's own codes may differ; mapped when OPay transfers are switched on. */
+/** Nigerian banks (CBN / NIBSS codes). Flutterwave's codes may differ; mapped when automatic transfers are switched on. */
 export const BANKS: { code: string; name: string }[] = [
   { code: "044", name: "Access Bank" },
   { code: "023", name: "Citibank" },

@@ -1,11 +1,11 @@
 /**
  * Wallet top-ups against a real Supabase project (throwaway school, cleaned up).
- * OPay is faked (no money moves) and receipts are only queued, never sent.
+ * Flutterwave is faked (no money moves) and receipts are only queued, never sent.
  *   RUN_RLS_TESTS=1 npx vitest run tests/integration/topups.test.ts
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { OpayConfig, OpayStatus } from "@/lib/opay";
+import type { CheckoutConfig, CheckoutStatus } from "@/lib/flutterwave";
 import type { TopupDeps } from "@/lib/topups-server";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -20,16 +20,16 @@ let mod: typeof import("@/lib/topups-server");
 let answer: typeof import("@/lib/whatsapp-assistant-server").answer;
 let audit: typeof import("@/lib/wallet").audit;
 
-// Fake OPay: what it says about each reference.
-const opay = new Map<string, OpayStatus>();
-const cfg: OpayConfig = { merchantId: "test", publicKey: "test", secretKey: "test", base: "https://sandbox.invalid", live: false };
+// Fake Flutterwave: what it says about each reference.
+const opay = new Map<string, CheckoutStatus>();
+const cfg: CheckoutConfig = { key: "test" };
 const deps: TopupDeps = {
   config: () => cfg,
   create: async (_c, o) => ({ ok: true, url: `https://sandbox.invalid/pay/${o.reference}`, orderNo: `ORD-${o.reference.slice(-6)}` }),
   query: async (_c, reference) => opay.get(reference) ?? null,
   sendNow: false,
 };
-const paid = (reference: string, naira: number): NonNullable<OpayStatus> => ({ status: "SUCCESS", amountNaira: naira, currency: "NGN", reference, orderNo: "ORD-1" });
+const paid = (reference: string, naira: number): NonNullable<CheckoutStatus> => ({ status: "SUCCESS", flutterwave: "successful", amountNaira: naira, currency: "NGN", reference, orderNo: "1001" });
 
 async function ins(table: string, row: Record<string, unknown>) {
   const { data, error } = await db.from(table).insert(row).select("id").single();
@@ -67,7 +67,7 @@ describe.skipIf(!enabled)("wallet top-ups", () => {
     if (db && ids.school) await db.from("schools").delete().eq("id", ids.school);
   });
 
-  it("a parent tops up on WhatsApp: child, amount, OPay link", async () => {
+  it("a parent tops up on WhatsApp: child, amount, payment link", async () => {
     expect((await answer(db, PHONE, "0", new Date(), deps)).reply).toContain("9 Top up wallet");
     expect((await answer(db, PHONE, "9", new Date(), deps)).reply).toBe("Which child is the top-up for? Reply with a number:\n1 Ada\n2 Kola");
     expect((await answer(db, PHONE, "1", new Date(), deps)).reply).toMatch(/^How much would you like to add to Ada's wallet\?/);
@@ -84,7 +84,7 @@ describe.skipIf(!enabled)("wallet top-ups", () => {
     expect(r.reply).toContain("add ₦1,500 to Kola's wallet");
   });
 
-  it("credits nothing until OPay confirms the right amount", async () => {
+  it("credits nothing until Flutterwave confirms the right amount", async () => {
     const ref = await topupFor(ids.ada, 300_000);
     opay.set(ref, { ...paid(ref, 3000), status: "PENDING" });
     expect((await mod.settleTopup(db, ref, deps)).status).toBe("pending");
@@ -116,14 +116,17 @@ describe.skipIf(!enabled)("wallet top-ups", () => {
     expect(r.reply).toBe("Wallet balance:\nAda: ₦5,000\nKola: ₦0");
   });
 
-  it("a failed or cancelled payment moves no money", async () => {
+  it("a failed card moves no money, and a retry on the same link still counts", async () => {
     const ref = await topupFor(ids.kola, 100_000);
-    opay.set(ref, { ...paid(ref, 1000), status: "FAIL" });
-    expect((await mod.settleTopup(db, ref, deps)).status).toBe("failed");
+    opay.set(ref, { ...paid(ref, 1000), status: "PENDING", flutterwave: "failed" });
+    expect((await mod.settleTopup(db, ref, deps)).status).toBe("pending");
     expect(await balance(ids.kola)).toBe(0);
+    opay.set(ref, paid(ref, 1000)); // the parent tried another card on the same checkout
+    expect((await mod.settleTopup(db, ref, deps)).status).toBe("paid");
+    expect(await balance(ids.kola)).toBe(100_000);
   });
 
-  it("the sweep catches a lost callback and expires abandoned links", async () => {
+  it("the sweep catches a lost webhook and expires abandoned links", async () => {
     const lost = await topupFor(ids.kola, 100_000);
     const abandoned = await topupFor(ids.kola, 100_000);
     await db.from("topups").update({ created_at: new Date(Date.now() - 5 * 60_000).toISOString() }).eq("reference", lost);
@@ -133,7 +136,7 @@ describe.skipIf(!enabled)("wallet top-ups", () => {
     await mod.sweepTopups(db, deps);
     const { data } = await db.from("topups").select("reference, status").in("reference", [lost, abandoned]);
     expect(Object.fromEntries((data ?? []).map((t) => [t.reference, t.status]))).toEqual({ [lost]: "paid", [abandoned]: "expired" });
-    expect(await balance(ids.kola)).toBe(100_000);
+    expect(await balance(ids.kola)).toBe(200_000); // the retried top-up above, and the lost one
   });
 
   it("money for a closed wallet is flagged for a refund, not lost", async () => {

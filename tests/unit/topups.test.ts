@@ -5,7 +5,7 @@ import {
 import { menuText, parseCommand } from "@/lib/whatsapp-assistant";
 
 describe("top-up references", () => {
-  it("are unique and in OPay's allowed shape", () => {
+  it("are unique and in an allowed shape", () => {
     const a = newTopupReference();
     expect(a).toMatch(TOPUP_REF);
     expect(newTopupReference()).not.toBe(a);

@@ -13,8 +13,8 @@ export function PayFee({ code, feeText }: { code: string; feeText: string }) {
     <form action={action} className="space-y-3">
       <FormError state={state} />
       <input type="hidden" name="code" value={code} />
-      <Button type="submit" className="motion-press h-11 w-full" disabled={pending}>{pending ? "Opening OPay…" : `Pay ${feeText} with OPay`}</Button>
-      <p className="text-center text-xs text-muted-foreground">Card, bank transfer or USSD on OPay&apos;s secure page. TapIn never sees your card.</p>
+      <Button type="submit" className="motion-press h-11 w-full" disabled={pending}>{pending ? "Opening the payment page…" : `Pay ${feeText}`}</Button>
+      <p className="text-center text-xs text-muted-foreground">Card, bank transfer or USSD on Flutterwave&apos;s secure page. TapIn never sees your card.</p>
     </form>
   );
 }

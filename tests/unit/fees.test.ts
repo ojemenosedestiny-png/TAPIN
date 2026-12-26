@@ -24,7 +24,7 @@ describe("fee forms", () => {
     expect(feeTermSchema.safeParse({ name: "First term", due_on: "20/01/2027" }).success).toBe(false);
   });
 
-  it("office payments are cash, bank transfer or POS, never OPay", () => {
+  it("office payments are cash, bank transfer or POS, never online", () => {
     expect(feePaymentSchema.safeParse({ bill_id: ID, method: "cash", amount: "20,000" }).success).toBe(true);
     expect(feePaymentSchema.safeParse({ bill_id: ID, method: "opay", amount: "20,000" }).success).toBe(false);
     expect(feePaymentSchema.safeParse({ bill_id: ID, method: "pos", amount: "20,000", note: "x".repeat(201) }).success).toBe(false);

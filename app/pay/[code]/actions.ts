@@ -9,7 +9,7 @@ import { parseNairaToKobo } from "@/lib/money";
 import { checkRateLimitShared } from "@/lib/rate-limit-shared";
 import type { ActionState } from "@/components/forms/field";
 
-/** The parent chose an amount: start the OPay checkout and send them there. */
+/** The parent chose an amount: start the Flutterwave checkout and send them there. */
 export async function payBill(_prev: ActionState, form: FormData): Promise<ActionState> {
   const code = String(form.get("code") ?? "");
   if (!BILL_CODE.test(code)) return { errors: { _form: "This bill wasn't found. Please check the link with the school." } };

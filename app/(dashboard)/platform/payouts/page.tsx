@@ -12,8 +12,8 @@ export const metadata: Metadata = { title: "Payouts" };
 const when = (iso: string) => new Date(iso).toLocaleString("en-NG", { timeZone: "Africa/Lagos", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 /**
- * TapIn's payout desk: approved payouts to send from the OPay pooled account (by hand until OPay transfers are
- * switched on), the books check against the OPay balance, and TapIn's fees per school.
+ * TapIn's payout desk: approved payouts to send from the Flutterwave account (by hand for now),
+ * the books check against the Flutterwave balance, and TapIn's fees per school.
  */
 export default async function PlatformPayoutsPage() {
   await requireArea("platform");
@@ -40,7 +40,7 @@ export default async function PlatformPayoutsPage() {
 
   return (
     <>
-      <PageHeader title="Payouts" description="Send approved payouts from the OPay pooled account, then mark them paid. Check the books against the OPay balance every day." />
+      <PageHeader title="Payouts" description="Send approved payouts from the Flutterwave account, then mark them paid. Check the books against the Flutterwave balance every day." />
       {!bankStorageReady() && (
         <p className="mb-6 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-950">BANK_DATA_KEY isn&apos;t set, so nobody can add a bank account yet. Set it in Vercel (a base64 32-byte key) before switching payouts on.</p>
       )}
@@ -74,7 +74,7 @@ export default async function PlatformPayoutsPage() {
       <section aria-labelledby="books" className="surface mb-8 space-y-4 rounded-xl p-6">
         <h2 id="books" className="text-lg font-semibold text-ink">Books check</h2>
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-sm">
-          <div><dt className="text-muted-foreground">Should be in the OPay pool</dt><dd className="text-xl font-semibold tabular-nums text-ink">{formatKobo(Number(pool ?? 0))}</dd></div>
+          <div><dt className="text-muted-foreground">Should be in the Flutterwave account</dt><dd className="text-xl font-semibold tabular-nums text-ink">{formatKobo(Number(pool ?? 0))}</dd></div>
           <div><dt className="text-muted-foreground">Ledger</dt><dd className="mt-1">{balanced ? <StatusPill tone="green">Balances</StatusPill> : <StatusPill tone="red">Doesn&apos;t balance</StatusPill>}</dd></div>
           <div><dt className="text-muted-foreground">Last check</dt><dd className="mt-1">{checks?.[0] ? <StatusPill tone={checks[0].status === "ok" ? "green" : checks[0].status === "no_balance" ? "slate" : "red"}>{checks[0].status.replace("_", " ")}</StatusPill> : "Never"}</dd></div>
         </dl>
@@ -85,7 +85,7 @@ export default async function PlatformPayoutsPage() {
               <li key={c.id} className="flex flex-wrap justify-between gap-2 py-2">
                 <span className="text-muted-foreground">{when(c.created_at)} · {c.source}{c.note ? ` · ${c.note}` : ""}</span>
                 <span className="tabular-nums">
-                  Ledger {formatKobo(Number(c.ledger_pool_kobo))}{c.opay_balance_kobo !== null ? ` · OPay ${formatKobo(Number(c.opay_balance_kobo))}` : ""}
+                  Ledger {formatKobo(Number(c.ledger_pool_kobo))}{c.opay_balance_kobo !== null ? ` · Flutterwave ${formatKobo(Number(c.opay_balance_kobo))}` : ""}
                   {c.difference_kobo ? ` · difference ${formatKobo(Number(c.difference_kobo))}` : ""} · {c.status.replace("_", " ")}
                 </span>
               </li>

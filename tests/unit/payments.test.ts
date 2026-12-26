@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_PRICING, periodPrice, pricingFrom, quoteFor, webPlanFor, type PlanRowIn } from "@/lib/pricing";
-import { initializePayment, newReference, validWebhookHash, verifyPayment } from "@/lib/flutterwave";
+import {
+  CHECKOUT_MINUTES, checkoutConfig, checkoutPaid, createCheckout, initializePayment, newReference, payerEmail, queryCheckout, validWebhookHash, verifyPayment,
+} from "@/lib/flutterwave";
 
 const rows: PlanRowIn[] = [
   { id: "p1", name: "Starter", min_students: 0, max_students: 300, monthly_price: "40000.00", features: ["1 kiosk"], active: true, sort: 1 },
@@ -79,6 +81,38 @@ describe("Flutterwave", () => {
     expect((await verifyPayment("k", "R1", reply({ status: "failed", amount: 100, currency: "NGN", tx_ref: "R1" })))?.paid).toBe(false);
     expect((await verifyPayment("k", "R1", reply({ status: "successful", amount: 100, currency: "USD", tx_ref: "R1" })))?.paid).toBe(false);
     expect((await verifyPayment("k", "R1", reply({ status: "successful", amount: 100, currency: "NGN", tx_ref: "OTHER" })))?.paid).toBe(false);
+  });
+
+  it("parents' checkout: every way to pay, closes after 30 minutes, a stand-in email when there is none", async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ status: "success", data: { link: "https://checkout.flutterwave.com/v3/hosted/pay/xyz" } }), { status: 200 }));
+    const r = await createCheckout({ key: "k" }, { reference: "TAPIN-TOP-ABCDEF123456", amountNaira: 3000, returnUrl: "https://tapin/topup/x", description: "Wallet top-up", user: { id: "u1", name: "Parent of Ada" } }, fetchImpl as unknown as typeof fetch);
+    expect(r).toEqual({ ok: true, url: "https://checkout.flutterwave.com/v3/hosted/pay/xyz", orderNo: null });
+    const body = JSON.parse((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(body).toMatchObject({ tx_ref: "TAPIN-TOP-ABCDEF123456", amount: 3000, payment_options: "card,banktransfer,ussd", session_duration: CHECKOUT_MINUTES, customer: { email: "tapin-top-abcdef123456@pay.tapinsafe.app", name: "Parent of Ada" } });
+    expect(payerEmail("ada@mum.ng", "R")).toBe("ada@mum.ng");
+    expect(payerEmail("not an email", "TAPIN-FEE-1")).toBe("tapin-fee-1@pay.tapinsafe.app");
+    expect(checkoutConfig({})).toBeNull();
+    expect(checkoutConfig({ FLW_SECRET_KEY: " FLWSECK-x " })).toEqual({ key: "FLWSECK-x" });
+  });
+
+  it("a failed attempt isn't final: a later success on the same reference is found", async () => {
+    const latest = { id: 2, status: "failed", amount: 3000, currency: "NGN", tx_ref: "R1" };
+    const earlier = { id: 1, status: "successful", amount: 3000, currency: "NGN", tx_ref: "R1" };
+    const answer = (list: unknown[]) => (async (u: string) => new Response(JSON.stringify({ status: "success", data: u.includes("verify_by_reference") ? latest : list }))) as unknown as typeof fetch;
+    const s = await queryCheckout({ key: "k" }, "R1", answer([earlier]));
+    expect(s).toMatchObject({ status: "SUCCESS", amountNaira: 3000, orderNo: "1" });
+    expect(checkoutPaid(s, "R1", 3000)).toBe(true);
+    expect(checkoutPaid(s, "R1", 3001)).toBe(false);
+    const failed = await queryCheckout({ key: "k" }, "R1", answer([]));
+    expect(failed).toMatchObject({ status: "PENDING", flutterwave: "failed" });
+    expect(checkoutPaid(failed, "R1", 3000)).toBe(false);
+  });
+
+  it("nobody has paid yet is pending; an outage is unknown", async () => {
+    const none = (async () => new Response(JSON.stringify({ status: "error", message: "No transaction was found for this id" }), { status: 400 })) as typeof fetch;
+    expect((await queryCheckout({ key: "k" }, "R1", none))?.status).toBe("PENDING");
+    expect(await queryCheckout({ key: "k" }, "R1", (async () => { throw new TypeError("fetch failed"); }) as typeof fetch)).toBeNull();
+    expect(await queryCheckout({ key: "k" }, "R1", (async () => new Response("bad gateway", { status: 502 })) as typeof fetch)).toBeNull();
   });
 
   it("accepts only webhooks carrying our secret hash", () => {

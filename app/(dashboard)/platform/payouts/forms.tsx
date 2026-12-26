@@ -40,7 +40,7 @@ export function MarkPayout({ payoutId, action, label, amount }: { payoutId: stri
             <DialogTitle>{action === "paid" ? `Mark ${amount} as sent?` : "Mark this payout as failed?"}</DialogTitle>
             <DialogDescription>
               {action === "paid"
-                ? "Only after the transfer has gone out from the OPay account. The money leaves the ledger and the recipient gets a message."
+                ? "Only after the transfer has gone out from the Flutterwave account. The money leaves the ledger and the recipient gets a message."
                 : "Use this when the bank rejected the transfer. The money goes back into the wallet."}
             </DialogDescription>
           </DialogHeader>
@@ -48,7 +48,7 @@ export function MarkPayout({ payoutId, action, label, amount }: { payoutId: stri
           <input type="hidden" name="action" value={action} />
           <FormError state={state} />
           {action === "paid"
-            ? <Field name="reference" label="Transfer reference" placeholder="From OPay or the bank" error={e.reference} required autoFocus />
+            ? <Field name="reference" label="Transfer reference" placeholder="From the bank or Flutterwave" error={e.reference} required autoFocus />
             : <Field name="note" label="What went wrong" placeholder="e.g. Account name didn't match" error={e.note} required autoFocus />}
           <DialogFooter><Button type="submit" disabled={pending}>{pending ? "Saving…" : action === "paid" ? "Mark paid" : "Mark failed"}</Button></DialogFooter>
         </form>
@@ -64,7 +64,7 @@ export function BalanceForm() {
     <form action={action} className="space-y-3" noValidate>
       <FormError state={state} />
       <div className="flex flex-wrap items-end gap-3">
-        <Field name="balance" label="OPay pooled balance now (₦)" inputMode="decimal" placeholder="e.g. 1250000.50" error={state.errors?.balance} className="w-60" />
+        <Field name="balance" label="Flutterwave balance now (₦)" inputMode="decimal" placeholder="e.g. 1250000.50" error={state.errors?.balance} className="w-60" />
         <Field name="note" label="Note (optional)" className="w-60" />
         <Button type="submit" disabled={pending}>{pending ? "Checking…" : "Check against the ledger"}</Button>
       </div>

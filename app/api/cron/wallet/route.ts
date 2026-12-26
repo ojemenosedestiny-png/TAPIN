@@ -8,7 +8,7 @@ export const maxDuration = 60;
 
 /**
  * GET /api/cron/wallet — daily at 07:30 Lagos. Creates the vendor settlements due today (each waits for the
- * school's approval), then checks the books: the ledger must balance and match the OPay balance TapIn entered.
+ * school's approval), then checks the books: the ledger must balance and match the Flutterwave balance TapIn entered.
  * Anything wrong alerts TapIn on WhatsApp (or SMS). Also queues the day's school-fee reminders (sent by the 2-minute
  * outbox).
  */

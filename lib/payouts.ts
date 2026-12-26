@@ -132,9 +132,9 @@ export function statementCsv(vendor: string, from: string, to: string, rows: Sta
 /** Reconciliation result in one line, for TapIn's alert. */
 export function reconcileText(o: { status: "ok" | "mismatch" | "no_balance" | "books_broken"; ledgerPoolKobo: number; opayBalanceKobo: number | null; differenceKobo: number | null }): string {
   switch (o.status) {
-    case "ok": return `TapIn wallet check: OK. Ledger ${formatKobo(o.ledgerPoolKobo)} matches the OPay balance.`;
-    case "mismatch": return `TapIn wallet check: MISMATCH. Ledger says ${formatKobo(o.ledgerPoolKobo)}, OPay has ${formatKobo(o.opayBalanceKobo ?? 0)} (difference ${formatKobo(o.differenceKobo ?? 0)}). Check Platform → Payouts.`;
+    case "ok": return `TapIn wallet check: OK. Ledger ${formatKobo(o.ledgerPoolKobo)} matches the Flutterwave balance.`;
+    case "mismatch": return `TapIn wallet check: MISMATCH. Ledger says ${formatKobo(o.ledgerPoolKobo)}, Flutterwave has ${formatKobo(o.opayBalanceKobo ?? 0)} (difference ${formatKobo(o.differenceKobo ?? 0)}). Check Platform → Payouts.`;
     case "books_broken": return "TapIn wallet check: THE LEDGER DOESN'T BALANCE. Stop payouts and check Platform → Payouts now.";
-    case "no_balance": return `TapIn wallet check: no OPay balance entered in the last 24 hours. Ledger says ${formatKobo(o.ledgerPoolKobo)} should be in the pool. Enter today's balance on Platform → Payouts.`;
+    case "no_balance": return `TapIn wallet check: no Flutterwave balance entered in the last 24 hours. Ledger says ${formatKobo(o.ledgerPoolKobo)} should be in the pool. Enter today's balance on Platform → Payouts.`;
   }
 }

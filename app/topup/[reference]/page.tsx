@@ -12,11 +12,11 @@ export const metadata: Metadata = { title: "Wallet top-up", robots: { index: fal
 
 type Params = Promise<{ reference: string }>;
 
-// What the parent sees after OPay sends them back. No names or balances here (the link could be shared);
+// What the parent sees after the payment page sends them back. No names or balances here (the link could be shared);
 // the receipt with the new balance goes to their WhatsApp.
 const COPY: Record<TopupStatus, { title: string; body: string }> = {
   paid: { title: "Payment received", body: "The money is in your child's TapIn wallet. Your receipt with the new balance is on WhatsApp." },
-  pending: { title: "Waiting for OPay", body: "OPay hasn't confirmed the payment yet. If you paid by transfer it can take a few minutes; you'll get a WhatsApp receipt as soon as it arrives. You can close this page." },
+  pending: { title: "Waiting for the payment", body: "The payment hasn't been confirmed yet. If you paid by transfer it can take a few minutes; you'll get a WhatsApp receipt as soon as it arrives. You can close this page." },
   failed: { title: "Payment didn't go through", body: "No money was taken. Reply 9 to TapIn on WhatsApp to get a new link." },
   cancelled: { title: "Payment cancelled", body: "No money was taken. Reply 9 to TapIn on WhatsApp whenever you'd like to top up." },
   expired: { title: "This link has expired", body: "No money was taken. Reply 9 to TapIn on WhatsApp to get a new link." },

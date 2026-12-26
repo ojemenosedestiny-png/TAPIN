@@ -30,7 +30,7 @@ async function balances() {
     tapin: Number(of("tapin_fees")?.balance_kobo ?? 0),
   };
 }
-/** Fee money arriving the way an online payment does: clearing (the OPay pool) to the school's fee wallet. */
+/** Fee money arriving the way an online payment does: clearing (the Flutterwave account) to the school's fee wallet. */
 async function collect(kobo: number) {
   const [clearing, fees] = await Promise.all([wallet.ensureWallet(ids.school, "clearing", {}, db), wallet.ensureWallet(ids.school, "school_fees", {}, db)]);
   const r = await wallet.post({ school: ids.school, reference: `fee:test-${Date.now()}-${n++}`, kind: "fee_payment", lines: wallet.transfer(clearing, fees, kobo) }, db);
@@ -91,7 +91,7 @@ describe.skipIf(!enabled)("fees: payouts to the school", () => {
     expect((await payouts.decidePayout(db, String(r.payout_id), "paid", null, "OPAY-FEE-1")).duplicate).toBe(true);
     const after = await balances();
     expect([after.feesBalance, after.feesAvailable]).toEqual([0, 0]);
-    expect(after.clearing - before.clearing).toBe(10_500_000); // left the OPay pool
+    expect(after.clearing - before.clearing).toBe(10_500_000); // left the Flutterwave account
     expect(after.tapin).toBe(0);
     const { data: notes } = await db.from("notifications").select("kind, message").eq("school_id", ids.school).eq("kind", "fees");
     expect(notes?.[0]?.message).toContain("₦105,000 of school fees to your bank account ****6789");

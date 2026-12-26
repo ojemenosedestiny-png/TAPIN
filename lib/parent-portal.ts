@@ -64,7 +64,7 @@ export function receiptNo(reference: string): string {
   return reference.replace(/^TAPIN-FEE-/, "").replace(/[^A-Za-z0-9]/g, "").slice(-10).toUpperCase();
 }
 
-export const METHOD_LABEL: Record<string, string> = { opay: "Paid online (OPay)", cash: "Cash at the office", bank: "Bank transfer", pos: "Card at the office (POS)" };
+export const METHOD_LABEL: Record<string, string> = { opay: "Paid online (Flutterwave)", cash: "Cash at the office", bank: "Bank transfer", pos: "Card at the office (POS)" };
 
 export const CHILD_TABS = ["today", "attendance", "learning", "results", "fees", "wallet", "pickup", "photos"] as const;
 export type ChildTab = (typeof CHILD_TABS)[number];

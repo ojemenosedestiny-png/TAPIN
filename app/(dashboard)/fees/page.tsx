@@ -27,7 +27,7 @@ type Bill = {
 type Line = { id: number; bill_id: string; kind: string; label: string; amount_kobo: number };
 type Payment = { id: string; bill_id: string; method: string; amount_kobo: number; status: string; paid_at: string | null; note: string | null };
 
-const METHOD: Record<string, string> = { cash: "Cash", bank: "Bank transfer", pos: "POS", opay: "Online (OPay)" };
+const METHOD: Record<string, string> = { cash: "Cash", bank: "Bank transfer", pos: "POS", opay: "Online" };
 const FILTERS = { all: "All", owing: "Owing", paid: "Paid", cancelled: "Cancelled" } as const;
 type Filter = keyof typeof FILTERS;
 

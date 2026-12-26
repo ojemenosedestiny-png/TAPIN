@@ -202,8 +202,8 @@ export default async function SettingsPage() {
           <section className="surface rounded-xl p-6 shadow-sm xl:col-span-2" aria-labelledby="wallet">
             <h2 id="wallet" className="text-lg font-semibold text-ink">Cashless wallet</h2>
             <p className="mb-4 mt-1 text-sm text-muted-foreground">
-              Parents top up their child&apos;s wallet on WhatsApp (reply 9) and pay through OPay by card, transfer or USSD. The money is
-              added once OPay confirms it, and the parent gets a receipt with the new balance. The daily spend applies unless a
+              Parents top up their child&apos;s wallet on WhatsApp (reply 9) and pay online by card, transfer or USSD. The money is
+              added once the payment is confirmed, and the parent gets a receipt with the new balance. The daily spend applies unless a
               parent sets their own. When a till loses the internet it can still sell, up to the offline limit per child; the
               money is taken when the till is back online.
             </p>

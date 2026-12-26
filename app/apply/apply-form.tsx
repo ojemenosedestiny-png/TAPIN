@@ -146,7 +146,7 @@ export function ApplyForm({ classes, documents, feeText }: { classes: { id: stri
           <div className="rounded-xl bg-muted/60 px-4 py-3 text-sm text-ink">
             <p className="font-medium">What happens next</p>
             <ul className="mt-1.5 list-disc space-y-1 pl-5 text-muted-foreground">
-              {feeText && <li>Pay the form fee of <span className="font-medium text-ink">{feeText}</span> with OPay (card, transfer or USSD).</li>}
+              {feeText && <li>Pay the form fee of <span className="font-medium text-ink">{feeText}</span> online (card, transfer or USSD).</li>}
               {documents.length > 0 && <li>Upload photos or PDFs of: {documents.join(", ")}.</li>}
               <li>The school replies on WhatsApp with a date for the entrance test or interview.</li>
             </ul>

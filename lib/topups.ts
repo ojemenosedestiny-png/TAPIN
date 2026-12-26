@@ -8,7 +8,7 @@ import { formatKobo, parseNairaToKobo } from "@/lib/money";
 export const TOPUP_REF = /^TAPIN-TOP-[0-9A-F]{12}$/;
 export const DEFAULT_MIN_TOPUP_KOBO = 50_000; // ₦500
 export const DEFAULT_MAX_TOPUP_KOBO = 5_000_000; // ₦50,000
-/** Pending top-ups are checked with OPay until this old, then marked expired (OPay's checkout lasts 30 minutes). */
+/** Pending top-ups are checked with Flutterwave until this old, then marked expired (the checkout lasts 30 minutes). */
 export const TOPUP_EXPIRE_MS = 6 * 60 * 60_000;
 
 export type TopupLimits = { minKobo: number; maxKobo: number };
@@ -18,7 +18,7 @@ export function newTopupReference(): string {
   return `TAPIN-TOP-${randomBytes(6).toString("hex").toUpperCase()}`;
 }
 
-/** The ledger reference for a top-up: one per OPay payment, so a payment can only ever credit once. */
+/** The ledger reference for a top-up: one per online payment, so a payment can only ever credit once. */
 export function topupLedgerReference(reference: string): string {
   return `topup:${reference}`;
 }
@@ -55,7 +55,7 @@ export function topupLinkText(o: { first: string; amountKobo: number; url: strin
     `Here's your link to add ${formatKobo(o.amountKobo)} to ${o.first}'s wallet:`,
     o.url,
     "",
-    "Pay by card, bank transfer or USSD on the OPay page. The link works for 30 minutes.",
+    "Pay by card, bank transfer or USSD on the Flutterwave page. The link works for 30 minutes.",
     "I'll send a receipt here as soon as the money arrives.",
   ].join("\n");
 }
