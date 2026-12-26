@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { SiteFooter, SiteHeader } from "@/components/site/chrome";
 import { settlePayment } from "@/lib/payments";
 import { naira } from "@/lib/pricing";
@@ -12,6 +13,7 @@ export const metadata: Metadata = { title: { absolute: "TapIn · Payment" }, rob
 type Search = Promise<{ ref?: string; tx_ref?: string }>;
 
 async function Result({ searchParams }: { searchParams: Search }) {
+  await connection();
   const sp = await searchParams;
   const s = await settlePayment(sp.ref ?? sp.tx_ref ?? "");
   const paid = s?.status === "paid";

@@ -7,12 +7,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FormError, SelectField, useActionFeedback } from "@/components/forms/field";
 import { CATEGORIES, CATEGORY_LABEL } from "@/lib/pos";
 import { saveProduct, saveVendor, saveVendorBank, toggleProduct } from "./actions";
+import { KINDS } from "./kinds";
 
 export type VendorRow = { id: string; name: string; kind: string; contact_phone: string | null; status: string; payout_schedule: string; commission_percent: number };
 export type ProductRow = { id: string; vendor_id: string; name: string; price_kobo: number; category: string; active: boolean };
 
-const KINDS: Record<string, string> = { tuck_shop: "Tuck shop", canteen: "Canteen", bookshop: "Bookshop", other: "Other" };
-export const kindLabel = (k: string) => KINDS[k] ?? "Shop";
 
 export function VendorDialog({ existing }: { existing?: VendorRow }) {
   const [open, setOpen] = useState(false);

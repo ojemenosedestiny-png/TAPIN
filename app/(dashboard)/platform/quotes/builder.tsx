@@ -109,9 +109,9 @@ export function QuoteBuilder({ schools, items, plans, freeMonths, packages = [] 
           {items.length === 0 && <p className="text-sm text-muted-foreground">No active setup items. Set prices on the Pricing page first.</p>}
           {items.map((i) => (
             <div key={i.id} className="flex items-center gap-3">
-              <label htmlFor={`qty-${i.id}`} className="min-w-0 flex-1 text-sm"><span className="font-medium text-ink">{i.name}</span> <span className="text-muted-foreground">· {ngn(i.unit_price)} {i.unit}</span></label>
+              <label htmlFor={`qty-${i.id}`} className="min-w-0 flex-1 text-sm"><span className="block font-medium text-ink">{i.name}</span> <span className="block text-muted-foreground">{ngn(i.unit_price)} {i.unit}</span></label>
               <input id={`qty-${i.id}`} name={`qty_${i.id}`} type="number" min={0} value={qty[i.id] || ""} placeholder="0"
-                onChange={(ev) => setQty((q) => ({ ...q, [i.id]: Math.max(0, Math.floor(Number(ev.target.value) || 0)) }))} className={`${input} w-28 text-right tabular-nums`} />
+                onChange={(ev) => setQty((q) => ({ ...q, [i.id]: Math.max(0, Math.floor(Number(ev.target.value) || 0)) }))} className={`${input.replace("w-full", "w-28")} shrink-0 text-right tabular-nums`} />
             </div>
           ))}
         </fieldset>
