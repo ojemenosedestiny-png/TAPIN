@@ -4,6 +4,7 @@
  *   RUN_RLS_TESTS=1 npx vitest run tests/integration/topups.test.ts
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NO_FEE } from "@/lib/payment-fee";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { CheckoutConfig, CheckoutStatus } from "@/lib/flutterwave";
 import type { TopupDeps } from "@/lib/topups-server";
@@ -24,6 +25,7 @@ let audit: typeof import("@/lib/wallet").audit;
 const opay = new Map<string, CheckoutStatus>();
 const cfg: CheckoutConfig = { key: "test" };
 const deps: TopupDeps = {
+  fee: NO_FEE, // these tests check the amounts without a payment fee; the fee has its own test
   config: () => cfg,
   create: async (_c, o) => ({ ok: true, url: `https://sandbox.invalid/pay/${o.reference}`, orderNo: `ORD-${o.reference.slice(-6)}` }),
   query: async (_c, reference) => opay.get(reference) ?? null,
