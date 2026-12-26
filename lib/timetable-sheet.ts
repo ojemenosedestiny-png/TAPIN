@@ -64,6 +64,12 @@ export function matchSubject(text: string, subjects: SheetSubject[]): SheetSubje
   return near.length === 1 ? near[0]! : null;
 }
 
+/** What a non-empty cell asks for: "free", a subject id, or null for a name TapIn doesn't know. */
+export function choiceFor(text: string, subjects: SheetSubject[]): CellChoice | null {
+  if (FREE_WORDS.has(squash(text))) return "free";
+  return matchSubject(text, subjects)?.id ?? null;
+}
+
 export type ReadCell = { period_id: string; day: number; period: string; text: string; choice: CellChoice | null };
 export type ReadResult = {
   /** Every lesson period the sheet covers, with what it asks for (choice null: a subject TapIn doesn't know). */
@@ -72,7 +78,8 @@ export type ReadResult = {
   notes: string[];
 };
 
-const dayOf = (header: string): number | null => {
+/** A day number from "Mon", "Monday", "monday" …; null when it isn't a day. */
+export const dayOf = (header: string): number | null => {
   const h = squash(header);
   if (h.length < 3) return null;
   const d = DAYS.find((x) => squash(x.name) === h || squash(x.short) === h || squash(x.name).startsWith(h));
@@ -108,10 +115,7 @@ export function readTimetableSheet(grid: string[][], layout: SheetLayout, subjec
       const p = row.cells[day];
       if (!p) { if (text) noSuchPeriod++; continue; }
       if (p.kind !== "lesson") { if (text && !/^break$/i.test(text)) onBreak++; continue; }
-      let choice: CellChoice | null;
-      if (!text) choice = "";
-      else if (FREE_WORDS.has(squash(text))) choice = "free";
-      else choice = matchSubject(text, subjects)?.id ?? null;
+      const choice = text ? choiceFor(text, subjects) : "";
       cells.set(p.id, { period_id: p.id, day, period: row.name, text, choice });
     }
   }

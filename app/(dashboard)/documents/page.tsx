@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FileText } from "lucide-react";
+import { FileText, ScanText } from "lucide-react";
 import { requireSchoolArea } from "@/lib/auth/session";
 import { requireFeature } from "@/lib/feature-guard";
+import { canAccessAs } from "@/lib/auth/roles";
+import { schoolHas } from "@/lib/plans";
+import { readingReady } from "@/lib/doc-reading-server";
+import { canEditScheme, schemeRights } from "@/lib/scheme-server";
+import { Button } from "@/components/ui/button";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { teachRights, myClasses } from "@/lib/teach-server";
 import { DOC_KINDS, KIND_LABEL, canRemoveDoc, isDocKind } from "@/lib/class-documents";
@@ -32,6 +37,14 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
   const kindFilter = isDocKind(sp.kind) ? sp.kind : null;
   const docs = await schoolDocuments(db, user.schoolId, { classId: classFilter, kind: kindFilter });
   const tz = (school?.timezone as string | undefined) ?? "Africa/Lagos";
+  // "Read it for me" (only when reading is set up): class timetables for those who run the timetable, schemes for those who may edit them.
+  const ready = readingReady();
+  const [ttOn, schemeOn, sRights] = ready
+    ? await Promise.all([schoolHas(db, user.schoolId, "lesson_loop"), schoolHas(db, user.schoolId, "scheme_of_work"), schemeRights(db, user)])
+    : [false, false, null];
+  const mayTimetable = ttOn && canAccessAs(user.role, "timetable", user.schoolKind);
+  const canRead = (d: (typeof docs)[number]) =>
+    !!d.class_id && ((d.kind === "timetable" && mayTimetable) || (d.kind === "scheme" && schemeOn && !!sRights && !!d.subject_id && canEditScheme(sRights, d.class_id, d.subject_id)));
   // Teachers upload for the classes they teach; admins for every class or the whole school.
   const uploadClasses = rights.admin ? classes : mine.map((c) => ({ id: c.id, name: c.name }));
   const href = (o: { class?: string | null; kind?: string | null }) => {
@@ -77,7 +90,16 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
           ))}
         </nav>
         {docs.length
-          ? <DocumentList docs={docs} tz={tz} showUploader action={(d) => canRemoveDoc(rights, d, user.id) ? <RemoveDocument id={d.id} title={d.title} /> : null} />
+          ? <DocumentList docs={docs} tz={tz} showUploader action={(d) => (
+            <>
+              {canRead(d) && (
+                <Button asChild variant="ghost" size="sm">
+                  <Link href={`/documents/${d.id}/read`} aria-label={`Read ${d.title} for me`}><ScanText className="size-4" aria-hidden /> Read it for me</Link>
+                </Button>
+              )}
+              {canRemoveDoc(rights, d, user.id) ? <RemoveDocument id={d.id} title={d.title} /> : null}
+            </>
+          )} />
           : <EmptyState icon={<FileText className="size-6" />} title="No documents yet" body="Upload a timetable or scheme of work as a PDF, or a clear photo of the printed copy." />}
       </section>
     </div>

@@ -13,7 +13,7 @@ import { fieldErrors } from "@/lib/validation";
 import { readSheetGrid } from "@/lib/excel";
 import type { ActionState } from "@/components/forms/field";
 import {
-  MAX_NOTES, MAX_RESOURCE_BYTES, MAX_WEEKS, cleanLink, parseObjectives, parseSchemeSheet, resourceMime, weeksInTerm, type Term,
+  MAX_NOTES, MAX_OBJECTIVES, MAX_RESOURCE_BYTES, MAX_WEEKS, cleanLink, parseObjectives, parseSchemeSheet, resourceMime, weeksInTerm, type SheetWeek, type Term,
 } from "@/lib/scheme";
 import { RESOURCE_BUCKET, canEditScheme, schemeById, schemeRights, touchScheme, weekById, type SchemeRights, type SchemeRow } from "@/lib/scheme-server";
 
@@ -313,7 +313,15 @@ export async function importWeeks(_prev: ActionState, fd: FormData): Promise<Act
   const { weeks, problems } = parseSchemeSheet(grid, term ? weeksInTerm(term as Term) : MAX_WEEKS);
   if (problems.length) return { errors: { file: problems.slice(0, 5).map((p) => `Row ${p.row}: ${p.message}`).join(" ") } };
   if (!weeks.length) return { errors: { file: "No weeks found under the headers." } };
-  const replace = fd.get("replace") === "on";
+  return writeWeeks({ user, db, scheme, rights }, weeks, fd.get("replace") === "on", "scheme.import");
+}
+
+/** Saves imported weeks; weeks that already have a topic are kept unless "replace". */
+async function writeWeeks(
+  ctx: { user: SchoolUser; db: ReturnType<typeof createAdminClient>; scheme: SchemeRow; rights: SchemeRights },
+  weeks: SheetWeek[], replace: boolean, action: string,
+): Promise<ActionState> {
+  const { user, db, scheme, rights } = ctx;
   const { data: existing } = await db.from("scheme_weeks").select("week_no").eq("scheme_id", scheme.id);
   const taken = new Set((existing ?? []).map((w) => w.week_no as number));
   const todo = replace ? weeks : weeks.filter((w) => !taken.has(w.week_no));
@@ -326,10 +334,54 @@ export async function importWeeks(_prev: ActionState, fd: FormData): Promise<Act
     if (error) return FAIL;
     await touchScheme(db, scheme, user, rights);
   }
-  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "scheme.import", entity: "schemes", entityId: scheme.id, details: { weeks: todo.length, replace } });
+  await writeAudit({ schoolId: user.schoolId, actorId: user.id, action, entity: "schemes", entityId: scheme.id, details: { weeks: todo.length, replace } });
   revalidatePath(`/scheme/${scheme.id}`);
   const skipped = weeks.length - todo.length;
-  return { ok: `${todo.length} week${todo.length === 1 ? "" : "s"} imported.${skipped ? ` ${skipped} already had a topic and were kept.` : ""}` };
+  return { ok: `${todo.length} week${todo.length === 1 ? "" : "s"} ${action === "scheme.import" ? "imported" : "saved"}.${skipped ? ` ${skipped} already had a topic and were kept.` : ""}` };
+}
+
+const readWeeksSchema = z.object({
+  term_id: uuid, class_id: uuid, subject_id: uuid, replace: z.boolean(),
+  weeks: z.array(z.object({
+    week_no: z.number().int().min(1).max(MAX_WEEKS),
+    topic: z.string().trim().min(2).max(200),
+    objectives: z.array(z.string().trim().min(1).max(300)).max(MAX_OBJECTIVES),
+    notes: z.string().max(MAX_NOTES),
+  })).min(1).max(MAX_WEEKS),
+});
+
+/**
+ * Saves weeks read from an uploaded document into the scheme for the term, class and subject (made if needed), for
+ * people who may edit that scheme. Returns the scheme's id in `ok`'s link.
+ */
+export async function importReadWeeks(input: z.input<typeof readWeeksSchema>): Promise<ActionState & { schemeId?: string }> {
+  const user = await requireScheme();
+  const parsed = readWeeksSchema.safeParse(input);
+  if (!parsed.success) return FAIL;
+  const v = parsed.data;
+  const db = createAdminClient();
+  const rights = await schemeRights(db, user);
+  if (!canEditScheme(rights, v.class_id, v.subject_id)) return NOT_YOURS;
+  const [{ data: term }, { data: cls }, { data: subj }] = await Promise.all([
+    db.from("academic_terms").select("starts_on, ends_on, break_starts, break_ends").eq("id", v.term_id).eq("school_id", user.schoolId).maybeSingle(),
+    db.from("classes").select("id").eq("id", v.class_id).eq("school_id", user.schoolId).maybeSingle(),
+    db.from("subjects").select("id").eq("id", v.subject_id).eq("school_id", user.schoolId).maybeSingle(),
+  ]);
+  if (!term || !cls || !subj) return FAIL;
+  const max = weeksInTerm(term as Term);
+  if (v.weeks.some((w) => w.week_no > max) || new Set(v.weeks.map((w) => w.week_no)).size !== v.weeks.length) return FAIL;
+  const { data: found } = await db.from("schemes").select("id").eq("term_id", v.term_id).eq("class_id", v.class_id).eq("subject_id", v.subject_id).eq("school_id", user.schoolId).maybeSingle();
+  let id = found?.id as string | undefined;
+  if (!id) {
+    const { data, error } = await db.from("schemes").insert({ school_id: user.schoolId, term_id: v.term_id, class_id: v.class_id, subject_id: v.subject_id, updated_by: user.id }).select("id").single();
+    if (error || !data) return FAIL;
+    id = data.id as string;
+    await writeAudit({ schoolId: user.schoolId, actorId: user.id, action: "scheme.create", entity: "schemes", entityId: id });
+  }
+  const scheme = await schemeById(db, user.schoolId, id);
+  if (!scheme) return FAIL;
+  const r = await writeWeeks({ user, db, scheme, rights }, v.weeks, v.replace, "scheme.read");
+  return { ...r, schemeId: id };
 }
 
 // ------------------------------------------------------------------ copying

@@ -12,16 +12,17 @@ export const DOC_BUCKET = "school-documents";
 
 export type ClassDocument = {
   id: string; kind: DocKind; title: string; mime: string; size_bytes: number; created_at: string; created_by: string | null;
-  class_id: string | null; class_name: string | null; subject_name: string | null; term_name: string | null; uploader: string | null;
+  class_id: string | null; subject_id: string | null; term_id: string | null;
+  class_name: string | null; subject_name: string | null; term_name: string | null; uploader: string | null;
   url: string | null;
 };
 
 type Row = {
   id: string; kind: DocKind; title: string; path: string; mime: string; size_bytes: number; created_at: string; created_by: string | null;
-  class_id: string | null; classes: { name: string } | null; subjects: { name: string } | null; academic_terms: { name: string } | null; users: { name: string | null } | null;
+  class_id: string | null; subject_id: string | null; term_id: string | null; classes: { name: string } | null; subjects: { name: string } | null; academic_terms: { name: string } | null; users: { name: string | null } | null;
 };
 
-const SELECT = "id, kind, title, path, mime, size_bytes, created_at, created_by, class_id, classes(name), subjects(name), academic_terms(name), users(name)";
+const SELECT = "id, kind, title, path, mime, size_bytes, created_at, created_by, class_id, subject_id, term_id, classes(name), subjects(name), academic_terms(name), users(name)";
 
 async function withLinks(db: Db, schoolId: string, rows: Row[]): Promise<ClassDocument[]> {
   const paths = [...new Set(rows.map((r) => r.path).filter((p) => p.startsWith(`${schoolId}/`)))];
@@ -32,7 +33,7 @@ async function withLinks(db: Db, schoolId: string, rows: Row[]): Promise<ClassDo
   }
   return rows.map((r) => ({
     id: r.id, kind: r.kind, title: r.title, mime: r.mime, size_bytes: r.size_bytes, created_at: r.created_at, created_by: r.created_by,
-    class_id: r.class_id, class_name: r.classes?.name ?? null, subject_name: r.subjects?.name ?? null, term_name: r.academic_terms?.name ?? null,
+    class_id: r.class_id, subject_id: r.subject_id, term_id: r.term_id, class_name: r.classes?.name ?? null, subject_name: r.subjects?.name ?? null, term_name: r.academic_terms?.name ?? null,
     uploader: r.users?.name ?? null, url: links.get(r.path) ?? null,
   }));
 }
@@ -56,8 +57,12 @@ export async function documentsForClass(db: Db, schoolId: string, classId: strin
   return withLinks(db, schoolId, (data ?? []) as unknown as Row[]);
 }
 
-/** One document of this school (for removing it), or null. */
-export async function documentById(db: Db, schoolId: string, id: string): Promise<{ id: string; class_id: string | null; created_by: string | null; path: string; kind: DocKind } | null> {
-  const { data } = await db.from("class_documents").select("id, class_id, created_by, path, kind").eq("id", id).eq("school_id", schoolId).maybeSingle();
-  return (data as { id: string; class_id: string | null; created_by: string | null; path: string; kind: DocKind } | null) ?? null;
+/** One document of this school (for removing or reading it), or null. */
+export type DocumentRow = {
+  id: string; class_id: string | null; subject_id: string | null; term_id: string | null; created_by: string | null;
+  path: string; kind: DocKind; title: string; mime: string; size_bytes: number;
+};
+export async function documentById(db: Db, schoolId: string, id: string): Promise<DocumentRow | null> {
+  const { data } = await db.from("class_documents").select("id, class_id, subject_id, term_id, created_by, path, kind, title, mime, size_bytes").eq("id", id).eq("school_id", schoolId).maybeSingle();
+  return (data as DocumentRow | null) ?? null;
 }
