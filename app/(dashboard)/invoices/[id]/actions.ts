@@ -10,6 +10,7 @@ import { writeAudit } from "@/lib/audit";
 import { idSchema } from "@/lib/validation";
 import { checkRateLimitShared } from "@/lib/rate-limit-shared";
 import { createCheckout, newInvoiceReference, checkoutConfig } from "@/lib/flutterwave";
+import { loadFeeRule, paymentFeeKobo } from "@/lib/payment-fee";
 import type { ActionState } from "@/components/forms/field";
 
 /** Pays an unpaid invoice with Flutterwave (card, bank transfer or USSD): opens Flutterwave's payment page. School admins only. */
@@ -32,11 +33,12 @@ export async function payInvoiceOnline(_prev: ActionState, formData: FormData): 
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
   const reference = newInvoiceReference();
   const db = createAdminClient();
-  const { error } = await db.from("invoice_payments").insert({ invoice_id: inv.id, school_id: inv.school_id, reference, amount: Number(inv.total), started_by: user.id });
+  const fee = paymentFeeKobo(Math.round(Number(inv.total) * 100), await loadFeeRule(db)) / 100;
+  const { error } = await db.from("invoice_payments").insert({ invoice_id: inv.id, school_id: inv.school_id, reference, amount: Number(inv.total), started_by: user.id, ...(fee ? { fee } : {}) });
   if (error) return { errors: { _form: "Could not start the payment. Please try again." } };
 
   const r = await createCheckout(cfg, {
-    reference, amountNaira: Number(inv.total), description: `Invoice ${inv.number}`,
+    reference, amountNaira: Number(inv.total) + fee, description: `Invoice ${inv.number}`,
     returnUrl: `${origin}/invoices/${inv.id}?paid=${reference}`,
     user: { id: user.id, name: user.name, email: user.email },
   });

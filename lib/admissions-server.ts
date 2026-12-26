@@ -18,6 +18,7 @@ import { PAUSED_MONEY, isSuspended } from "@/lib/suspension";
 import { SITE_URL } from "@/lib/site";
 import { schoolAddress } from "@/lib/school-site";
 import { payUrl } from "@/lib/fees";
+import { loadFeeRule, paymentFeeKobo, type FeeRule } from "@/lib/payment-fee";
 import {
   ADM_PAY_REF, ADM_PAYMENT_EXPIRE_MS, APPLICATION_CODE, DECLINED_DOCS_KEEP_DAYS, MAX_DOCUMENTS, MAX_DOCUMENT_BYTES, UNPAID_KEEP_DAYS,
   admissionLedgerReference, admissionNumber, childName, declineMessage, decisionVars, documentExt, documentLooksRight, offerMessage,
@@ -215,7 +216,7 @@ export async function removeDocument(db: Db, code: string, documentId: string): 
 
 // ------------------------------------------------------------------ the form fee
 
-export type PayDeps = { config?: () => CheckoutConfig | null; create?: typeof createCheckout; query?: typeof queryCheckout; send?: boolean };
+export type PayDeps = { config?: () => CheckoutConfig | null; create?: typeof createCheckout; query?: typeof queryCheckout; send?: boolean; fee?: FeeRule };
 export type PayStatus = "pending" | "paid" | "failed" | "cancelled" | "expired" | "unknown";
 
 /** A pending form-fee payment and the Flutterwave link to pay it. */
@@ -227,12 +228,13 @@ export async function startAdmissionPayment(db: Db, code: string, o: { clientIp?
   if (a.paid) return { ok: false, error: "The form fee is already paid." };
   if (a.feeKobo <= 0) return { ok: false, error: "There's no form fee to pay." };
   if (await isSuspended(db, a.schoolId)) return { ok: false, error: PAUSED_MONEY };
+  const feeKobo = paymentFeeKobo(a.feeKobo, deps.fee ?? await loadFeeRule(db));
   const reference = newAdmissionPaymentReference();
-  const { data: row, error } = await db.from("admission_payments").insert({ school_id: a.schoolId, application_id: a.id, reference, amount_kobo: a.feeKobo }).select("id").single();
+  const { data: row, error } = await db.from("admission_payments").insert({ school_id: a.schoolId, application_id: a.id, reference, amount_kobo: a.feeKobo, ...(feeKobo ? { fee_kobo: feeKobo } : {}) }).select("id").single();
   if (error || !row) { console.error("admission payment insert", error?.code); return { ok: false, error: "Sorry, the payment couldn't be started just now. Please try again in a minute." }; }
   const back = `${SITE_URL}/apply/${a.code}?ref=${reference}`;
   const r = await (deps.create ?? createCheckout)(cfg, {
-    reference, amountNaira: a.feeKobo / 100, returnUrl: back,
+    reference, amountNaira: (a.feeKobo + feeKobo) / 100, returnUrl: back,
     description: `Application form fee, ${a.school}`.slice(0, 100), user: { id: a.id, name: "Applicant" },
   });
   if (!r.ok) {
@@ -246,7 +248,7 @@ export async function startAdmissionPayment(db: Db, code: string, o: { clientIp?
 /** How a form-fee payment stands, after asking Flutterwave if it's still pending. Counts the money once when paid. */
 export async function settleAdmissionPayment(db: Db, reference: string, deps: PayDeps = {}): Promise<{ status: PayStatus; code?: string }> {
   if (!ADM_PAY_REF.test(reference)) return { status: "unknown" };
-  const { data } = await db.from("admission_payments").select("id, school_id, application_id, reference, amount_kobo, status, admission_applications(code)").eq("reference", reference).maybeSingle();
+  const { data } = await db.from("admission_payments").select("*, admission_applications(code)").eq("reference", reference).maybeSingle();
   if (!data) return { status: "unknown" };
   const code = (data.admission_applications as unknown as { code: string } | null)?.code;
   if (data.status !== "pending") return { status: data.status as PayStatus, code };
@@ -257,7 +259,7 @@ export async function settleAdmissionPayment(db: Db, reference: string, deps: Pa
   const seen = s ? { status: s.status, amount_naira: s.amountNaira, currency: s.currency, order: s.orderNo } : null;
   const amountKobo = Number(data.amount_kobo);
 
-  if (checkoutPaid(s, reference, amountKobo / 100)) {
+  if (checkoutPaid(s, reference, (amountKobo + Number(data.fee_kobo ?? 0)) / 100)) {
     const school = data.school_id as string;
     const [clearing, fees] = await Promise.all([ensureWallet(school, "clearing", {}, db), ensureWallet(school, "school_fees", {}, db)]);
     const posted = await post({

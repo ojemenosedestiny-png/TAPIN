@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FormError, useActionFeedback, withSuccessToast } from "@/components/forms/field";
 import { Label } from "@/components/ui/label";
-import { generateInvoices, savePlatformSettings, saveSchoolPricing, saveWebsitePrices, setInvoiceStatus, setOrderStatus, setSchoolOrderStatus } from "./actions";
+import { generateInvoices, savePaymentFee, savePlatformSettings, saveSchoolPricing, saveWebsitePrices, setInvoiceStatus, setOrderStatus, setSchoolOrderStatus } from "./actions";
+import { formatKobo } from "@/lib/money";
+import { paymentFeeKobo, type FeeRule } from "@/lib/payment-fee";
 
 type Pricing = { id: string; name: string; price_per_student: number; setup_fee: number; price_per_sms: number; billing_start: string | null; billing_email: string | null };
 
@@ -153,6 +155,25 @@ export function WebsitePricesForm({ prices }: { prices: WebPrices }) {
         placeholder="0916 708 0638" hint="The number connected to Meta. Parents see it with a QR code on their page and on the consent form." error={e.assistant_whatsapp} className="sm:max-w-md" />
       <p className="text-xs text-muted-foreground">Plans and prices on the website come from the <a href="/platform/pricing" className="text-brand hover:underline">Pricing</a> page. Your phone and email below also appear in the website footer.</p>
       <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save website details"}</Button>
+    </form>
+  );
+}
+
+/** What parents pay on top of an online payment, so the full amount reaches the wallet or bill after Flutterwave's cut. */
+export function PaymentFeeForm({ rule }: { rule: FeeRule }) {
+  const [state, action, pending] = useActionState(savePaymentFee, {});
+  useActionFeedback(state);
+  const e = state.errors ?? {};
+  const example = (kobo: number) => `${formatKobo(kobo)} → parent pays ${formatKobo(kobo + paymentFeeKobo(kobo, rule))}`;
+  return (
+    <form action={action} className="space-y-4" noValidate>
+      <FormError state={state} />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field name="fee_pct" label="Flutterwave's rate (%)" inputMode="decimal" defaultValue={String(rule.bps / 100)} hint="Their % including VAT on the fee. 0 turns the fee off." error={e.fee_pct} required />
+        <Field name="fee_cap" label="Flutterwave's cap (₦)" inputMode="decimal" defaultValue={rule.capKobo ? String(rule.capKobo / 100) : ""} placeholder="No cap" hint="The most they take on one payment." error={e.fee_cap} />
+      </div>
+      {rule.bps > 0 && <p className="text-xs text-muted-foreground">Now: {example(100_000)} · {example(5_000_000)} · {example(50_000_000)}</p>}
+      <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save payment fee"}</Button>
     </form>
   );
 }

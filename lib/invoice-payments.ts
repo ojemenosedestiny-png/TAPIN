@@ -11,7 +11,7 @@ export type InvoicePayStatus = "paid" | "pending" | "failed" | "cancelled" | "un
 export async function settleInvoicePayment(reference: string): Promise<{ status: InvoicePayStatus; invoiceId: string | null }> {
   if (!/^TAPIN-INV-[0-9A-F]{12}$/.test(reference)) return { status: "unknown", invoiceId: null };
   const db = createAdminClient();
-  const { data: p } = await db.from("invoice_payments").select("id, invoice_id, school_id, amount, status").eq("reference", reference).maybeSingle();
+  const { data: p } = await db.from("invoice_payments").select("*").eq("reference", reference).maybeSingle();
   if (!p) return { status: "unknown", invoiceId: null };
   if (p.status !== "pending") return { status: p.status as InvoicePayStatus, invoiceId: p.invoice_id };
   const cfg = checkoutConfig();
@@ -19,7 +19,7 @@ export async function settleInvoicePayment(reference: string): Promise<{ status:
 
   const s = await queryCheckout(cfg, reference);
   const now = new Date().toISOString();
-  if (checkoutPaid(s, reference, Number(p.amount))) {
+  if (checkoutPaid(s, reference, Number(p.amount) + Number(p.fee ?? 0))) {
     const { data: moved } = await db.from("invoice_payments").update({ status: "paid", paid_at: now, provider_order: s!.orderNo })
       .eq("id", p.id).eq("status", "pending").select("id");
     if (moved?.length) {

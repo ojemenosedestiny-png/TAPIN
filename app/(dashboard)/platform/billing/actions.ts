@@ -183,3 +183,22 @@ export async function saveWebsitePrices(_prev: ActionState, formData: FormData):
   revalidatePath("/platform/billing");
   return { ok: "Website details saved. The website shows them now." };
 }
+
+const feeSchema = z.object({
+  fee_pct: z.coerce.number({ message: "Enter a percentage, e.g. 1.5" }).min(0, "0 to 10.").max(10, "0 to 10."),
+  fee_cap: z.union([z.literal(""), z.coerce.number().min(0, "Can't be negative.").max(1_000_000, "Too high.")]).optional(),
+});
+
+/** The payment fee parents pay on top of an online payment (covers Flutterwave's charge). 0% adds nothing. */
+export async function savePaymentFee(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireArea("platform");
+  const parsed = feeSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const flw_fee_bps = Math.round(parsed.data.fee_pct * 100);
+  const flw_fee_cap_kobo = parsed.data.fee_cap === "" || parsed.data.fee_cap === undefined ? 0 : Math.round(parsed.data.fee_cap * 100);
+  const { error } = await createAdminClient().from("platform_settings").update({ flw_fee_bps, flw_fee_cap_kobo }).eq("id", true);
+  if (error) return { errors: { _form: "Could not save the payment fee. Has the database update been run?" } };
+  await writeAudit({ schoolId: null, actorId: user.id, action: "billing.payment_fee", entity: "platform_settings", details: { flw_fee_bps, flw_fee_cap_kobo } });
+  revalidatePath("/platform/billing");
+  return { ok: flw_fee_bps ? "Payment fee saved. New payments include it." : "Payment fee off. Parents pay the amount only." };
+}

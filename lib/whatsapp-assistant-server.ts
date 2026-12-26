@@ -357,7 +357,7 @@ async function topupLink(db: Db, phone: string, parentFull: string | null, kid: 
   const r = await startTopup(db, {
     schoolId: kid.schoolId, studentId: kid.id, first: kid.first, guardianId: kid.guardianId, payerName: parentFull, phone, amountKobo,
   }, deps);
-  return r.ok ? topupLinkText({ first: kid.first, amountKobo, url: r.url }) : r.error;
+  return r.ok ? topupLinkText({ first: kid.first, amountKobo, url: r.url, feeKobo: r.feeKobo }) : r.error;
 }
 
 /** LOST: the cards can't buy anything until FOUND (or the school unfreezes them). The school is told. */

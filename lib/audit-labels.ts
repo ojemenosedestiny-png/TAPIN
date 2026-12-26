@@ -162,7 +162,7 @@ export const AUDIT_GROUPS: Record<string, { label: string; actions: Record<strin
   billing: {
     label: "Billing",
     actions: {
-      "billing.pricing": "Changed pricing", "billing.generate": "Issued invoices", "billing.platform_settings": "Changed business details",
+      "billing.pricing": "Changed pricing", "billing.generate": "Issued invoices", "billing.platform_settings": "Changed business details", "billing.payment_fee": "Changed the payment fee",
       "billing.invoice_paid": "Marked an invoice paid", "billing.invoice_void": "Voided an invoice", "billing.invoice_issued": "Reopened an invoice",
     },
   },

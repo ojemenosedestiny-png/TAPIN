@@ -13,6 +13,7 @@ import { schoolHas } from "@/lib/plans";
 import { SITE_URL } from "@/lib/site";
 import { createCheckout, checkoutConfig, checkoutPaid, queryCheckout, type CheckoutConfig } from "@/lib/flutterwave";
 import { ensureWallet, post, transfer } from "@/lib/wallet";
+import { loadFeeRule, paymentFeeKobo, type FeeRule } from "@/lib/payment-fee";
 import { formatKobo } from "@/lib/money";
 import { processOutbox } from "@/lib/alerts";
 import {
@@ -29,6 +30,8 @@ export type TopupDeps = {
   query?: typeof queryCheckout;
   /** Send the receipt straight away (the 2-minute cron would otherwise). Off in tests. */
   sendNow?: boolean;
+  /** The payment fee rule (read from Platform → Billing when left out). */
+  fee?: FeeRule;
 };
 
 export async function topupLimits(db: Db, schoolId: string): Promise<TopupLimits> {
@@ -54,7 +57,7 @@ export async function walletBalances(db: Db, studentIds: string[]): Promise<Map<
   return new Map((data ?? []).map((w) => [w.student_id as string, { balanceKobo: Number(w.balance_kobo) - Number(w.held_kobo), frozen: w.status === "frozen" }]));
 }
 
-export type StartResult = { ok: true; url: string; reference: string } | { ok: false; error: string };
+export type StartResult = { ok: true; url: string; reference: string; feeKobo: number } | { ok: false; error: string };
 
 /** A pending top-up for one child and the Flutterwave link to pay it. */
 export async function startTopup(db: Db, o: {
@@ -72,9 +75,11 @@ export async function startTopup(db: Db, o: {
   const { data: w } = await db.from("wallets").select("status").eq("id", walletId).single();
   if (w?.status === "closed") return { ok: false, error: `${o.first}'s wallet is closed. Please contact the school.` };
 
+  const feeKobo = paymentFeeKobo(o.amountKobo, deps.fee ?? await loadFeeRule(db));
   const reference = newTopupReference();
   const { data: row, error } = await db.from("topups").insert({
     school_id: o.schoolId, student_id: o.studentId, guardian_id: o.guardianId, reference, amount_kobo: o.amountKobo, source: o.source ?? "whatsapp",
+    ...(feeKobo ? { fee_kobo: feeKobo } : {}),
   }).select("id").single();
   if (error || !row) {
     console.error("topup insert", error);
@@ -82,7 +87,7 @@ export async function startTopup(db: Db, o: {
   }
   const back = `${SITE_URL}/topup/${reference}`;
   const r = await (deps.create ?? createCheckout)(cfg, {
-    reference, amountNaira: o.amountKobo / 100, returnUrl: back,
+    reference, amountNaira: (o.amountKobo + feeKobo) / 100, returnUrl: back,
     description: `TapIn wallet top-up for ${o.first}`,
     user: { id: o.guardianId ?? o.studentId, name: o.payerName ?? "TapIn parent", phone: o.phone },
   });
@@ -91,11 +96,11 @@ export async function startTopup(db: Db, o: {
     return { ok: false, error: "Sorry, the payment page didn't open just now. Please try again in a few minutes." };
   }
   if (r.orderNo) await db.from("topups").update({ provider_order: r.orderNo.slice(0, 100) }).eq("id", row.id);
-  return { ok: true, url: r.url, reference };
+  return { ok: true, url: r.url, reference, feeKobo };
 }
 
 type TopupRow = {
-  id: string; school_id: string; student_id: string; guardian_id: string | null; reference: string; amount_kobo: number; status: string;
+  id: string; school_id: string; student_id: string; guardian_id: string | null; reference: string; amount_kobo: number; fee_kobo?: number | null; status: string;
   students: { first_name: string; last_name: string } | null; schools: { name: string } | null;
 };
 
@@ -103,7 +108,7 @@ type TopupRow = {
 export async function settleTopup(db: Db, reference: string, deps: TopupDeps = {}): Promise<{ status: TopupStatus }> {
   if (!TOPUP_REF.test(reference)) return { status: "unknown" };
   const { data } = await db.from("topups")
-    .select("id, school_id, student_id, guardian_id, reference, amount_kobo, status, students(first_name, last_name), schools(name)")
+    .select("*, students(first_name, last_name), schools(name)")
     .eq("reference", reference).maybeSingle();
   const t = data as unknown as TopupRow | null;
   if (!t) return { status: "unknown" };
@@ -116,7 +121,7 @@ export async function settleTopup(db: Db, reference: string, deps: TopupDeps = {
   const seen = s ? { status: s.status, amount_naira: s.amountNaira, currency: s.currency, order: s.orderNo } : null;
   const amountKobo = Number(t.amount_kobo);
 
-  if (checkoutPaid(s, reference, amountKobo / 100)) {
+  if (checkoutPaid(s, reference, (amountKobo + Number(t.fee_kobo ?? 0)) / 100)) {
     const [clearing, wallet] = await Promise.all([
       ensureWallet(t.school_id, "clearing", {}, db),
       ensureWallet(t.school_id, "student", { studentId: t.student_id }, db),

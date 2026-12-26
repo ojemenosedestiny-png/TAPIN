@@ -50,10 +50,12 @@ export function howMuchQuestion(first: string, limits: TopupLimits): string {
   return `How much would you like to add to ${first}'s wallet? Reply with the amount, e.g. 2000 (from ${formatKobo(limits.minKobo)} to ${formatKobo(limits.maxKobo)}).`;
 }
 
-export function topupLinkText(o: { first: string; amountKobo: number; url: string }): string {
+export function topupLinkText(o: { first: string; amountKobo: number; url: string; feeKobo?: number }): string {
+  const fee = o.feeKobo ?? 0;
   return [
     `Here's your link to add ${formatKobo(o.amountKobo)} to ${o.first}'s wallet:`,
     o.url,
+    ...(fee > 0 ? ["", `You'll pay ${formatKobo(o.amountKobo + fee)} (${formatKobo(o.amountKobo)} + ${formatKobo(fee)} payment fee). ${o.first} gets the full ${formatKobo(o.amountKobo)}.`] : []),
     "",
     "Pay by card, bank transfer or USSD on the Flutterwave page. The link works for 30 minutes.",
     "I'll send a receipt here as soon as the money arrives.",

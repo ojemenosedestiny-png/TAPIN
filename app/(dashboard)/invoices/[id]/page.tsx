@@ -11,6 +11,7 @@ import { StatusPill } from "@/components/dashboard/status-pill";
 import { PrintButton } from "@/app/(dashboard)/reports/print-button";
 import { settleInvoicePayment } from "@/lib/invoice-payments";
 import { checkoutConfig } from "@/lib/flutterwave";
+import { feeRuleFrom, paymentFeeKobo } from "@/lib/payment-fee";
 import { PayOnlineButton } from "./pay-button";
 
 export const metadata: Metadata = { title: "Invoice" };
@@ -51,7 +52,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
         </p>
       )}
       {isAdminRole(user.role) && inv.status === "issued" && online && (
-        <div className="mx-auto mb-4 max-w-3xl print:hidden"><PayOnlineButton id={inv.id} /></div>
+        <div className="mx-auto mb-4 max-w-3xl print:hidden"><PayOnlineButton id={inv.id} feeNaira={paymentFeeKobo(Math.round(Number(inv.total) * 100), feeRuleFrom(seller)) / 100} /></div>
       )}
 
       <article className="mx-auto max-w-3xl surface rounded-xl p-8 text-sm text-ink print:border-0 print:p-0">

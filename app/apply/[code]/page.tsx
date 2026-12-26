@@ -9,6 +9,7 @@ import { applicationByCode, schoolBase, settleAdmissionPayment, type PayStatus, 
 import { ADM_PAY_REF, APPLICATION_CODE, TEST_LABEL, testWhen } from "@/lib/admissions";
 import { payUrl } from "@/lib/fees";
 import { formatKobo } from "@/lib/money";
+import { loadFeeRule, paymentFeeKobo } from "@/lib/payment-fee";
 import { checkRateLimitShared } from "@/lib/rate-limit-shared";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -100,6 +101,7 @@ async function Status({ params, searchParams }: { params: Params; searchParams: 
   const uploaded = new Set(a.documents.map((d) => d.label));
   const missing = a.asked.filter((d) => !uploaded.has(d));
   const fee = formatKobo(a.feeKobo);
+  const payFee = a.status === "unpaid" ? paymentFeeKobo(a.feeKobo, await loadFeeRule(db)) : 0;
 
   return (
     <ApplyShell brand={brand}>
@@ -147,8 +149,8 @@ async function Status({ params, searchParams }: { params: Params; searchParams: 
 
           {a.status === "unpaid" && (
             <div className="mt-6 border-t border-border pt-6">
-              <p className="mb-3 text-sm text-ink">Form fee: <span className="font-semibold">{fee}</span></p>
-              <PayFee code={a.code} feeText={fee} />
+              <p className="mb-3 text-sm text-ink">Form fee: <span className="font-semibold">{fee}</span>{payFee > 0 && <> + {formatKobo(payFee)} payment fee</>}</p>
+              <PayFee code={a.code} feeText={formatKobo(a.feeKobo + payFee)} />
               <p className="mt-3 text-xs text-muted-foreground">An application whose form fee isn&apos;t paid within 7 days is removed.</p>
             </div>
           )}

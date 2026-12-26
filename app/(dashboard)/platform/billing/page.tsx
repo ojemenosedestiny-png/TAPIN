@@ -6,7 +6,8 @@ import { invoiceLines, monthLabel, naira } from "@/lib/billing";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { StatusPill, type PillTone } from "@/components/dashboard/status-pill";
 import { KpiStrip } from "@/components/dashboard/today-blocks";
-import { GenerateInvoices, InvoiceStatusButton, OrderStatusButtons, PlatformSettingsForm, PricingDialog, SchoolOrderButtons, WebsitePricesForm } from "./forms";
+import { GenerateInvoices, InvoiceStatusButton, OrderStatusButtons, PaymentFeeForm, PlatformSettingsForm, PricingDialog, SchoolOrderButtons, WebsitePricesForm } from "./forms";
+import { feeRuleFrom } from "@/lib/payment-fee";
 import { STATUS_LABEL, type OrderLine, type OrderStatus } from "@/lib/school-orders";
 import { formatNgPhone } from "@/lib/phone";
 
@@ -204,6 +205,12 @@ export default async function BillingPage() {
             assistant_whatsapp: settings.assistant_whatsapp ?? null,
           }} />
         )}
+      </section>
+
+      <section className="motion-rise mt-6 max-w-3xl surface rounded-xl p-6" aria-labelledby="pay-fee">
+        <h2 id="pay-fee" className="mb-1 text-base font-semibold text-ink">Payment fee</h2>
+        <p className="mb-4 text-sm text-muted-foreground">Parents pay this on top of wallet top-ups, school fees and form fees (and schools on invoices), so the full amount arrives after Flutterwave&apos;s cut. Check the rate under Fees in your Flutterwave dashboard.</p>
+        {settings && <PaymentFeeForm rule={feeRuleFrom(settings)} />}
       </section>
 
       <section className="motion-rise mt-6 max-w-3xl surface rounded-xl p-6" aria-labelledby="business">

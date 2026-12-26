@@ -18,6 +18,7 @@ import { formatKobo } from "@/lib/money";
 import { processOutbox } from "@/lib/alerts";
 import { schoolHas } from "@/lib/plans";
 import { localDate } from "@/lib/time";
+import { loadFeeRule, paymentFeeKobo, type FeeRule } from "@/lib/payment-fee";
 import {
   BILL_CODE, FEE_PAYMENT_EXPIRE_MS, FEE_PAY_REF, billText, billVars, feeAmountProblem, feeLedgerReference, feeReceiptText, feeReceiptVars,
   newFeePaymentReference, owingKobo, payUrl, reminderKind, reminderText,
@@ -32,6 +33,8 @@ export type FeeDeps = {
   query?: typeof queryCheckout;
   /** Send the receipt straight away (the 2-minute cron would otherwise). Off in tests. */
   sendNow?: boolean;
+  /** The payment fee rule (read from Platform → Billing when left out). */
+  fee?: FeeRule;
 };
 
 export type PublicBill = {
@@ -66,7 +69,7 @@ export async function billByCode(db: Db, code: string): Promise<PublicBill | nul
   return toPublic(b, (lines ?? []).map((l) => ({ kind: l.kind as string, label: l.label as string, amountKobo: Number(l.amount_kobo) })));
 }
 
-export type StartResult = { ok: true; url: string; reference: string } | { ok: false; error: string };
+export type StartResult = { ok: true; url: string; reference: string; feeKobo: number } | { ok: false; error: string };
 
 /** A pending online payment on a bill and the Flutterwave link to pay it. */
 export async function startFeePayment(db: Db, o: { code: string; amountKobo: number; source?: "link" | "whatsapp"; clientIp?: string }, deps: FeeDeps = {}): Promise<StartResult> {
@@ -79,10 +82,11 @@ export async function startFeePayment(db: Db, o: { code: string; amountKobo: num
   const problem = feeAmountProblem(o.amountKobo, bill.owingKobo);
   if (problem) return { ok: false, error: problem };
 
+  const feeKobo = paymentFeeKobo(o.amountKobo, deps.fee ?? await loadFeeRule(db));
   const reference = newFeePaymentReference();
   const { data: row, error } = await db.from("fee_payments").insert({
     school_id: bill.schoolId, bill_id: bill.id, student_id: bill.studentId, method: "opay", reference, amount_kobo: o.amountKobo,
-    status: "pending", source: o.source ?? "link",
+    status: "pending", source: o.source ?? "link", ...(feeKobo ? { fee_kobo: feeKobo } : {}),
   }).select("id").single();
   if (error || !row) {
     console.error("fee payment insert", error);
@@ -90,7 +94,7 @@ export async function startFeePayment(db: Db, o: { code: string; amountKobo: num
   }
   const back = `${SITE_URL}/pay/${bill.code}?ref=${reference}`;
   const r = await (deps.create ?? createCheckout)(cfg, {
-    reference, amountNaira: o.amountKobo / 100, returnUrl: back,
+    reference, amountNaira: (o.amountKobo + feeKobo) / 100, returnUrl: back,
     description: `${bill.term} fees for ${bill.first}`, user: { id: bill.studentId, name: `Parent of ${bill.first}` },
   });
   if (!r.ok) {
@@ -98,18 +102,18 @@ export async function startFeePayment(db: Db, o: { code: string; amountKobo: num
     return { ok: false, error: "Sorry, the payment page didn't open just now. Please try again in a few minutes." };
   }
   if (r.orderNo) await db.from("fee_payments").update({ provider_order: r.orderNo.slice(0, 100) }).eq("id", row.id);
-  return { ok: true, url: r.url, reference };
+  return { ok: true, url: r.url, reference, feeKobo };
 }
 
 type PaymentRow = {
-  id: string; school_id: string; bill_id: string; student_id: string; reference: string; amount_kobo: number; status: string; method: string;
+  id: string; school_id: string; bill_id: string; student_id: string; reference: string; amount_kobo: number; fee_kobo?: number | null; status: string; method: string;
   fee_bills: { code: string; status: string } | null;
 };
 
 /** How an online payment stands, after asking Flutterwave if it's still pending. Counts the money once when paid. */
 export async function settleFeePayment(db: Db, reference: string, deps: FeeDeps = {}): Promise<{ status: FeePaymentStatus; code?: string }> {
   if (!FEE_PAY_REF.test(reference)) return { status: "unknown" };
-  const { data } = await db.from("fee_payments").select("id, school_id, bill_id, student_id, reference, amount_kobo, status, method, fee_bills(code, status)")
+  const { data } = await db.from("fee_payments").select("*, fee_bills(code, status)")
     .eq("reference", reference).eq("method", "opay").maybeSingle();
   const p = data as unknown as PaymentRow | null;
   if (!p) return { status: "unknown" };
@@ -123,7 +127,7 @@ export async function settleFeePayment(db: Db, reference: string, deps: FeeDeps 
   const seen = s ? { status: s.status, amount_naira: s.amountNaira, currency: s.currency, order: s.orderNo } : null;
   const amountKobo = Number(p.amount_kobo);
 
-  if (checkoutPaid(s, reference, amountKobo / 100)) {
+  if (checkoutPaid(s, reference, (amountKobo + Number(p.fee_kobo ?? 0)) / 100)) {
     const [clearing, fees] = await Promise.all([ensureWallet(p.school_id, "clearing", {}, db), ensureWallet(p.school_id, "school_fees", {}, db)]);
     const posted = await post({
       school: p.school_id, reference: feeLedgerReference(reference), kind: "fee_payment", lines: transfer(clearing, fees, amountKobo),

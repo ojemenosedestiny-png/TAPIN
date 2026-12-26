@@ -8,6 +8,7 @@ import { BILL_CODE, FEE_MIN_PAYMENT_KOBO, FEE_PAY_REF, dueDateText } from "@/lib
 import { formatKobo } from "@/lib/money";
 import { checkRateLimitShared } from "@/lib/rate-limit-shared";
 import { Skeleton } from "@/components/ui/skeleton";
+import { loadFeeRule } from "@/lib/payment-fee";
 import { PayForm } from "./pay-form";
 
 export const metadata: Metadata = { title: "Pay school fees", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -80,7 +81,7 @@ async function Bill({ params, searchParams }: { params: Params; searchParams: Se
           ) : bill.owingKobo <= 0 ? (
             <p className="font-medium text-ink">Fully paid. Thank you.</p>
           ) : (
-            <PayForm code={bill.code} owingNaira={String(bill.owingKobo / 100)} minText={`The smallest payment is ${formatKobo(min)}.`} />
+            <PayForm code={bill.code} owingNaira={String(bill.owingKobo / 100)} minText={`The smallest payment is ${formatKobo(min)}.`} fee={await loadFeeRule(db)} />
           )}
         </div>
       </Card>

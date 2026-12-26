@@ -161,6 +161,23 @@ describe.skipIf(!enabled)("wallet top-ups", () => {
     expect(error).not.toBeNull();
   });
 
+  it("with a payment fee: the parent is charged amount + fee, the child gets the amount", async () => {
+    const { error: noCols } = await db.from("topups").select("fee_kobo").limit(1);
+    if (noCols) return console.warn("payment fee: database update not run yet, skipped");
+    const before = await balance(ids.ada);
+    let charged = 0;
+    const feeDeps: TopupDeps = { ...deps, fee: { bps: 150, capKobo: 200_000 }, create: async (c, o) => { charged = o.amountNaira; return deps.create!(c, o); } };
+    const r = await mod.startTopup(db, { schoolId: ids.school, studentId: ids.ada, first: "Ada", guardianId: ids.guardian, payerName: "Ngozi Obi", phone: PHONE, amountKobo: 500_000 }, feeDeps);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.feeKobo).toBe(7_615);
+    expect(charged).toBe(5_076.15);
+    opay.set(r.reference, paid(r.reference, 5_000)); // only the amount, without the fee: not paid in full
+    expect((await mod.settleTopup(db, r.reference, feeDeps)).status).toBe("pending");
+    opay.set(r.reference, paid(r.reference, 5_076.15));
+    expect((await mod.settleTopup(db, r.reference, feeDeps)).status).toBe("paid");
+    expect(await balance(ids.ada) - before).toBe(500_000);
+  });
+
   it("the books still balance", async () => {
     expect(await audit(ids.school, db)).toMatchObject({ ledger_sum_kobo: 0, unbalanced: 0, wallet_mismatches: 0 });
   });
