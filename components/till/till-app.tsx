@@ -395,7 +395,7 @@ function Till({ token }: { token: string }) {
   for (const p of data.products) byCategory.set(p.category, [...(byCategory.get(p.category) ?? []), p]);
 
   return (
-    <main id="main" className="theme-light flex min-h-dvh flex-col bg-muted text-ink lg:flex-row">
+    <main id="main" className="theme-light flex h-dvh flex-col bg-muted text-ink lg:flex-row">
       <section className="flex-1 overflow-y-auto p-4" aria-label="Items">
         <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
