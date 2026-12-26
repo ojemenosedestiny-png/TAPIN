@@ -125,10 +125,13 @@ export function checkoutConfig(env: Record<string, string | undefined> = process
 
 export type CheckoutResult = { ok: true; url: string; orderNo: string | null } | { ok: false; error: string };
 
-/** Flutterwave needs an email; a payer without one gets a stand-in on TapIn's domain, made from the reference. */
-export function payerEmail(email: string | null | undefined, reference: string): string {
+/** TapIn's own inbox: Flutterwave's receipts for payers without an email land here. */
+export const PAYMENTS_EMAIL = "tapinsafeapp@gmail.com";
+
+/** Flutterwave needs an email; a payer without one is sent as TapIn's inbox. */
+export function payerEmail(email: string | null | undefined): string {
   const e = email?.trim();
-  return e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : `${reference.toLowerCase()}@pay.tapinsafe.app`;
+  return e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : PAYMENTS_EMAIL;
 }
 
 /** Starts a checkout (card, bank transfer or USSD) that closes after 30 minutes, and returns its page. */
@@ -137,7 +140,7 @@ export async function createCheckout(cfg: CheckoutConfig, o: {
   user: { id: string; name: string; email?: string | null; phone?: string | null };
 }, fetchImpl: typeof fetch = fetch): Promise<CheckoutResult> {
   const r = await initializePayment({
-    key: cfg.key, email: payerEmail(o.user.email, o.reference), phone: o.user.phone ?? undefined, name: o.user.name.slice(0, 60),
+    key: cfg.key, email: payerEmail(o.user.email), phone: o.user.phone ?? undefined, name: o.user.name.slice(0, 60),
     amount: o.amountNaira, reference: o.reference, redirectUrl: o.returnUrl, description: o.description,
     sessionMinutes: CHECKOUT_MINUTES, meta: { payer: o.user.id },
   }, fetchImpl);

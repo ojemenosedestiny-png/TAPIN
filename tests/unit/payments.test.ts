@@ -83,14 +83,15 @@ describe("Flutterwave", () => {
     expect((await verifyPayment("k", "R1", reply({ status: "successful", amount: 100, currency: "NGN", tx_ref: "OTHER" })))?.paid).toBe(false);
   });
 
-  it("parents' checkout: every way to pay, closes after 30 minutes, a stand-in email when there is none", async () => {
+  it("parents' checkout: every way to pay, closes after 30 minutes, TapIn's inbox when the payer has no email", async () => {
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ status: "success", data: { link: "https://checkout.flutterwave.com/v3/hosted/pay/xyz" } }), { status: 200 }));
     const r = await createCheckout({ key: "k" }, { reference: "TAPIN-TOP-ABCDEF123456", amountNaira: 3000, returnUrl: "https://tapin/topup/x", description: "Wallet top-up", user: { id: "u1", name: "Parent of Ada" } }, fetchImpl as unknown as typeof fetch);
     expect(r).toEqual({ ok: true, url: "https://checkout.flutterwave.com/v3/hosted/pay/xyz", orderNo: null });
     const body = JSON.parse((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
-    expect(body).toMatchObject({ tx_ref: "TAPIN-TOP-ABCDEF123456", amount: 3000, payment_options: "card,banktransfer,ussd", session_duration: CHECKOUT_MINUTES, customer: { email: "tapin-top-abcdef123456@pay.tapinsafe.app", name: "Parent of Ada" } });
-    expect(payerEmail("ada@mum.ng", "R")).toBe("ada@mum.ng");
-    expect(payerEmail("not an email", "TAPIN-FEE-1")).toBe("tapin-fee-1@pay.tapinsafe.app");
+    expect(body).toMatchObject({ tx_ref: "TAPIN-TOP-ABCDEF123456", amount: 3000, payment_options: "card,banktransfer,ussd", session_duration: CHECKOUT_MINUTES, customer: { email: "tapinsafeapp@gmail.com", name: "Parent of Ada" } });
+    expect(payerEmail("ada@mum.ng")).toBe("ada@mum.ng");
+    expect(payerEmail("not an email")).toBe("tapinsafeapp@gmail.com");
+    expect(payerEmail(null)).toBe("tapinsafeapp@gmail.com");
     expect(checkoutConfig({})).toBeNull();
     expect(checkoutConfig({ FLW_SECRET_KEY: " FLWSECK-x " })).toEqual({ key: "FLWSECK-x" });
   });
