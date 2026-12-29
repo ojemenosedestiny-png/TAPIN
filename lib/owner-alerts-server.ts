@@ -10,9 +10,10 @@ import { deviceStatus } from "@/lib/devices";
 import { noticeData } from "@/lib/alert-rules";
 import { messagingApi, sendWhatsAppTemplate, whatsappTemplateFor, type SendResult } from "@/lib/termii";
 import {
-  backupProblem, deviceProblems, incidentLastSeen, isResolved, lagosDate, messageProblem, morningReport, newProblemMessages, reportDue, resolvedText, sameIncident,
+  backupProblem, deviceProblems, incidentLastSeen, isResolved, lagosDate, lagosTime, messageProblem, morningReport, newProblemMessages, reportDue, resolvedText, sameIncident,
   type OfflineDeviceRow, type OpenIncident, type Problem,
 } from "@/lib/owner-alerts";
+import { errorMessages, errorsToAlert, type ErrorRow } from "@/lib/app-errors";
 
 type Db = SupabaseClient;
 export type OwnerSend = (phone: string, text: string) => Promise<SendResult>;
@@ -128,7 +129,22 @@ export async function ownerAlertSweep(db: Db, { now = new Date(), send = sendToO
     await db.from("owner_incidents").update(r.ok ? { sent_at: now.toISOString(), last_error: null } : { last_error: r.error.slice(0, 300) }).eq("id", o.id);
   }
 
-  // 5. The morning report, once a day.
+  // 5. Server errors TapIn recorded (app_errors): new ones, and ones still happening hours later.
+  if (!test) {
+    const since = new Date(now.getTime() - 30 * 60_000).toISOString();
+    const { data: errRows } = await db.from("app_errors")
+      .select("id, ref, route, message, count, first_seen, last_seen, alerted_at, alerted_count, status")
+      .eq("status", "open").gte("last_seen", since).order("last_seen", { ascending: false }).limit(20);
+    const due = errorsToAlert((errRows ?? []) as ErrorRow[], now);
+    if (due.length) {
+      let allSent = true;
+      for (const text of errorMessages(due, lagosTime)) allSent = (await deliver(text)).ok && allSent;
+      // Marked as told only when every message went, so a failed send is tried again in 2 minutes.
+      if (allSent) for (const e of due) await db.from("app_errors").update({ alerted_at: now.toISOString(), alerted_count: e.count }).eq("id", e.id);
+    }
+  }
+
+  // 6. The morning report, once a day.
   if (settings.daily_report && reportDue(now, (settings.last_report_on as string | null) ?? null)) {
     const since24 = new Date(now.getTime() - 86_400_000).toISOString();
     const [{ count: sites }, { data: all }, { count: failed24 }, { count: stillOpen }] = await Promise.all([

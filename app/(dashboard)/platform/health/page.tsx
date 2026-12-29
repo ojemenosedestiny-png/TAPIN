@@ -7,6 +7,7 @@ import { BACKUP_BUCKET } from "@/lib/backup";
 import { smsEnabled } from "@/lib/termii";
 import { templateChecklist } from "@/lib/whatsapp-templates";
 import { OwnerAlertsForm, type OwnerAlertSettings } from "./owner-alerts";
+import { setAppErrorStatus } from "./actions";
 
 /** The newest nightly backup: when it finished, from its manifest. Null when none was found. */
 async function lastBackup(): Promise<{ at: Date; hoursAgo: number; tables: number } | null> {
@@ -104,6 +105,8 @@ export default async function HealthPage() {
       </div>
 
       <OwnerAlerts />
+
+      <AppErrors />
 
       <WhatsAppChecklist />
 
@@ -226,6 +229,50 @@ async function OwnerAlerts() {
             )}
           </div>
         </div>
+      )}
+    </section>
+  );
+}
+
+type AppErrorRow = { id: number; ref: string; source: string; route: string; message: string; count: number; first_seen: string; last_seen: string; status: string };
+
+/** Server errors TapIn caught itself: pages, API routes, server actions and background jobs. */
+async function AppErrors() {
+  const { data, error } = await createAdminClient().from("app_errors")
+    .select("id, ref, source, route, message, count, first_seen, last_seen, status").order("last_seen", { ascending: false }).limit(25);
+  if (error) return null; // database not updated yet
+  const rows = (data ?? []) as AppErrorRow[];
+  const when = (iso: string) => new Date(iso).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos" });
+  const pill = { open: "bg-red-100 text-red-800", ignored: "bg-muted text-muted-foreground", fixed: "bg-emerald-100 text-emerald-900" } as const;
+  const act = (id: number, status: string, label: string) => (
+    <form action={setAppErrorStatus}>
+      <input type="hidden" name="id" value={id} /><input type="hidden" name="status" value={status} />
+      <button type="submit" className="text-xs font-medium text-brand hover:underline">{label}</button>
+    </form>
+  );
+  return (
+    <section className="surface mt-8 rounded-xl p-5" aria-labelledby="errors-h">
+      <h2 id="errors-h" className="text-base font-semibold text-ink">Errors</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Server errors TapIn caught itself, grouped (the same error with different numbers counts once). A new one is sent to your WhatsApp;
+        one still happening is sent again after 6 hours. <strong className="text-ink">Ignore</strong> stops the messages; <strong className="text-ink">Mark fixed</strong> reopens it if it comes back.
+      </p>
+      {rows.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No errors recorded.</p> : (
+        <ul className="mt-3 divide-y divide-border">
+          {rows.map((e) => (
+            <li key={e.id} className="flex flex-col gap-1 py-3 text-sm sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+              <div className="min-w-0">
+                <p className="text-ink"><span className="font-mono text-xs font-semibold">{e.ref}</span> · <span className="font-mono text-xs text-muted-foreground">{e.route}</span></p>
+                <p className="mt-0.5 break-words text-ink">{e.message}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{e.count} time{e.count === 1 ? "" : "s"} · first {when(e.first_seen)} · last {when(e.last_seen)} · {e.source}</p>
+              </div>
+              <div className="flex shrink-0 items-center gap-3">
+                <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", pill[e.status as keyof typeof pill] ?? pill.open)}>{e.status}</span>
+                {e.status === "open" ? <>{act(e.id, "fixed", "Mark fixed")}{act(e.id, "ignored", "Ignore")}</> : act(e.id, "open", "Reopen")}
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

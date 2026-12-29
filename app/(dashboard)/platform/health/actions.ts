@@ -43,3 +43,16 @@ export async function sendOwnerTest(prev: ActionState): Promise<ActionState> {
   const r = await sendToOwner(data.phone as string, "✅ Test from TapIn: kiosk alerts will reach you on this WhatsApp.");
   return r.ok ? { ok: "Test sent. Check your WhatsApp." } : { errors: { _form: `WhatsApp didn't take it: ${r.error}` } };
 }
+
+const statusSchema = z.object({ id: z.coerce.number().int().positive(), status: z.enum(["open", "ignored", "fixed"]) });
+
+/** Ignore an error (no more WhatsApp about it), mark it fixed (it opens again if it comes back), or reopen it. */
+export async function setAppErrorStatus(formData: FormData): Promise<void> {
+  const user = await requireArea("platform");
+  const parsed = statusSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return;
+  const { error } = await createAdminClient().from("app_errors").update({ status: parsed.data.status }).eq("id", parsed.data.id);
+  if (error) return;
+  await writeAudit({ schoolId: null, actorId: user.id, action: `app_error.${parsed.data.status}`, entity: "app_errors", entityId: String(parsed.data.id) });
+  revalidatePath("/platform/health");
+}
