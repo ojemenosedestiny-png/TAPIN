@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { BACKUP_BUCKET } from "@/lib/backup";
 import { smsEnabled } from "@/lib/termii";
 import { templateChecklist } from "@/lib/whatsapp-templates";
+import { OwnerAlertsForm, type OwnerAlertSettings } from "./owner-alerts";
 
 /** The newest nightly backup: when it finished, from its manifest. Null when none was found. */
 async function lastBackup(): Promise<{ at: Date; hoursAgo: number; tables: number } | null> {
@@ -102,6 +103,8 @@ export default async function HealthPage() {
         ))}
       </div>
 
+      <OwnerAlerts />
+
       <WhatsAppChecklist />
 
       <section className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[1.2fr_1fr]">
@@ -178,6 +181,52 @@ function WhatsAppChecklist() {
           </div>
         ))}
       </div>
+    </section>
+  );
+}
+
+type IncidentRow = { id: number; kind: string; summary: string; opened_at: string; resolved_at: string | null; sent_at: string | null; last_error: string | null };
+
+/** Kiosk problems sent to the owner's own WhatsApp: the number, and the latest problems. */
+async function OwnerAlerts() {
+  const db = createAdminClient();
+  const [{ data: settings, error }, { data: incidents }] = await Promise.all([
+    db.from("owner_alert_settings").select("phone, enabled, daily_report").eq("id", true).maybeSingle(),
+    db.from("owner_incidents").select("id, kind, summary, opened_at, resolved_at, sent_at, last_error").order("opened_at", { ascending: false }).limit(15),
+  ]);
+  const when = (iso: string) => new Date(iso).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos" });
+  return (
+    <section className="surface mt-8 rounded-xl p-5" aria-labelledby="owner-h">
+      <h2 id="owner-h" className="text-base font-semibold text-ink">Alerts to your WhatsApp</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Checked every 2 minutes. You get a message when a kiosk goes offline in school or church hours, hasn&apos;t come on by opening time,
+        when WhatsApp messages keep failing or the nightly backup is missed, and again when it&apos;s fixed. No children&apos;s names are sent.
+      </p>
+      {error ? (
+        <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">Run the owner alerts database update (supabase db push) to turn this on.</p>
+      ) : (
+        <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1.2fr]">
+          <OwnerAlertsForm settings={(settings ?? { phone: null, enabled: true, daily_report: true }) as OwnerAlertSettings} />
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Latest problems</h3>
+            {(incidents ?? []).length === 0 ? (
+              <p className="mt-2 text-sm text-muted-foreground">None yet.</p>
+            ) : (
+              <ul className="mt-1 divide-y divide-border">
+                {((incidents ?? []) as IncidentRow[]).map((i) => (
+                  <li key={i.id} className="py-2 text-sm">
+                    <p className="text-ink">{i.summary.replace(/^⚠️ /, "")}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {when(i.opened_at)} · {i.resolved_at ? `fixed ${when(i.resolved_at)}` : <span className="font-medium text-red-700">still open</span>}
+                      {!i.sent_at && i.last_error ? <> · <span className="text-red-700">not sent: {i.last_error}</span></> : null}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

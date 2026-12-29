@@ -16,7 +16,7 @@ import { randomBytes } from "node:crypto";
 
 // Same order as BACKUP_TABLES in lib/backup.ts (a unit test keeps them in step).
 const TABLES = ["schools", "users", "classes", "families", "students", "guardians", "student_guardians", "staff", "school_members", "staff_pins", "cards", "vendors", "products", "classrooms", "devices",
-  "alert_settings", "school_calendar", "attendance", "excusals", "tap_events", "sms_logs", "notifications", "audit_logs",
+  "alert_settings", "school_calendar", "attendance", "excusals", "tap_events", "sms_logs", "notifications", "owner_alert_settings", "owner_incidents", "audit_logs",
   "platform_settings", "demo_requests", "orders", "invoices", "school_orders", "invoice_payments", "parent_payments", "early_releases", "early_pickup_requests", "subjects", "lesson_settings",
   "teacher_assignments", "academic_terms", "schemes", "scheme_weeks", "scheme_resources", "periods", "timetable_slots", "class_documents", "lessons", "board_state", "missed_lessons", "quiz_settings", "quiz_questions", "quizzes", "quiz_recipients", "quiz_attempts", "quiz_answers", "quiz_skips", "announcements", "parent_threads", "parent_messages", "assignments", "assignment_submissions", "assignment_files", "result_settings", "result_classes", "result_sheets", "result_scores", "result_reports", "cbt_tests", "cbt_questions", "cbt_sittings", "cbt_answers", "payroll_settings", "pay_components", "staff_pay", "payroll_runs", "payroll_lines", "expenses", "transport_settings", "buses", "bus_routes", "bus_stops", "student_transport", "bus_trips", "bus_taps", "pickup_people", "pickup_people_students", "pickup_codes", "pickup_code_students", "pickup_events", "handovers",
   "emergency_settings", "emergencies", "emergency_people", "whatsapp_messages",
@@ -27,9 +27,9 @@ const TABLES = ["schools", "users", "classes", "families", "students", "guardian
   "fee_terms", "fee_items", "fee_discounts", "fee_bills", "fee_bill_lines", "fee_payments", "admission_settings", "admission_applications", "admission_documents", "admission_payments", "website_settings", "website_posts", "briefing_settings", "class_outings", "sick_bay_visits", "class_update_prefs", "lesson_notes", "safety_people", "safety_settings", "help_requests", "incidents", "incident_people", "wellbeing_flags", "moments_settings", "media_consents", "moments", "moment_tags", "moment_reports", "gallery_settings", "gallery_team", "gallery_albums", "gallery_items", "gallery_tags", "gallery_reports", "safety_audit", "church_settings", "family_signups", "rooms", "room_leaders", "services", "service_sessions", "church_desk_settings", "church_alert_settings", "church_hall_settings", "church_followups", "church_family_codes", "church_workers", "church_worker_sessions", "church_pickups", "church_checkins", "parent_calls", "staff_break_settings", "staff_breaks", "church_audit"];
 // Columns the database calculates itself, and tables whose row may already exist in the target.
 const SKIP_COLUMNS = { lessons: ["duration_minutes"] };
-const UPSERT = { alert_settings: "school_id", lesson_settings: "school_id", quiz_settings: "school_id", emergency_settings: "school_id", platform_settings: "id", packages: "key", modules: "key", features: "key", school_members: "user_id,school_id,role" };
+const UPSERT = { alert_settings: "school_id", lesson_settings: "school_id", quiz_settings: "school_id", emergency_settings: "school_id", platform_settings: "id", owner_alert_settings: "id", packages: "key", modules: "key", features: "key", school_members: "user_id,school_id,role" };
 // Identity columns that must be inserted with their original values.
-const IDENTITY = new Set(["tap_events", "notifications", "audit_logs", "price_history"]);
+const IDENTITY = new Set(["tap_events", "notifications", "owner_incidents", "audit_logs", "price_history"]);
 // Wallet ledger tables: the server can't write them directly; they go through restore_ledger_rows.
 const LEDGER = new Set(["wallets", "ledger_transactions", "ledger_entries"]);
 

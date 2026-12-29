@@ -30,6 +30,8 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "tap_events", order: "id", recent: { column: "tapped_at", days: 2 } },
   { name: "sms_logs", order: "id", recent: { column: "created_at", days: 2 } },
   { name: "notifications", order: "id", recent: { column: "created_at", days: 30 } },
+  { name: "owner_alert_settings", order: "id" },
+  { name: "owner_incidents", order: "id", recent: { column: "opened_at", days: 30 } },
   { name: "audit_logs", order: "id", recent: { column: "created_at", days: 30 } },
   // Added since the first backup. Left out on purpose: rate_limits, report_links, portal_deliveries and whatsapp_pending
   // (short-lived), and portal_links (it holds the portal's key: re-enter it after a restore). Also sign_in_locks and
@@ -207,7 +209,7 @@ export function recentSince(t: BackupTable, now = new Date()): string | null {
 /** Columns the database calculates itself: left out when restoring. */
 export const RESTORE_SKIP_COLUMNS: Record<string, string[]> = { lessons: ["duration_minutes"] };
 /** Single-row-per-key tables that may already exist in the target (made by triggers or migrations): upserted. */
-export const RESTORE_UPSERT: Record<string, string> = { alert_settings: "school_id", lesson_settings: "school_id", quiz_settings: "school_id", emergency_settings: "school_id", platform_settings: "id", packages: "key", modules: "key", features: "key", school_members: "user_id,school_id,role" };
+export const RESTORE_UPSERT: Record<string, string> = { alert_settings: "school_id", lesson_settings: "school_id", quiz_settings: "school_id", emergency_settings: "school_id", platform_settings: "id", owner_alert_settings: "id", packages: "key", modules: "key", features: "key", school_members: "user_id,school_id,role" };
 
 export const BACKUP_BUCKET = "backups";
 export const KEEP_BACKUPS = 14;

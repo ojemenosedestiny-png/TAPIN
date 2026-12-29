@@ -13,6 +13,7 @@ import { queueClassUpdates } from "@/lib/class-updates-server";
 import { escalateHelpRequests } from "@/lib/safety-server";
 import { cleanupMoments } from "@/lib/moments-server";
 import { cleanupGallery } from "@/lib/gallery-server";
+import { ownerAlertSweep } from "@/lib/owner-alerts-server";
 
 export const maxDuration = 60;
 /** Stop starting new message batches after this long, so the rest of the run finishes inside maxDuration. */
@@ -57,5 +58,7 @@ export async function GET(req: NextRequest) {
   const portalAbsences = await queuePortalAbsences(db).catch((e) => ({ error: (e as Error).message }));
   // Taps and events waiting for a school's own portal (retries after a network failure or portal downtime).
   const portal = await processPortalDeliveries(db, { limit: 100 }).catch((e) => ({ error: (e as Error).message }));
-  return NextResponse.json({ ...total, portal, portalAbsences, handovers, latePickups, topups, fees, admissionFees, briefings, church, followups, classUpdates, helpEscalated, moments, gallery });
+  // Kiosk, message and backup problems to the owner's own WhatsApp, and the morning report.
+  const owner = await ownerAlertSweep(db).catch((e) => ({ error: (e as Error).message }));
+  return NextResponse.json({ ...total, portal, portalAbsences, handovers, latePickups, topups, fees, admissionFees, briefings, church, followups, classUpdates, helpEscalated, moments, gallery, owner });
 }
