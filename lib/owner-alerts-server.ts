@@ -14,6 +14,7 @@ import {
   type OfflineDeviceRow, type OpenIncident, type Problem,
 } from "@/lib/owner-alerts";
 import { errorMessages, errorsToAlert, type ErrorRow } from "@/lib/app-errors";
+import { agentReady, expireStaleJobs } from "@/lib/agent-jobs-server";
 
 type Db = SupabaseClient;
 export type OwnerSend = (phone: string, text: string) => Promise<SendResult>;
@@ -138,11 +139,14 @@ export async function ownerAlertSweep(db: Db, { now = new Date(), send = sendToO
     const due = errorsToAlert((errRows ?? []) as ErrorRow[], now);
     if (due.length) {
       let allSent = true;
-      for (const text of errorMessages(due, lagosTime)) allSent = (await deliver(text)).ok && allSent;
+      for (const text of errorMessages(due, lagosTime, agentReady())) allSent = (await deliver(text)).ok && allSent;
       // Marked as told only when every message went, so a failed send is tried again in 2 minutes.
       if (allSent) for (const e of due) await db.from("app_errors").update({ alerted_at: now.toISOString(), alerted_count: e.count }).eq("id", e.id);
     }
   }
+
+  // 5b. Claude fix jobs GitHub never reported back on (each failure goes to the owner).
+  if (!test) await expireStaleJobs(db, now, deliver).catch(() => 0);
 
   // 6. The morning report, once a day.
   if (settings.daily_report && reportDue(now, (settings.last_report_on as string | null) ?? null)) {

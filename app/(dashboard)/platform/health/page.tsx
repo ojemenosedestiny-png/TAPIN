@@ -107,6 +107,7 @@ export default async function HealthPage() {
       <OwnerAlerts />
 
       <AppErrors />
+      <AgentJobs />
 
       <WhatsAppChecklist />
 
@@ -270,6 +271,47 @@ async function AppErrors() {
                 <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", pill[e.status as keyof typeof pill] ?? pill.open)}>{e.status}</span>
                 {e.status === "open" ? <>{act(e.id, "fixed", "Mark fixed")}{act(e.id, "ignored", "Ignore")}</> : act(e.id, "open", "Reopen")}
               </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+type AgentJobRow = { id: number; error_ref: string; status: string; pr_url: string | null; pr_number: number | null; summary: string | null; failure: string | null; touches_money: boolean | null; requested_at: string };
+
+/** The Claude fixes started from WhatsApp ("FIX E1A2B3"), newest first. */
+async function AgentJobs() {
+  const { data, error } = await createAdminClient().from("agent_jobs")
+    .select("id, error_ref, status, pr_url, pr_number, summary, failure, touches_money, requested_at").order("id", { ascending: false }).limit(10);
+  if (error) return null; // database not updated yet
+  const rows = (data ?? []) as AgentJobRow[];
+  const when = (iso: string) => new Date(iso).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos" });
+  const pill: Record<string, string> = {
+    requested: "bg-amber-100 text-amber-900", running: "bg-amber-100 text-amber-900", ready: "bg-sky-100 text-sky-900",
+    shipped: "bg-emerald-100 text-emerald-900", failed: "bg-red-100 text-red-800", undone: "bg-muted text-muted-foreground", expired: "bg-muted text-muted-foreground",
+  };
+  return (
+    <section className="surface mt-8 rounded-xl p-5" aria-labelledby="fixes-h">
+      <h2 id="fixes-h" className="text-base font-semibold text-ink">Claude fixes</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Reply <strong className="text-ink">FIX</strong> and an error&apos;s code on WhatsApp and Claude writes a fix on GitHub, runs the checks and opens a pull request.
+        Nothing goes live until it&apos;s merged. Fixes to money code are only merged from the laptop.
+      </p>
+      {rows.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No fixes yet.</p> : (
+        <ul className="mt-3 divide-y divide-border">
+          {rows.map((j) => (
+            <li key={j.id} className="flex flex-col gap-1 py-3 text-sm sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+              <div className="min-w-0">
+                <p className="text-ink">
+                  <span className="font-mono text-xs font-semibold">{j.error_ref}</span> · <span className="text-xs text-muted-foreground">{when(j.requested_at)}</span>
+                  {j.touches_money ? <span className="text-xs text-muted-foreground"> · money code</span> : null}
+                </p>
+                {j.summary || j.failure ? <p className="mt-0.5 break-words text-ink">{j.summary ?? j.failure}</p> : null}
+                {j.pr_url ? <a href={j.pr_url} target="_blank" rel="noreferrer" className="mt-0.5 inline-block text-xs font-medium text-brand hover:underline">Pull request #{j.pr_number}</a> : null}
+              </div>
+              <span className={cn("shrink-0 self-start rounded-full px-2 py-0.5 text-[11px] font-medium", pill[j.status] ?? pill.expired)}>{j.status}</span>
             </li>
           ))}
         </ul>

@@ -59,12 +59,14 @@ export function cleanRoute(routePath: string | undefined, path: string | undefin
 }
 
 /** Owner WhatsApp text for an error. */
-export function errorAlertText(e: { ref: string; route: string; message: string; count: number; first_seen: string; alerted_count: number }, timeOf: (iso: string) => string): string {
+/** With `fixable` (the Claude fix agent is set up), the message ends with how to start a fix. */
+export function errorAlertText(e: { ref: string; route: string; message: string; count: number; first_seen: string; alerted_count: number }, timeOf: (iso: string) => string, fixable = false): string {
   const where = e.route.replace(/^\/app/, "").replace(/\/(page|route)$/, "") || "/";
   const times = e.alerted_count > 0
     ? `still happening: ${e.count - e.alerted_count} more times (${e.count} in all)`
     : `${e.count} time${e.count === 1 ? "" : "s"} since ${timeOf(e.first_seen)}`;
-  return `⚠️ Error ${e.ref} on ${where}: ${e.message.slice(0, 160)} – ${times}. See System health in TapIn.`;
+  const next = fixable ? `Reply FIX ${e.ref} to let Claude fix it.` : "See System health in TapIn.";
+  return `⚠️ Error ${e.ref} on ${where}: ${e.message.slice(0, 160)} – ${times}. ${next}`;
 }
 
 export type ErrorRow = { id: number; ref: string; route: string; message: string; count: number; first_seen: string; last_seen: string; alerted_at: string | null; alerted_count: number; status: string };
@@ -84,8 +86,8 @@ export function errorsToAlert(rows: ErrorRow[], now: Date): ErrorRow[] {
 }
 
 /** The WhatsApp messages for a sweep's errors: up to three in full, then one line for the rest. */
-export function errorMessages(rows: ErrorRow[], timeOf: (iso: string) => string): string[] {
-  const full = rows.slice(0, ERRORS_SPELLED_OUT).map((e) => errorAlertText(e, timeOf));
+export function errorMessages(rows: ErrorRow[], timeOf: (iso: string) => string, fixable = false): string[] {
+  const full = rows.slice(0, ERRORS_SPELLED_OUT).map((e) => errorAlertText(e, timeOf, fixable));
   const rest = rows.slice(ERRORS_SPELLED_OUT);
   if (rest.length) full.push(`⚠️ And ${rest.length} more error${rest.length === 1 ? "" : "s"}: ${rest.map((e) => e.ref).join(", ")}. See System health in TapIn.`);
   return full;

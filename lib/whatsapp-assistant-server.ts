@@ -27,6 +27,7 @@ import { loadTimelines, timelineOn } from "@/lib/timeline-server";
 import { daySummary } from "@/lib/timeline";
 import { isCallReply } from "@/lib/safety";
 import { requestIncidentCall } from "@/lib/incidents-server";
+import { ownerCommandReply } from "@/lib/agent-jobs-server";
 import { chaseExcusalReason, chaseNeedsNote, chaseReason, chaseReplyText, wrapupPreference, wrapupPreferenceReply, type ChaseReason, type WrapupPreference } from "@/lib/absence-chase";
 
 type Db = SupabaseClient;
@@ -503,7 +504,7 @@ async function withdrawConfirmed(db: Db, phone: string, parentFull: string | nul
   return withdrawRequestedText({ first: kid.first, netKobo: Number(r.net_kobo), bank: String(r.bank_name), last4: String(r.account_last4) });
 }
 
-export type HandleResult = { reply: string | null; command: Command | "chase" | "wrapup" | "staff_pin" | "staff_menu" | "teacher_note" | "church_reply" | "voice" | "unknown" | "unregistered" | "limited"; schoolId: string | null; guardianId: string | null };
+export type HandleResult = { reply: string | null; command: Command | "chase" | "wrapup" | "staff_pin" | "staff_menu" | "teacher_note" | "church_reply" | "voice" | "unknown" | "unregistered" | "limited" | "owner"; schoolId: string | null; guardianId: string | null };
 
 /** Works out the reply to one message, and records what the parent asked for (codes, absences, early pickups). */
 /** A voice note (from Meta), and the AI services for teacher notes (swapped in tests). */
@@ -779,7 +780,11 @@ export async function handleInbound(db: Db, msg: { phone: string; text: string; 
     school_id: null, guardian_id: null, phone, direction: "in", body: msg.audio ? "[voice note]" : text, command: null, provider_id: msg.id, status: "ok",
   }).select("id").maybeSingle();
   if (dup?.code === "23505") return; // already answered this message
-  const r = await answer(db, msg.phone, text, new Date(), {}, { audio: msg.audio });
+  // The owner's "FIX E7K2Q" reply starts the Claude fix agent (only from the owner's saved number); everything else is answered as before.
+  const ownerReply = msg.audio ? null : await ownerCommandReply(db, phone, text).catch(() => null);
+  const r: HandleResult = ownerReply
+    ? { reply: ownerReply, command: "owner", schoolId: null, guardianId: null }
+    : await answer(db, msg.phone, text, new Date(), {}, { audio: msg.audio });
   if (logged) await db.from("whatsapp_messages").update({ school_id: r.schoolId, guardian_id: r.guardianId, command: r.command, status: r.reply ? "ok" : "ignored" }).eq("id", logged.id);
   if (!r.reply) return;
 

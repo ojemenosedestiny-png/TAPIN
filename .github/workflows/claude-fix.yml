@@ -1,0 +1,240 @@
+# Claude fix agent (owner alerts, part 3b).
+# TapIn starts this when the owner replies "FIX E7K2Q" on WhatsApp (lib/agent-jobs-server.ts).
+#
+# Three jobs, kept apart on purpose:
+#   fix   - Claude Code reads the error and changes the code. Holds the Claude key; can't push.
+#   test  - applies the change and runs type check, lint and unit tests. Holds no secrets at all.
+#   open  - pushes a branch and opens a pull request. Never runs the changed code.
+# Every outcome is reported back to TapIn (/api/agent/callback), which tells the owner on WhatsApp.
+# Nothing here merges: going live is the owner's decision.
+#
+# Repository secrets: ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN, and AGENT_CALLBACK_SECRET.
+# Optional repository variables: TAPIN_URL (default https://www.tapinsafe.app), CLAUDE_MODEL.
+name: Claude fix
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id: { description: "agent_jobs id", required: true, type: string }
+      error_ref: { description: "Error ref, e.g. E7K2Q", required: true, type: string }
+      route: { description: "Where the error happened", required: true, type: string }
+      message: { description: "Error message (personal data removed)", required: true, type: string }
+      stack: { description: "Top of the stack", required: false, type: string, default: "" }
+
+concurrency:
+  group: claude-fix
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CALLBACK_URL: ${{ vars.TAPIN_URL || 'https://www.tapinsafe.app' }}/api/agent/callback
+  JOB_ID: ${{ inputs.job_id }}
+  ERROR_REF: ${{ inputs.error_ref }}
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      outcome: ${{ steps.result.outputs.outcome }}
+      reason: ${{ steps.result.outputs.reason }}
+    steps:
+      - name: Check the inputs
+        run: |
+          [[ "$JOB_ID" =~ ^[0-9]{1,12}$ ]] || { echo "bad job id"; exit 1; }
+          [[ "$ERROR_REF" =~ ^E[0-9A-F]{5,8}$ ]] || { echo "bad error ref"; exit 1; }
+
+      - name: Tell TapIn the agent has started
+        env:
+          SECRET: ${{ secrets.AGENT_CALLBACK_SECRET }}
+        run: |
+          jq -n --argjson id "$JOB_ID" '{job_id: $id, status: "running"}' \
+            | curl -sS -X POST "$CALLBACK_URL" -H "content-type: application/json" -H "x-agent-secret: $SECRET" --data @- || true
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm install -g @anthropic-ai/claude-code
+
+      - name: Claude looks for the fix
+        timeout-minutes: 20
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          MODEL: ${{ vars.CLAUDE_MODEL || 'claude-opus-5-5' }}
+          ROUTE: ${{ inputs.route }}
+          MESSAGE: ${{ inputs.message }}
+          STACK: ${{ inputs.stack }}
+        run: |
+          [ -n "$ANTHROPIC_API_KEY" ] || unset ANTHROPIC_API_KEY
+          [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || unset CLAUDE_CODE_OAUTH_TOKEN
+          envsubst '$ERROR_REF $ROUTE $MESSAGE $STACK' < .github/agent/fix-prompt.md > "$RUNNER_TEMP/prompt.md"
+          claude -p "$(cat "$RUNNER_TEMP/prompt.md")" \
+            --model "$MODEL" \
+            --max-turns 80 \
+            --permission-mode acceptEdits \
+            --output-format json \
+            --allowedTools "Read,Glob,Grep,Edit,Write,Bash(npm run typecheck),Bash(npx eslint:*),Bash(git diff:*),Bash(git status)" \
+            --disallowedTools "WebFetch,WebSearch" \
+            > "$RUNNER_TEMP/claude.json" || echo "Claude exited with $?"
+
+      - name: Package the change
+        id: result
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          RESULT=$(jq -r '.result // empty' "$RUNNER_TEMP/claude.json" 2>/dev/null || true)
+          VERDICT=$(printf '%s\n' "$RESULT" | grep -E '^(SUMMARY|CANNOT_FIX):' | tail -n1 || true)
+          git add -A
+          git diff --cached --name-only > "$RUNNER_TEMP/out/files.txt"
+          git diff --cached --binary > "$RUNNER_TEMP/out/fix.patch"
+          printf '%s\n' "$VERDICT" > "$RUNNER_TEMP/out/verdict.txt"
+          OUTCOME=ok
+          REASON=""
+          if [[ "$VERDICT" == CANNOT_FIX:* ]]; then OUTCOME=cannot; REASON="${VERDICT#CANNOT_FIX:}"
+          elif [[ "$VERDICT" != SUMMARY:* ]]; then OUTCOME=cannot; REASON="Claude didn't finish (it may have run out of time or turns, or the Claude key isn't set)."
+          elif [ ! -s "$RUNNER_TEMP/out/fix.patch" ]; then OUTCOME=cannot; REASON="Claude said it fixed it but changed no files."
+          fi
+          echo "outcome=$OUTCOME" >> "$GITHUB_OUTPUT"
+          D="EOF_$RANDOM$RANDOM"
+          { echo "reason<<$D"; echo "$REASON" | head -c 600; echo; echo "$D"; } >> "$GITHUB_OUTPUT"
+          echo "Outcome: $OUTCOME"; cat "$RUNNER_TEMP/out/files.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fix
+          path: ${{ runner.temp }}/out/
+          retention-days: 7
+
+  test:
+    needs: fix
+    if: needs.fix.outputs.outcome == 'ok'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      stage: ${{ steps.run.outputs.stage }}
+      blocked: ${{ steps.run.outputs.blocked }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: fix
+          path: ${{ runner.temp }}/out
+
+      - name: Check, then type check, lint and unit tests
+        id: run
+        run: |
+          echo "stage=files" >> "$GITHUB_OUTPUT"
+          # Same rule as blockedFiles() in lib/agent-jobs.ts (TapIn checks again on its side).
+          BLOCKED=$(grep -E '^(\.|[^/]+$|supabase/|scripts/|node_modules/|public/)|/\.' "$RUNNER_TEMP/out/files.txt" | head -n3 | tr '\n' ' ' || true)
+          if [ -n "$BLOCKED" ]; then echo "blocked=$BLOCKED" >> "$GITHUB_OUTPUT"; echo "Blocked files: $BLOCKED"; exit 1; fi
+          echo "stage=apply" >> "$GITHUB_OUTPUT"
+          git apply --index "$RUNNER_TEMP/out/fix.patch"
+          echo "stage=install" >> "$GITHUB_OUTPUT"
+          npm ci
+          echo "stage=typecheck" >> "$GITHUB_OUTPUT"
+          npm run typecheck
+          echo "stage=lint" >> "$GITHUB_OUTPUT"
+          npm run lint
+          echo "stage=tests" >> "$GITHUB_OUTPUT"
+          npm test
+          echo "stage=passed" >> "$GITHUB_OUTPUT"
+
+  open:
+    needs: [fix, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: fix
+          path: ${{ runner.temp }}/out
+
+      - name: Open the pull request and tell TapIn
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SECRET: ${{ secrets.AGENT_CALLBACK_SECRET }}
+        run: |
+          [[ "$JOB_ID" =~ ^[0-9]{1,12}$ && "$ERROR_REF" =~ ^E[0-9A-F]{5,8}$ ]] || exit 1
+          BRANCH="agent/fix-${ERROR_REF,,}-$JOB_ID"
+          SUMMARY=$(sed -E 's/^SUMMARY:[[:space:]]*//' "$RUNNER_TEMP/out/verdict.txt")
+          git config user.name "TapIn fix agent"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git apply --index "$RUNNER_TEMP/out/fix.patch"
+          git commit -q -m "Fix $ERROR_REF (agent job $JOB_ID)" -m "$SUMMARY"
+          git push -q origin "$BRANCH"
+          {
+            echo "Claude's fix for error **$ERROR_REF**, started by the owner from WhatsApp (agent job $JOB_ID)."
+            echo
+            echo "$SUMMARY"
+            echo
+            echo "Type check, lint and unit tests passed in the [Claude fix run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+            echo "Not merged: the owner decides."
+          } > "$RUNNER_TEMP/body.md"
+          URL=$(gh pr create --base main --head "$BRANCH" --title "Fix $ERROR_REF: ${SUMMARY:0:60}" --body-file "$RUNNER_TEMP/body.md")
+          NUM="${URL##*/}"
+          # Pull requests opened by this workflow don't start other workflows, so the test result is posted here.
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$(git rev-parse HEAD)" -f state=success -f context=tests \
+            -f description="Type check, lint and unit tests passed in the Claude fix run" >/dev/null
+          jq -n --argjson id "$JOB_ID" --arg branch "$BRANCH" --argjson num "$NUM" --arg url "$URL" --arg summary "$SUMMARY" \
+            --rawfile files "$RUNNER_TEMP/out/files.txt" \
+            '{job_id: $id, status: "ready", branch: $branch, pr_number: $num, pr_url: $url, summary: $summary, files: ($files | split("\n") | map(select(length > 0)))}' \
+            | curl -sS --fail-with-body -X POST "$CALLBACK_URL" -H "content-type: application/json" -H "x-agent-secret: $SECRET" --data @-
+
+  report:
+    needs: [fix, test, open]
+    if: always() && needs.open.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Tell TapIn it didn't work
+        env:
+          SECRET: ${{ secrets.AGENT_CALLBACK_SECRET }}
+          FIX_RESULT: ${{ needs.fix.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+          OUTCOME: ${{ needs.fix.outputs.outcome }}
+          FIX_REASON: ${{ needs.fix.outputs.reason }}
+          STAGE: ${{ needs.test.outputs.stage }}
+          BLOCKED: ${{ needs.test.outputs.blocked }}
+        run: |
+          [[ "$JOB_ID" =~ ^[0-9]{1,12}$ ]] || exit 0
+          if [ "$OUTCOME" = cannot ]; then REASON="$FIX_REASON"
+          elif [ "$TEST_RESULT" = failure ]; then
+            case "$STAGE" in
+              files) REASON="Claude tried to change files it isn't allowed to ($BLOCKED)." ;;
+              typecheck) REASON="Claude's change didn't pass the type check." ;;
+              lint) REASON="Claude's change didn't pass lint." ;;
+              tests) REASON="Claude's change didn't pass the unit tests." ;;
+              *) REASON="The test run broke while setting up ($STAGE)." ;;
+            esac
+          elif [ "$FIX_RESULT" != success ]; then REASON="The Claude step failed on GitHub ($FIX_RESULT). Check the Claude key secret."
+          else REASON="Opening the pull request failed on GitHub. Check the Claude fix run under Actions."
+          fi
+          jq -n --argjson id "$JOB_ID" --arg failure "$REASON" '{job_id: $id, status: "failed", failure: $failure}' \
+            | curl -sS -X POST "$CALLBACK_URL" -H "content-type: application/json" -H "x-agent-secret: $SECRET" --data @-

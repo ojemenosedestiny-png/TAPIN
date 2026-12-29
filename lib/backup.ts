@@ -33,6 +33,7 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { name: "owner_alert_settings", order: "id" },
   { name: "owner_incidents", order: "id", recent: { column: "opened_at", days: 30 } },
   { name: "app_errors", order: "id", recent: { column: "last_seen", days: 30 } },
+  { name: "agent_jobs", order: "id" },
   { name: "audit_logs", order: "id", recent: { column: "created_at", days: 30 } },
   // Added since the first backup. Left out on purpose: rate_limits, report_links, portal_deliveries and whatsapp_pending
   // (short-lived), and portal_links (it holds the portal's key: re-enter it after a restore). Also sign_in_locks and
