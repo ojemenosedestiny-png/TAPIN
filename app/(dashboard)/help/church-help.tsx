@@ -16,9 +16,9 @@ export function ChurchHelp({ Section }: { Section: (p: { id: string; title: stri
   return (
     <>
       <Section id="desk" title="Set up the desk tablet" i={0}>
-        <p>You need an Android tablet with NFC and Google Chrome at the children&apos;s desk, plugged in. A label printer is optional, for wristbands.</p>
+        <p>You need an Android tablet that can read smart cards (it has an NFC setting) and Google Chrome at the children&apos;s desk, plugged in. A label printer is optional, for wristbands.</p>
         <ol>
-          <li>On the tablet, turn on <strong>NFC</strong> (Settings → Connected devices) and update Chrome.</li>
+          <li>On the tablet, turn on <strong>NFC</strong>, the setting that lets it read cards (Settings → Connected devices), and update Chrome.</li>
           <li>In TapIn, go to <Link href="/devices" className={A}>Devices → Register kiosk</Link>, name it (for example “Children&apos;s desk”) and copy the token. It is shown once.</li>
           <li>On the tablet, open <strong>tapinsafe.app/kiosk</strong> in Chrome and paste the token. It opens as the children&apos;s check-in desk.</li>
           <li>Chrome menu → <strong>Add to Home screen</strong>, then open TapIn from the new icon so it runs full screen.</li>

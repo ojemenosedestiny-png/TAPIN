@@ -47,13 +47,13 @@ export default async function HelpPage() {
         <div className="max-w-3xl space-y-6">
           {church ? <ChurchHelp Section={Section} /> : <>
           <Section id="kiosk" title="Set up the gate kiosk" i={0}>
-            <p>You need an Android phone or tablet with NFC, Google Chrome, and a charger at the gate.</p>
+            <p>You need an Android phone or tablet that can read smart cards (it has an NFC setting), Google Chrome, and a charger at the gate.</p>
             <ol>
-              <li>On the device, turn on <strong>NFC</strong> (Settings → Connected devices) and update Chrome.</li>
+              <li>On the device, turn on <strong>NFC</strong>, the setting that lets it read cards (Settings → Connected devices), and update Chrome.</li>
               <li>In TapIn, go to <Link href="/devices" className="text-brand hover:underline">Devices → Register kiosk</Link>, name it (for example “Main Gate”) and copy the token. It is shown once.</li>
               <li>On the device, open <strong>your TapIn address/kiosk</strong> in Chrome and paste the token.</li>
               <li>Chrome menu → <strong>Add to Home screen</strong>. Open TapIn from the new icon: it runs full screen.</li>
-              <li>Press <strong>Start scanning</strong> and allow NFC when Chrome asks. Tap a test card: you should see the photo and hear the greeting.</li>
+              <li>Press <strong>Start scanning</strong> and allow it when Chrome asks to use NFC. Tap a test card: you should see the photo and hear the greeting.</li>
             </ol>
             <h3 className="pt-2 font-semibold">Lock it down</h3>
             <ul>

@@ -72,7 +72,7 @@ export function LoginView({ searchParams, brand = null, group }: { searchParams:
           </ul>
         </div>
         </div>
-        <p className="relative mt-6 text-xs text-white/50">{brand?.motto ?? "NFC attendance for schools in Nigeria"}</p>
+        <p className="relative mt-6 text-xs text-white/50">{brand?.motto ?? "Smart card attendance for schools in Nigeria"}</p>
       </section>
 
       {/* Form */}

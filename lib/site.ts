@@ -1,9 +1,9 @@
 /** The public website: its address and how it describes itself to search engines and link previews. */
 export const SITE_URL = "https://www.tapinsafe.app";
 export const SITE_NAME = "TapIn";
-export const SITE_TAGLINE = "NFC school attendance and child safety for Nigerian schools";
+export const SITE_TAGLINE = "Smart card school attendance and child safety for Nigerian schools";
 export const SITE_DESCRIPTION =
-  "TapIn is an NFC card attendance system for schools in Nigeria. Students tap in at the gate, parents get a WhatsApp alert in seconds, and only approved people can collect a child.";
+  "TapIn is a smart card attendance system for schools in Nigeria. Students tap in at the gate, parents get a WhatsApp alert in seconds, and only approved people can collect a child.";
 
 /** The pages Google should find (everything else is behind a login). */
 export const PUBLIC_PAGES = [

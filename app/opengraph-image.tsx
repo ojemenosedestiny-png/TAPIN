@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 import { logoSvg } from "@/components/brand/logo";
 
 /** The picture shown when someone shares a TapIn link (WhatsApp, Facebook, X, LinkedIn). Inherited by every public page. */
-export const alt = "TapIn: NFC school attendance and child safety for Nigerian schools";
+export const alt = "TapIn: Smart card school attendance and child safety for Nigerian schools";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -25,7 +25,7 @@ export default function OpenGraphImage() {
           </div>
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 28, color: "#5EEAD4" }}>
-          <span>NFC school attendance · Nigeria</span>
+          <span>Smart card school attendance · Nigeria</span>
           <span>tapinsafe.app</span>
         </div>
       </div>

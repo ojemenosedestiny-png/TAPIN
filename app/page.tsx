@@ -12,10 +12,10 @@ import "./site.css";
 
 // Signed-in staff and parents never see this page: proxy.ts sends them to their own home first.
 export const metadata: Metadata = {
-  title: { absolute: "TapIn · NFC school attendance and child safety in Nigeria" },
+  title: { absolute: "TapIn · Smart card school attendance and child safety in Nigeria" },
   description: SITE_DESCRIPTION,
   keywords: [
-    "school attendance system Nigeria", "NFC attendance", "student ID card attendance", "school gate kiosk",
+    "school attendance system Nigeria", "smart card attendance", "NFC attendance", "student ID card attendance", "school gate kiosk",
     "parent WhatsApp alerts", "child pickup safety", "school management Nigeria", "staff attendance", "TapIn",
   ],
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
@@ -90,7 +90,7 @@ const OFFICE_TAPS = [
 const DEVICES = [
   { kind: "Gate kiosk", name: "TapIn Gate", tint: "#e5f0fa", art: <DeviceArt src="/site/gate.svg" />, body: "Greets every child by name, shows their photo to the gate staff, and logs arrivals and departures in seconds." },
   { kind: "Classroom reader", name: "TapIn Class", tint: "#e3f3ee", art: <DeviceArt src="/site/desk.svg" />, body: "Teachers take the register with one tap per child, and visitors sign in at reception." },
-  { kind: "NFC ID card", name: "TapIn Card", tint: "#e9f5ed", art: <PassArt />, body: "One card for the gate, the classroom, the tuck shop and pick-up. A lost card is blocked in seconds." },
+  { kind: "Smart ID card", name: "TapIn Card", tint: "#e9f5ed", art: <PassArt />, body: "One card for the gate, the classroom, the tuck shop and pick-up. A lost card is blocked in seconds." },
 ];
 
 export default async function Home() {
@@ -107,7 +107,7 @@ export default async function Home() {
       {/* HERO: the message left, the reader and card on deep navy right */}
       <section className="f-wrap f-hero" aria-labelledby="hero-h">
         <div className="f-copy load-in">
-          <p className="f-tag">NFC for Nigerian schools</p>
+          <p className="f-tag">Smart cards for Nigerian schools</p>
           <h1 id="hero-h">Every child accounted for, <span>with one tap.</span></h1>
           <p className="f-lead">Students tap their ID card. The kiosk greets them by name, records attendance, and tells their parents on WhatsApp in seconds.</p>
           <div className="hero-actions" style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>

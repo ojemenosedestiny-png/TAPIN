@@ -51,10 +51,10 @@ export function CardReaderPanel({
 
       {reader.supported && !listening && (
         <Button className="mt-5 h-11 px-6" onClick={reader.start} disabled={reader.state === "starting"}>
-          <Nfc className="size-4" /> {reader.state === "starting" ? "Starting…" : "Start NFC reader"}
+          <Nfc className="size-4" /> {reader.state === "starting" ? "Starting…" : "Start card reader"}
         </Button>
       )}
-      {listening && <p className="mt-2 text-sm text-muted-foreground">NFC reader is on.</p>}
+      {listening && <p className="mt-2 text-sm text-muted-foreground">Card reader is on.</p>}
 
       <form
         className="mt-6 w-full max-w-xs"

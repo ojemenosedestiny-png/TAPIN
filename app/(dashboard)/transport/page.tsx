@@ -28,7 +28,7 @@ export default async function TransportPage() {
     { done: board.buses.length > 0, label: "Buses", body: board.buses.length ? `${board.buses.length} with driver and escort` : "Add each bus, its driver and escort", href: "/transport/setup" },
     { done: routes.some((r) => r.stops.length > 0), label: "Routes and stops", body: routes.length ? `${routes.length} ${routes.length === 1 ? "route" : "routes"}, ${routes.reduce((n, r) => n + r.stops.length, 0)} stops` : "The way each bus goes, stop by stop", href: "/transport/setup" },
     { done: placed > 0, label: "Children per bus", body: placed ? `${placed} ${placed === 1 ? "child" : "children"} placed` : "Each child's route and stop", href: "/transport/children" },
-    { done: board.buses.some((b) => b.readers > 0), label: "Bus readers", body: board.buses.some((b) => b.readers > 0) ? "Registered" : "An Android phone with NFC on each bus", href: "/devices" },
+    { done: board.buses.some((b) => b.readers > 0), label: "Bus readers", body: board.buses.some((b) => b.readers > 0) ? "Registered" : "An Android phone that can read smart cards on each bus", href: "/devices" },
   ];
   const ready = steps.every((s) => s.done);
 

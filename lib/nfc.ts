@@ -55,12 +55,12 @@ export function createTapDebouncer(windowMs = 2000, now: () => number = Date.now
 export type NfcErrorKind = "unsupported" | "insecure" | "permission_denied" | "nfc_off" | "read_failed" | "unknown";
 
 export const NFC_ERROR_MESSAGES: Record<NfcErrorKind, string> = {
-  unsupported: "This browser can't read NFC cards. Use Chrome on an Android phone, or a USB card reader.",
-  insecure: "NFC only works on a secure (https) page.",
-  permission_denied: "NFC permission was denied. Allow NFC for this site in Chrome settings, then try again.",
-  nfc_off: "NFC is switched off. Turn on NFC in the phone's settings, then try again.",
+  unsupported: "This browser can't read smart cards. Use Chrome on an Android phone, or a USB card reader.",
+  insecure: "Card reading only works on a secure (https) page.",
+  permission_denied: "Card reading was blocked. Allow NFC for this site in Chrome settings, then try again.",
+  nfc_off: "Card reading is off. Turn on NFC in the phone's settings, then try again.",
   read_failed: "Couldn't read that card. Hold it still against the back of the phone.",
-  unknown: "Something went wrong starting the NFC reader. Try again.",
+  unknown: "Something went wrong starting the card reader. Try again.",
 };
 
 export function nfcSupported(): boolean {

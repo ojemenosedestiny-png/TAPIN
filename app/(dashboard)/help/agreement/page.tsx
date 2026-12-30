@@ -43,7 +43,7 @@ export default async function AgreementPage() {
         <p><strong>TapIn</strong>, registered business name and RC/BN number: {line}{contact && <> · contact: {contact}</>} (&ldquo;TapIn&rdquo;).</p>
 
         <h2>2. The service</h2>
-        <p>TapIn provides the School with: a web dashboard for staff; a gate kiosk app; NFC ID cards for students (and staff, if ordered); WhatsApp alerts to parents when a child arrives, leaves, is late or is absent; the TapIn WhatsApp assistant for parents; and attendance reports. The kiosk keeps working without internet and sends saved taps when the network returns.</p>
+        <p>TapIn provides the School with: a web dashboard for staff; a gate kiosk app; smart ID cards for students (and staff, if ordered); WhatsApp alerts to parents when a child arrives, leaves, is late or is absent; the TapIn WhatsApp assistant for parents; and attendance reports. The kiosk keeps working without internet and sends saved taps when the network returns.</p>
         <p>The plan, number of students, monthly fee and any one-off setup or card costs are as stated on TapIn&apos;s invoice, which forms part of this agreement.</p>
 
         <h2>3. Fees and payment</h2>

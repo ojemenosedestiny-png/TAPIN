@@ -38,7 +38,7 @@ export function SiteFooter({ contact: c }: { contact: WebPricing["contact"] }) {
             <Logo variant="inverse" className="size-[34px]" title="" animated />
             <TapInWord onDark className="text-[22px]" />
           </span>
-          <p style={{ margin: 0, fontSize: 14, color: "#c7dde8" }}>NFC school automation. Keeping every child safe and accounted for.</p>
+          <p style={{ margin: 0, fontSize: 14, color: "#c7dde8" }}>Smart card school automation. Keeping every child safe and accounted for.</p>
           <SocialLinks />
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 56, fontSize: 15 }}>
