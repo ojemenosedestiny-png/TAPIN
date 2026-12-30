@@ -297,7 +297,7 @@ async function AgentJobs() {
       <h2 id="fixes-h" className="text-base font-semibold text-ink">Claude fixes</h2>
       <p className="mt-1 text-sm text-muted-foreground">
         Reply <strong className="text-ink">FIX</strong> and an error&apos;s code on WhatsApp and Claude writes a fix on GitHub, runs the checks and opens a pull request.
-        Nothing goes live until it&apos;s merged. Fixes to money code are only merged from the laptop.
+        Reply <strong className="text-ink">SHIP</strong> and the code in the fix message to put it live once the checks pass, or <strong className="text-ink">UNDO</strong> within 24 hours to take it back. Fixes to money code are only merged from the laptop.
       </p>
       {rows.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No fixes yet.</p> : (
         <ul className="mt-3 divide-y divide-border">

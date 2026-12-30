@@ -11,12 +11,23 @@ export const FIX_WINDOW_MS = 24 * 3_600_000;
 /** At most this many fixes a day, whatever happens. */
 export const MAX_JOBS_PER_DAY = 10;
 
-export type OwnerCommand = { kind: "fix"; ref: string };
+/** UNDO works for a fix shipped in the last 24 hours. */
+export const UNDO_WINDOW_MS = 24 * 3_600_000;
 
-/** "FIX E7K2Q" (any case, spaces around it) → the command; anything else → null (the normal assistant answers). */
+export type OwnerCommand = { kind: "fix"; ref: string } | { kind: "ship"; code: string } | { kind: "undo" };
+
+/**
+ * "FIX E1A2B3", "SHIP 482193" or "UNDO" (any case, spaces around it) → the command;
+ * anything else → null (the normal assistant answers).
+ */
 export function parseOwnerCommand(text: string): OwnerCommand | null {
-  const m = /^\s*fix\s+(e[0-9a-f]{5,8})\s*[.!]?\s*$/i.exec(text);
-  return m ? { kind: "fix", ref: m[1].toUpperCase() } : null;
+  const t = text.trim().replace(/[.!]$/, "").trim();
+  const fix = /^fix\s+(e[0-9a-f]{5,8})$/i.exec(t);
+  if (fix) return { kind: "fix", ref: fix[1].toUpperCase() };
+  const ship = /^ship\s+(\d{6})$/i.exec(t);
+  if (ship) return { kind: "ship", code: ship[1] };
+  if (/^undo$/i.test(t)) return { kind: "undo" };
+  return null;
 }
 
 /**
@@ -62,16 +73,26 @@ export function fixStartedText(ref: string): string {
   return `🤖 Working on ${ref}. Claude is reading the code now; I'll message you in about 10–20 minutes with what it changed and the test results.`;
 }
 
-export type ReadyJob = { error_ref: string; summary: string; files_changed: number; pr_url: string; touches_money: boolean };
+export type ReadyJob = { error_ref: string; summary: string; files_changed: number; pr_url: string; touches_money: boolean; ship_code?: string | null };
 
 export function fixReadyText(j: ReadyJob): string {
   const files = `${j.files_changed} file${j.files_changed === 1 ? "" : "s"} changed`;
   const next = j.touches_money
     ? "This touches money code, so it can't go live from WhatsApp: review and merge it on the laptop."
-    : "It isn't live yet: merge it on GitHub to put it live.";
+    : j.ship_code
+      ? `Reply SHIP ${j.ship_code} to put it live (the code works for 24 hours).`
+      : "It isn't live yet: merge it on GitHub to put it live.";
   return `🤖 Fix ready for ${j.error_ref}: ${oneLine(j.summary, 300)} ${files}. Type check, lint and unit tests passed. Look: ${j.pr_url} ${next}`;
 }
 
 export function fixFailedText(ref: string, reason: string): string {
   return `🤖 No fix for ${ref}: ${oneLine(reason, 300)} Nothing was changed.`;
+}
+
+export function shipStartedText(ref: string, prNumber: number): string {
+  return `🚀 Shipping ${ref}: pull request #${prNumber} is merged. Vercel is putting it live now, in about 3 minutes. Reply UNDO within 24 hours to take it back.`;
+}
+
+export function undoneText(ref: string, prNumber: number): string {
+  return `↩️ Undoing ${ref}: the change from pull request #${prNumber} is taken out. Vercel is putting the earlier version back, in about 3 minutes.`;
 }

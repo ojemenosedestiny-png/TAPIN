@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockedFiles, fixBlocked, fixFailedText, fixReadyText, parseOwnerCommand, touchesMoney } from "@/lib/agent-jobs";
+import { blockedFiles, fixBlocked, fixFailedText, fixReadyText, parseOwnerCommand, shipStartedText, touchesMoney, undoneText } from "@/lib/agent-jobs";
 import { errorAlertText } from "@/lib/app-errors";
 
 const now = new Date("2026-12-29T12:00:00Z");
@@ -9,6 +9,13 @@ describe("parseOwnerCommand", () => {
     expect(parseOwnerCommand("FIX E7B2C9")).toEqual({ kind: "fix", ref: "E7B2C9" });
     expect(parseOwnerCommand("  fix e7b2ca12 ")).toEqual({ kind: "fix", ref: "E7B2CA12" });
     expect(parseOwnerCommand("Fix E7B2C9.")).toEqual({ kind: "fix", ref: "E7B2C9" });
+  });
+  it("reads SHIP with a 6-digit code, and UNDO", () => {
+    expect(parseOwnerCommand("SHIP 048213")).toEqual({ kind: "ship", code: "048213" });
+    expect(parseOwnerCommand(" ship 482193. ")).toEqual({ kind: "ship", code: "482193" });
+    expect(parseOwnerCommand("undo")).toEqual({ kind: "undo" });
+    expect(parseOwnerCommand("UNDO!")).toEqual({ kind: "undo" });
+    for (const t of ["SHIP", "SHIP 4821", "SHIP 4821934", "ship it", "undo it", "please undo"]) expect(parseOwnerCommand(t), t).toBeNull();
   });
   it("ignores anything else, so the normal assistant answers", () => {
     for (const t of ["FIX", "fix it please", "FIX E7K", "FIX E7B2C9 now", "BALANCE", "E7B2C9", "fix X7K2Q"]) expect(parseOwnerCommand(t)).toBeNull();
@@ -69,6 +76,15 @@ describe("messages", () => {
     const t = fixReadyText({ error_ref: "E7B2C9", summary: "x", files_changed: 1, pr_url: "u", touches_money: true });
     expect(t).toMatch(/1 file changed/);
     expect(t).toMatch(/money code.*laptop/);
+  });
+  it("a fix that can ship carries its SHIP code", () => {
+    const t = fixReadyText({ error_ref: "E7B2C9", summary: "x", files_changed: 1, pr_url: "u", touches_money: false, ship_code: "048213" });
+    expect(t).toMatch(/Reply SHIP 048213 to put it live/);
+    expect(fixReadyText({ error_ref: "E7B2C9", summary: "x", files_changed: 1, pr_url: "u", touches_money: true, ship_code: null })).not.toMatch(/SHIP/);
+  });
+  it("ship and undo messages say how long Vercel takes", () => {
+    expect(shipStartedText("E7B2C9", 12)).toMatch(/#12 is merged.*3 minutes.*UNDO within 24 hours/);
+    expect(undoneText("E7B2C9", 12)).toMatch(/#12 is taken out.*earlier version/);
   });
   it("a failure says nothing changed", () => {
     expect(fixFailedText("E7B2C9", "It needs a database change.")).toBe("🤖 No fix for E7B2C9: It needs a database change. Nothing was changed.");
