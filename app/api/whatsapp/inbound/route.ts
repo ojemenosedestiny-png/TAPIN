@@ -19,6 +19,19 @@ function keyOk(req: NextRequest, given: string | null): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/** "sent 1, delivered 1" from a Meta webhook's statuses, or "" when it has none. */
+function statusCounts(body: unknown): string {
+  const counts = new Map<string, number>();
+  const entries = body && typeof body === "object" ? (body as { entry?: unknown }).entry : null;
+  for (const e of Array.isArray(entries) ? (entries as { changes?: { value?: { statuses?: { status?: unknown }[] } }[] }[]) : []) {
+    for (const s of (e?.changes ?? []).flatMap((c) => c?.value?.statuses ?? [])) {
+      const k = typeof s?.status === "string" ? s.status.slice(0, 20) : "unknown";
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+  }
+  return [...counts].map(([k, n]) => `${k} ${n}`).join(", ");
+}
+
 /** Meta's one-time webhook check: echo hub.challenge when hub.verify_token is our secret. */
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
@@ -68,6 +81,10 @@ export async function POST(req: NextRequest) {
   }
   // Any message Meta took but couldn't deliver (e.g. a marketing limit): the log says so, with Meta's reason.
   const undelivered = parseDeliveryFailures(body);
+  // Delivery reports in the log too (for messages not in sms_logs, such as sign-in codes): counts and Meta's reasons, never numbers or text.
+  const states = statusCounts(body);
+  if (states) console.info(`[whatsapp inbound] delivery reports: ${states}`);
+  for (const f of undelivered) console.warn(`[whatsapp inbound] not delivered: ${f.reason}`);
   if (undelivered.length) {
     runAfter("whatsapp delivery failures", async () => {
       await recordDeliveryFailures(createAdminClient(), undelivered);
