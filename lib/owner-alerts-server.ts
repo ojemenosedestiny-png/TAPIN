@@ -15,6 +15,7 @@ import {
 } from "@/lib/owner-alerts";
 import { errorMessages, errorsToAlert, type ErrorRow } from "@/lib/app-errors";
 import { agentReady, expireStaleJobs } from "@/lib/agent-jobs-server";
+import { problemAlertText, whatsappHealth, type ProblemRow } from "@/lib/whatsapp-problems";
 
 type Db = SupabaseClient;
 export type OwnerSend = (phone: string, text: string) => Promise<SendResult>;
@@ -147,6 +148,17 @@ export async function ownerAlertSweep(db: Db, { now = new Date(), send = sendToO
 
   // 5b. Claude fix jobs GitHub never reported back on (each failure goes to the owner).
   if (!test) await expireStaleJobs(db, now, deliver).catch(() => 0);
+
+  // 5c. WhatsApp refusing to deliver (an unpaid Meta bill, an expired token…): one try per problem. It may not arrive
+  //     while WhatsApp is blocked, so System health shows it too.
+  if (!test) {
+    const { data: wpRows } = await db.from("whatsapp_problems").select("code, title, details, link, count, first_seen, last_seen, alerted_at");
+    for (const p of whatsappHealth((wpRows ?? []) as ProblemRow[], now).problems) {
+      if (!p.blocksAll || (p.alerted_at && Date.parse(p.alerted_at) >= Date.parse(p.first_seen))) continue;
+      await db.from("whatsapp_problems").update({ alerted_at: now.toISOString() }).eq("code", p.code);
+      await deliver(problemAlertText(p));
+    }
+  }
 
   // 6. The morning report, once a day.
   if (settings.daily_report && reportDue(now, (settings.last_report_on as string | null) ?? null)) {

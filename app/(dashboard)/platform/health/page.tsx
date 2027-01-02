@@ -7,6 +7,7 @@ import { BACKUP_BUCKET } from "@/lib/backup";
 import { smsEnabled } from "@/lib/termii";
 import { templateChecklist } from "@/lib/whatsapp-templates";
 import { OwnerAlertsForm, type OwnerAlertSettings } from "./owner-alerts";
+import { whatsappHealth, type ProblemRow } from "@/lib/whatsapp-problems";
 import { setAppErrorStatus } from "./actions";
 
 /** The newest nightly backup: when it finished, from its manifest. Null when none was found. */
@@ -92,6 +93,8 @@ export default async function HealthPage() {
   return (
     <>
       <PageHeader title="System health" description={`${num(h.schools)} schools · ${num(h.students)} active students · taps in the last hour: ${num(h.taps_last_hour)}`} />
+
+      <WhatsAppStatus />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {cards.map((c) => (
@@ -314,6 +317,52 @@ async function AgentJobs() {
               <span className={cn("shrink-0 self-start rounded-full px-2 py-0.5 text-[11px] font-medium", pill[j.status] ?? pill.expired)}>{j.status}</span>
             </li>
           ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Is WhatsApp delivering? What Meta said when it wouldn't (an unpaid bill, an expired token…) and what to do. */
+async function WhatsAppStatus() {
+  const { data, error } = await createAdminClient().from("whatsapp_problems").select("code, title, details, link, count, first_seen, last_seen, alerted_at");
+  if (error) return null; // database not updated yet
+  const health = whatsappHealth((data ?? []) as ProblemRow[], new Date());
+  const when = (iso: string) => new Date(iso).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos" });
+  const box = {
+    blocked: "border-red-300 bg-red-50", warning: "border-amber-300 bg-amber-50", ok: "border-emerald-200 bg-emerald-50", unknown: "border-border bg-muted/40",
+  }[health.state];
+  const heading = {
+    blocked: "WhatsApp isn't delivering messages",
+    warning: "WhatsApp couldn't deliver some messages",
+    ok: "WhatsApp is delivering",
+    unknown: "WhatsApp: no delivery reports yet",
+  }[health.state];
+  return (
+    <section className={cn("mt-6 rounded-xl border p-5", box)} aria-labelledby="wa-status-h" role={health.state === "blocked" ? "alert" : undefined}>
+      <h2 id="wa-status-h" className="text-base font-semibold text-ink">{heading}</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {health.lastDelivered ? <>Last message delivered {when(health.lastDelivered)}.</> : <>Delivery reports appear here once WhatsApp sends them.</>}
+        {health.state === "blocked" ? " Parents' alerts and sign-in codes are not arriving until this is fixed." : null}
+      </p>
+      {health.problems.length > 0 && (
+        <ul className="mt-4 space-y-4">
+          {health.problems.map((p) => {
+            const link = p.link ?? p.fallbackLink;
+            return (
+              <li key={p.code} className="rounded-lg border border-border bg-background p-4 text-sm">
+                <p className="font-semibold text-ink">{p.headline} <span className="font-mono text-xs font-normal text-muted-foreground">#{p.code}</span></p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Since {when(p.first_seen)} · {p.count} message{p.count === 1 ? "" : "s"} not delivered · last {when(p.last_seen)}</p>
+                <p className="mt-2 text-ink"><strong>What to do:</strong> {p.whatToDo}</p>
+                {p.details ? <p className="mt-1 text-xs text-muted-foreground">Meta says: {p.title}. {p.details}</p> : <p className="mt-1 text-xs text-muted-foreground">Meta says: {p.title}.</p>}
+                {link ? (
+                  <a href={link} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center rounded-lg bg-brand px-3 py-1.5 text-xs font-medium text-white hover:opacity-90">
+                    {p.link && p.code === "131042" ? "Open WhatsApp billing" : (p.linkLabel ?? "Open in Meta")}
+                  </a>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

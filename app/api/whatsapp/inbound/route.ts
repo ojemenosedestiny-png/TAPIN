@@ -6,6 +6,7 @@ import { parseDeliveryFailures, parseInbound, parseReceipts } from "@/lib/whatsa
 import { recordDeliveryFailures } from "@/lib/alerts";
 import { handleInbound } from "@/lib/whatsapp-assistant-server";
 import { validMetaSignature } from "@/lib/meta-whatsapp";
+import { parseStatuses } from "@/lib/whatsapp-problems";
 
 // Voice notes from teachers are transcribed and drafted after the reply to Meta: allow time for both.
 export const maxDuration = 120;
@@ -85,6 +86,18 @@ export async function POST(req: NextRequest) {
   const states = statusCounts(body);
   if (states) console.info(`[whatsapp inbound] delivery reports: ${states}`);
   for (const f of undelivered) console.warn(`[whatsapp inbound] not delivered: ${f.reason}`);
+  // For System health: each failure by Meta's code (an unpaid bill, an expired token…), and that messages are getting through.
+  const report = parseStatuses(body);
+  if (report.delivered || report.failures.length) {
+    runAfter("whatsapp status", async () => {
+      const db = createAdminClient();
+      if (report.delivered) await db.rpc("record_whatsapp_status", { p_code: null, p_title: null, p_details: null, p_link: null });
+      for (const f of report.failures.slice(0, 20)) {
+        const { error } = await db.rpc("record_whatsapp_status", { p_code: f.code, p_title: f.title, p_details: f.details, p_link: f.link });
+        if (error) console.error("whatsapp status", error.code);
+      }
+    });
+  }
   if (undelivered.length) {
     runAfter("whatsapp delivery failures", async () => {
       await recordDeliveryFailures(createAdminClient(), undelivered);
