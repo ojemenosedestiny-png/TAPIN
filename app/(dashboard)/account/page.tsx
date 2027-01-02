@@ -5,6 +5,8 @@ import { roleLabel } from "@/lib/auth/roles";
 import { createClient } from "@/lib/supabase/server";
 import { TwoFactor } from "./two-factor";
 import { WhatsAppTwoStep } from "./whatsapp-two-step";
+import { BackupCodes } from "./backup-codes";
+import { backupCodeStatus } from "@/lib/auth/backup-codes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { myMemberships } from "@/lib/team";
 import { TWO_STEP_ROLES, codesReady } from "@/lib/auth/whatsapp-code";
@@ -21,6 +23,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const offered = codesReady() && (await myMemberships(db, user.id)).some((m) => (TWO_STEP_ROLES as readonly string[]).includes(m.role));
   const waRow = offered ? await db.from("users").select("whatsapp_two_step").eq("id", user.id).maybeSingle() : null;
   const waOn = waRow && !waRow.error ? !!waRow.data?.whatsapp_two_step : null;
+  // Backup codes: only with WhatsApp two-step on (null before the update).
+  const backup = waOn ? await backupCodeStatus(db, user.id) : null;
 
   return (
     <>
@@ -42,6 +46,12 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <section className="motion-rise surface rounded-xl p-6" style={{ "--d": "110ms" } as React.CSSProperties} aria-labelledby="wa2">
             <h2 id="wa2" className="mb-3 text-lg font-semibold text-ink">Two-step sign-in by WhatsApp</h2>
             <WhatsAppTwoStep on={waOn} />
+          </section>
+        )}
+        {backup && (
+          <section className="motion-rise surface rounded-xl p-6" style={{ "--d": "125ms" } as React.CSSProperties} aria-labelledby="backup">
+            <h2 id="backup" className="mb-3 text-lg font-semibold text-ink">Backup codes</h2>
+            <BackupCodes left={backup.left} total={backup.total} />
           </section>
         )}
         <section className="motion-rise surface rounded-xl p-6" style={{ "--d": "140ms" } as React.CSSProperties} aria-labelledby="pw">
