@@ -19,7 +19,7 @@ export const maxDuration = 60;
 /** Stop starting new message batches after this long, so the rest of the run finishes inside maxDuration. */
 const DRAIN_BUDGET_MS = 30_000;
 
-/** GET /api/cron/send — sends queued and retry-due SMS. Run every 2 minutes by pg_net / cron. */
+/** GET /api/cron/send — sends queued and retry-due SMS. Run every minute by pg_net / cron. */
 export async function GET(req: NextRequest) {
   if (!isCronRequest(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const started = Date.now();
