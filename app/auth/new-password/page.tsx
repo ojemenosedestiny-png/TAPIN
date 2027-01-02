@@ -12,7 +12,10 @@ async function Gate() {
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
   if (!data.user) redirect("/login?reason=link");
-  return <NewPasswordForm email={data.user.email ?? ""} />;
+  // With an authenticator app on the account, Supabase only changes the password after its code (aal2).
+  const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  const needsCode = aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2";
+  return <NewPasswordForm email={data.user.email ?? ""} needsCode={needsCode} />;
 }
 
 export default function NewPasswordPage() {
